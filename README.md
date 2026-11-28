@@ -9,7 +9,7 @@ Minecraft 1.20.1 萃纮模组的配方编辑器：5×5 格子摆好，右边实�
 [![license](https://img.shields.io/github/license/A177-Narrow-field/cuihom-recipe-editor)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2B-blue)
 
-Windows 10 以上，装完直接能用，不用装 Python。安装位置可以改，开始菜单有快捷方式，卸载不留残留。
+Windows 10 以上装完直接能用，安装位置可以改，开始菜单有快捷方式，卸载不留残留。
 
 ## 用法
 
@@ -17,16 +17,8 @@ Windows 10 以上，装完直接能用，不用装 Python。安装位置可以�
 2. 左摆格子，右挑物品，点保存写回
 3. 游戏目录一般自动认出来，不认就点 **选择…**，原版中文名和贴图从那里取
 
-支持工匠台 5×5、原版合成 3×3、熔炉、高炉、烟熏炉、营火、锻造台。
+支持萃纮(Cuihom)工匠台 5×5、原版合成 3×3、熔炉、高炉、烟熏炉、营火、锻造台。
 
-## 从源码跑
-
-```
-pip install -r requirements.txt
-python 启动器.py
-```
-
-开发、测试、打包的细节见 [开发文档.md](开发文档.md)。
 
 ## 许可证
 
