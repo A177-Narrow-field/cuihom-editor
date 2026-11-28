@@ -1,0 +1,668 @@
+/* 配方数据模型与 json 互转。这个文件不碰 DOM，浏览器和 node 都能用。 */
+(function (root) {
+    'use strict';
+
+    // 编辑模式：工匠台两种（5×5）+ 原版合成两种（3×3）+ 原版烹饪四种（单格）+ 锻造台
+    var MODES = {
+        'workbench-shaped': {
+            type: 'cuihom:workbench', shaped: true, size: 5, folder: 'workbench',
+            label: '工匠台 · 有形状'
+        },
+        'workbench-shapeless': {
+            type: 'cuihom:workbench', shaped: false, size: 5, folder: 'workbench',
+            label: '工匠台 · 无形状'
+        },
+        'vanilla-shaped': {
+            type: 'minecraft:crafting_shaped', shaped: true, size: 3, folder: 'vanilla',
+            label: '原版 · 有形状'
+        },
+        'vanilla-shapeless': {
+            type: 'minecraft:crafting_shapeless', shaped: false, size: 3, folder: 'vanilla',
+            label: '原版 · 无形状'
+        },
+        // 四种烹饪共用一个样子：一格原料 + 一个产物 + 经验 + 时间
+        'vanilla-smelting': {
+            type: 'minecraft:smelting', shaped: false, size: 1, folder: 'vanilla',
+            layout: 'cooking', label: '原版 · 熔炉'
+        },
+        'vanilla-blasting': {
+            type: 'minecraft:blasting', shaped: false, size: 1, folder: 'vanilla',
+            layout: 'cooking', label: '原版 · 高炉'
+        },
+        'vanilla-smoking': {
+            type: 'minecraft:smoking', shaped: false, size: 1, folder: 'vanilla',
+            layout: 'cooking', label: '原版 · 烟熏炉'
+        },
+        'vanilla-campfire': {
+            type: 'minecraft:campfire_cooking', shaped: false, size: 1, folder: 'vanilla',
+            layout: 'cooking', label: '原版 · 营火'
+        },
+        // 锻造台：模板 + 底材 + 附加，三个有名有姓的槽
+        'vanilla-smithing': {
+            type: 'minecraft:smithing_transform', shaped: false, size: 1, folder: 'vanilla',
+            layout: 'smithing', slots: 3, label: '原版 · 锻造台'
+        }
+    };
+
+    // 锻造台三个槽的名字，顺序就是 json 里的字段顺序
+    var SMITHING_SLOTS = ['template', 'base', 'addition'];
+    var SMITHING_LABELS = ['模板', '基座', '附加'];
+
+    var LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+    var ID_PATTERN = /^[a-z0-9_.-]+:[a-z0-9_./-]+$/;
+
+    // 一个模式有几格：网格是 size²，烹饪 1 格，锻造 3 格
+    function slotCount(mode) {
+        var def = MODES[mode];
+        if (def.slots) {
+            return def.slots;
+        }
+        return def.size * def.size;
+    }
+
+    function layoutOf(mode) {
+        var def = MODES[mode];
+        return def.layout || (def.shaped ? 'grid' : 'shapeless');
+    }
+
+    function isWorkbench(mode) {
+        return MODES[mode].type === 'cuihom:workbench';
+    }
+
+    function centerIndex(mode) {
+        var size = MODES[mode].size;
+        return Math.floor(size / 2) * size + Math.floor(size / 2);
+    }
+
+    function emptyChar(mode) {
+        return isWorkbench(mode) ? '.' : ' ';
+    }
+
+    function createState(mode) {
+        var count = slotCount(mode);
+        var cells = [];
+        for (var i = 0; i < count; i++) {
+            cells.push(null);
+        }
+        return {
+            mode: mode,
+            name: 'new_recipe',
+            formula: '',
+            formulaOn: false,
+            cells: cells,
+            center: { cell: null, count: 1, consume: true, inherit: true },
+            shapeless: [],
+            outputs: [],
+            // 烹饪的两个数字：经验、时间（tick）
+            cooking: { experience: 0.35, time: 200 },
+            // 网格、烹饪、锻造都是点格子；只有无形状用材料行
+            sel: { kind: layoutOf(mode) === 'shapeless' ? 'shapeless' : 'cell', index: 0 }
+        };
+    }
+
+    function makeCell(items, count) {
+        return { items: items.slice(), count: count || 1 };
+    }
+
+    function cellItems(cell) {
+        return cell && cell.items ? cell.items.filter(Boolean) : [];
+    }
+
+    function isEmptyCell(cell) {
+        return cellItems(cell).length === 0;
+    }
+
+    // 一格材料转成 json 片段：单物品用 {item}，多物品（或带标签）用数组
+    function ingredientJson(items) {
+        if (items.length === 1) {
+            return items[0].charAt(0) === '#'
+                ? { tag: items[0].slice(1) }
+                : { item: items[0] };
+        }
+        return items.map(function (id) {
+            return id.charAt(0) === '#' ? { tag: id.slice(1) } : { item: id };
+        });
+    }
+
+    function entryJson(cell, mode) {
+        var items = cellItems(cell);
+        var out = {};
+        if (isWorkbench(mode)) {
+            if (items.length > 1) {
+                out.ingredient = ingredientJson(items);
+            } else {
+                var single = ingredientJson(items);
+                out = single;
+            }
+            if (cell.count > 1) {
+                out.count = cell.count;
+            }
+            return out;
+        }
+        return ingredientJson(items);
+    }
+
+    function bbox(state) {
+        var def = MODES[state.mode];
+        var size = def.size;
+        var minRow = size, maxRow = -1, minCol = size, maxCol = -1;
+        for (var row = 0; row < size; row++) {
+            for (var col = 0; col < size; col++) {
+                if (isEmptyCell(state.cells[row * size + col])) {
+                    continue;
+                }
+                if (row < minRow) { minRow = row; }
+                if (row > maxRow) { maxRow = row; }
+                if (col < minCol) { minCol = col; }
+                if (col > maxCol) { maxCol = col; }
+            }
+        }
+        return { minRow: minRow, maxRow: maxRow, minCol: minCol, maxCol: maxCol };
+    }
+
+    function shapedJson(state, warnings) {
+        var def = MODES[state.mode];
+        var size = def.size;
+        var empty = emptyChar(state.mode);
+        var workbench = isWorkbench(state.mode);
+        var box = workbench ? { minRow: 0, maxRow: size - 1, minCol: 0, maxCol: size - 1 } : bbox(state);
+        if (box.maxRow < box.minRow) {
+            warnings.push('配方里还没有放任何材料');
+            return { pattern: [], key: {} };
+        }
+        var keyBySignature = {};
+        var key = {};
+        var pattern = [];
+        for (var row = box.minRow; row <= box.maxRow; row++) {
+            var line = '';
+            for (var col = box.minCol; col <= box.maxCol; col++) {
+                var index = row * size + col;
+                if (workbench && index === centerIndex(state.mode)) {
+                    line += empty;
+                    continue;
+                }
+                var cell = state.cells[index];
+                if (isEmptyCell(cell)) {
+                    line += empty;
+                    continue;
+                }
+                var signature = cellItems(cell).slice().sort().join('|') + '#' + cell.count;
+                var letter = keyBySignature[signature];
+                if (!letter) {
+                    if (Object.keys(key).length >= LETTERS.length) {
+                        warnings.push('材料种类超过 26 种，超出的格子会被丢掉');
+                        line += empty;
+                        continue;
+                    }
+                    letter = LETTERS.charAt(Object.keys(key).length);
+                    keyBySignature[signature] = letter;
+                    key[letter] = entryJson(cell, state.mode);
+                }
+                line += letter;
+            }
+            pattern.push(line);
+        }
+        return { pattern: pattern, key: key };
+    }
+
+    function shapelessJson(state, warnings) {
+        var list = [];
+        for (var i = 0; i < state.shapeless.length; i++) {
+            var cell = state.shapeless[i];
+            if (isEmptyCell(cell)) {
+                continue;
+            }
+            if (isWorkbench(state.mode)) {
+                list.push(entryJson(cell, state.mode));
+            } else {
+                var repeats = Math.max(1, cell.count || 1);
+                for (var n = 0; n < repeats; n++) {
+                    list.push(entryJson(cell, state.mode));
+                }
+            }
+        }
+        if (!list.length) {
+            warnings.push('配方里还没有放任何材料');
+        }
+        return list;
+    }
+
+    function outputsJson(state, warnings) {
+        var list = [];
+        for (var i = 0; i < state.outputs.length; i++) {
+            var out = state.outputs[i];
+            if (!out || !out.id) {
+                continue;
+            }
+            var entry = { item: out.id, count: Math.max(1, out.count || 1) };
+            if (out.nbt && out.nbt.trim()) {
+                entry.nbt = out.nbt.trim();
+            }
+            list.push(entry);
+        }
+        if (!list.length) {
+            warnings.push('还没有设置产物');
+        }
+        return list;
+    }
+
+    // 配方纸是闸口：只有勾了“特殊合成”才写 formula，写了才要求配方槽里对得上。
+    // 不勾就是普通合成，不写 formula，谁都能做。
+    function applyGate(state, json, warnings) {
+        if (!isWorkbench(state.mode) || !state.formulaOn) {
+            return;
+        }
+        var formula = String(state.formula || '').trim();
+        if (!formula) {
+            warnings.push('勾了“特殊合成”却没填配方纸 id，生成出来还是普通合成，谁都能做');
+            return;
+        }
+        if (!ID_PATTERN.test(formula)) {
+            warnings.push('配方纸 id 要写成 namespace:path，比如 cuihom:shenghu_jian');
+            return;
+        }
+        json.formula = formula;
+    }
+
+    var COOKING_TYPES = [
+        'minecraft:smelting', 'minecraft:blasting',
+        'minecraft:smoking', 'minecraft:campfire_cooking'
+    ];
+
+    // 第一个有内容的产物：烹饪和锻造都只认一个产物
+    function firstOutput(state) {
+        for (var i = 0; i < state.outputs.length; i++) {
+            var out = state.outputs[i];
+            if (out && out.id) {
+                return out;
+            }
+        }
+        return null;
+    }
+
+    function cookingNumber(value, fallback) {
+        var number = Number(value);
+        return isFinite(number) ? number : fallback;
+    }
+
+    // 熔炉这类：一格原料 + 一个产物 + 经验 + 时间；原版的 result 是字符串不是对象
+    function buildCooking(state, warnings) {
+        var json = { type: MODES[state.mode].type };
+        var items = cellItems(state.cells[0]);
+        if (!items.length) {
+            warnings.push('还没有放要烧的原料');
+        } else {
+            json.ingredient = ingredientJson(items);
+        }
+        var out = firstOutput(state);
+        if (!out) {
+            warnings.push('还没有设置产物');
+        } else {
+            json.result = out.id;
+            if ((out.count || 1) > 1) {
+                json.count = Math.max(1, out.count);
+            }
+        }
+        json.experience = cookingNumber(state.cooking && state.cooking.experience, 0);
+        json.cookingtime = Math.max(1, Math.round(
+            cookingNumber(state.cooking && state.cooking.time, 200)));
+        return { json: json, warnings: warnings };
+    }
+
+    // 锻造台：模板 + 基座 + 附加 -> 产物
+    function buildSmithing(state, warnings) {
+        var json = { type: 'minecraft:smithing_transform' };
+        for (var i = 0; i < SMITHING_SLOTS.length; i++) {
+            var items = cellItems(state.cells[i]);
+            if (!items.length) {
+                warnings.push('还没有放' + SMITHING_LABELS[i]);
+                continue;
+            }
+            json[SMITHING_SLOTS[i]] = ingredientJson(items);
+        }
+        var out = firstOutput(state);
+        if (!out) {
+            warnings.push('还没有设置产物');
+        } else {
+            json.result = { item: out.id, count: Math.max(1, out.count || 1) };
+        }
+        return { json: json, warnings: warnings };
+    }
+
+    function build(state) {
+        var def = MODES[state.mode];
+        var warnings = [];
+        if (def.layout === 'cooking') {
+            return buildCooking(state, warnings);
+        }
+        if (def.layout === 'smithing') {
+            return buildSmithing(state, warnings);
+        }
+        var json = { type: def.type };
+        applyGate(state, json, warnings);
+        if (def.shaped) {
+            var shaped = shapedJson(state, warnings);
+            json.pattern = shaped.pattern;
+            json.key = shaped.key;
+        } else {
+            json.ingredients = shapelessJson(state, warnings);
+        }
+        if (def.type === 'cuihom:workbench') {
+            var center = state.center;
+            if (!isEmptyCell(center.cell)) {
+                var items = cellItems(center.cell);
+                json.center = {
+                    ingredient: ingredientJson(items),
+                    count: Math.max(1, center.count || 1),
+                    consume: !!center.consume,
+                    inherit: !!center.inherit
+                };
+            }
+            var results = outputsJson(state, warnings);
+            if (results.length > 3) {
+                warnings.push('工匠台最多三个产物，多出来的会被丢掉');
+                results = results.slice(0, 3);
+            }
+            json.results = results;
+        } else {
+            var single = outputsJson(state, warnings);
+            if (single.length > 1) {
+                warnings.push('原版合成只有一个产物，只保留第一个');
+            }
+            if (single.length) {
+                json.result = single[0];
+            }
+            var counts = 0;
+            for (var i = 0; i < state.cells.length; i++) {
+                if (!isEmptyCell(state.cells[i]) && state.cells[i].count > 1) {
+                    counts++;
+                }
+            }
+            if (def.shaped && counts > 0) {
+                warnings.push('原版合成不支持单格数量，格子的数量会被忽略');
+            }
+        }
+        if (def.type === 'cuihom:workbench' && !isEmptyCell(state.center.cell) &&
+            !state.center.consume && state.outputs.length === 0) {
+            warnings.push('中心格不消耗又没有产物，这个配方不会扣任何材料');
+        }
+        return { json: json, warnings: warnings };
+    }
+
+    // 把任意配料写法摊平成物品 id 数组（标签记作 #tag）
+    function ingredientIds(value) {
+        if (!value) {
+            return [];
+        }
+        if (Array.isArray(value)) {
+            var out = [];
+            for (var i = 0; i < value.length; i++) {
+                out = out.concat(ingredientIds(value[i]));
+            }
+            return out;
+        }
+        if (typeof value === 'string') {
+            return [value];
+        }
+        if (typeof value !== 'object') {
+            return [];
+        }
+        if (value.item) {
+            return [value.item];
+        }
+        if (value.tag) {
+            return ['#' + value.tag];
+        }
+        if (value.ingredient) {
+            return ingredientIds(value.ingredient);
+        }
+        return [];
+    }
+
+    function cellFromEntry(value) {
+        if (!value || typeof value !== 'object') {
+            return null;
+        }
+        var items = ingredientIds(value.ingredient || value);
+        if (!items.length) {
+            return null;
+        }
+        var count = value.count > 1 ? value.count : 1;
+        return { items: items, count: count };
+    }
+
+    function parse(json) {
+        var type = json && json.type;
+        var mode;
+        var def;
+        if (type === 'cuihom:workbench') {
+            var shaped = Array.isArray(json.pattern);
+            mode = shaped ? 'workbench-shaped' : 'workbench-shapeless';
+            def = MODES[mode];
+            var state = createState(mode);
+            if (shaped) {
+                var key = json.key || {};
+                for (var row = 0; row < json.pattern.length && row < def.size; row++) {
+                    var line = String(json.pattern[row]);
+                    for (var col = 0; col < line.length && col < def.size; col++) {
+                        var symbol = line.charAt(col);
+                        if (symbol === ' ' || symbol === '.' || !key[symbol]) {
+                            continue;
+                        }
+                        state.cells[row * def.size + col] = cellFromEntry(key[symbol]);
+                    }
+                }
+            } else {
+                var ingredients = json.ingredients || [];
+                for (var i = 0; i < ingredients.length; i++) {
+                    var cell = cellFromEntry(ingredients[i]);
+                    if (cell) {
+                        state.shapeless.push(cell);
+                    }
+                }
+            }
+            if (json.center) {
+                state.center.cell = cellFromEntry(json.center);
+                state.center.count = json.center.count > 0 ? json.center.count : 1;
+                state.center.consume = json.center.consume !== false;
+                state.center.inherit = json.center.inherit === true;
+                // 声明了 center 后图样正中那格就不再参与匹配，这里一并清掉
+                if (shaped) {
+                    state.cells[centerIndex(mode)] = null;
+                }
+            } else if (shaped) {
+                // 没有 center 字段时，图样正中那个格子就是中心格
+                var middle = centerIndex(mode);
+                var centerCell = state.cells[middle];
+                if (centerCell) {
+                    state.cells[middle] = null;
+                    state.center.cell = centerCell;
+                    state.center.count = centerCell.count;
+                    state.center.consume = true;
+                    state.center.inherit = false;
+                }
+            }
+            var results = json.results || [];
+            for (var n = 0; n < results.length && n < 3; n++) {
+                state.outputs.push({
+                    id: results[n].item,
+                    count: results[n].count > 0 ? results[n].count : 1,
+                    nbt: results[n].nbt || ''
+                });
+            }
+            if (json.formula) {
+                state.formulaOn = true;
+                state.formula = json.formula;
+            }
+            return state;
+        }
+        if (type === 'minecraft:crafting_shaped' || type === 'minecraft:crafting_shapeless') {
+            mode = type === 'minecraft:crafting_shaped' ? 'vanilla-shaped' : 'vanilla-shapeless';
+            def = MODES[mode];
+            var vanilla = createState(mode);
+            if (type === 'minecraft:crafting_shaped') {
+                var keys = json.key || {};
+                var rows = json.pattern || [];
+                for (var r = 0; r < rows.length && r < def.size; r++) {
+                    var text = String(rows[r]);
+                    for (var c = 0; c < text.length && c < def.size; c++) {
+                        var ch = text.charAt(c);
+                        if (ch === ' ' || !keys[ch]) {
+                            continue;
+                        }
+                        vanilla.cells[r * def.size + c] = cellFromEntry(keys[ch]);
+                    }
+                }
+            } else {
+                var list = json.ingredients || [];
+                for (var k = 0; k < list.length; k++) {
+                    var entry = cellFromEntry(list[k]);
+                    if (!entry) {
+                        continue;
+                    }
+                    var same = null;
+                    for (var m = 0; m < vanilla.shapeless.length; m++) {
+                        var each = vanilla.shapeless[m];
+                        if (each.items.join('|') === entry.items.join('|')) {
+                            same = each;
+                            break;
+                        }
+                    }
+                    if (same) {
+                        same.count += 1;
+                    } else {
+                        entry.count = 1;
+                        vanilla.shapeless.push(entry);
+                    }
+                }
+            }
+            var result = json.result || {};
+            if (typeof result === 'string') {
+                result = { item: result, count: json.count };
+            }
+            if (result.item || result.id) {
+                vanilla.outputs.push({
+                    id: result.item || result.id,
+                    count: result.count > 0 ? result.count : 1,
+                    nbt: result.nbt || ''
+                });
+            }
+            return vanilla;
+        }
+        if (COOKING_TYPES.indexOf(type) >= 0) {
+            var cookMode = type === 'minecraft:campfire_cooking'
+                ? 'vanilla-campfire' : 'vanilla-' + type.split(':')[1];
+            var cook = createState(cookMode);
+            cook.cells[0] = cellFromEntry(json.ingredient);
+            var cooked = json.result;
+            if (typeof cooked === 'string') {
+                cook.outputs.push({ id: cooked, count: json.count > 0 ? json.count : 1, nbt: '' });
+            } else if (cooked && typeof cooked === 'object' && (cooked.item || cooked.id)) {
+                cook.outputs.push({
+                    id: cooked.item || cooked.id,
+                    count: cooked.count > 0 ? cooked.count : 1, nbt: cooked.nbt || ''
+                });
+            }
+            cook.cooking.experience = typeof json.experience === 'number' ? json.experience : 0;
+            cook.cooking.time = json.cookingtime > 0 ? json.cookingtime : 200;
+            return cook;
+        }
+        if (type === 'minecraft:smithing_transform' || type === 'minecraft:smithing') {
+            var smith = createState('vanilla-smithing');
+            for (var s = 0; s < SMITHING_SLOTS.length; s++) {
+                smith.cells[s] = cellFromEntry(json[SMITHING_SLOTS[s]]);
+            }
+            var smithResult = json.result;
+            if (smithResult && (smithResult.item || smithResult.id)) {
+                smith.outputs.push({
+                    id: smithResult.item || smithResult.id, count: smithResult.count > 0 ? smithResult.count : 1,
+                    nbt: smithResult.nbt || ''
+                });
+            }
+            return smith;
+        }
+        throw new Error('只支持工匠台、原版合成、熔炉与锻造台配方，当前是 ' + (type || '空'));
+    }
+
+    // 把 results / result 统一成 [{id, count, nbt}]。
+    // 熔炉这类的 result 是字符串（count 在顶层），工匠台是对象数组，锻造台是单个对象。
+    function outputsOf(json) {
+        var raw = Array.isArray(json && json.results) ? json.results
+            : (json && json.result ? [json.result] : []);
+        var out = [];
+        for (var i = 0; i < raw.length; i++) {
+            var entry = raw[i];
+            if (typeof entry === 'string') {
+                out.push({ id: entry, count: json.count > 0 ? json.count : 1, nbt: '' });
+            } else if (entry && typeof entry === 'object' && (entry.item || entry.id)) {
+                // 1.20.5 之后字段名从 item 改成了 id，两种都认
+                out.push({
+                    id: entry.item || entry.id,
+                    count: entry.count > 0 ? entry.count : 1,
+                    nbt: entry.nbt || ''
+                });
+            }
+        }
+        return out;
+    }
+
+    function nameFromId(id) {
+        var path = String(id || '').replace(/^[^:]+:/, '');
+        var parts = path.split('/');
+        return (parts[parts.length - 1] || 'recipe').replace(/[^a-z0-9_.-]/g, '_');
+    }
+
+    // 文件名默认跟第一个产物走：cuihom:shenghu_jian → shenghu_jian，
+    // 别的命名空间加前缀，免得和本模组重名
+    function fileNameFor(json) {
+        var item = null;
+        if (json && Array.isArray(json.results) && json.results.length) {
+            item = json.results[0] && json.results[0].item;
+        } else if (json && json.result && json.result.item) {
+            item = json.result.item;
+        }
+        if (!item) {
+            return '';
+        }
+        var text = String(item);
+        var ns = 'minecraft';
+        var path = text;
+        var colon = text.indexOf(':');
+        if (colon >= 0) {
+            ns = text.slice(0, colon);
+            path = text.slice(colon + 1);
+        }
+        var parts = path.split('/');
+        var last = (parts[parts.length - 1] || 'recipe').replace(/[^a-z0-9_.-]/g, '_');
+        if (ns !== 'cuihom' && ns !== 'minecraft') {
+            return ns + '_' + last;
+        }
+        return last;
+    }
+
+    var api = {
+        MODES: MODES,
+        SMITHING_LABELS: SMITHING_LABELS,
+        slotCount: slotCount,
+        layoutOf: layoutOf,
+        LETTERS: LETTERS,
+        createState: createState,
+        makeCell: makeCell,
+        cellItems: cellItems,
+        isEmptyCell: isEmptyCell,
+        centerIndex: centerIndex,
+        emptyChar: emptyChar,
+        isWorkbench: isWorkbench,
+        build: build,
+        parse: parse,
+        nameFromId: nameFromId,
+        outputsOf: outputsOf,
+        fileNameFor: fileNameFor,
+        ingredientIds: ingredientIds
+    };
+
+    root.RecipeCore = api;
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = api;
+    }
+})(typeof globalThis !== 'undefined' ? globalThis : this);

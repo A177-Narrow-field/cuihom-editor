@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <title>工匠台配方编辑器</title>
+    <link rel="icon" href="/favicon.ico">
+    <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+    <h1>工匠台配方编辑器</h1>
+    <span class="stats" id="stats">正在读物品表…</span>
+    <span class="spacer"></span>
+    <button id="tabEdit" class="primary">编辑</button>
+    <button id="tabBrowse">配方库</button>
+    <button id="reload">重新扫描</button>
+    <span class="hint">平时只读；点“保存”才写工作区里的 recipes</span>
+    <span class="ver" id="ver"></span>
+</header>
+<div id="banner"></div>
+
+<div id="workspaceBar" class="workspace-bar">
+    <span class="ws-title">工作区</span>
+    <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
+    <button id="pickWorkspace">加文件夹</button>
+    <span class="ws-gap"></span>
+    <span class="ws-title">游戏目录</span>
+    <span id="gamePath" class="ws-path">还没设置</span>
+    <button id="pickGame">选择…</button>
+    <span id="jarInfo" class="ws-path">未找到 jar</span>
+    <button id="pickJar" title="手动指定 1.20.1 客户端 jar；模组 jar / Forge 补丁 jar 会被拒绝">指定 jar…</button>
+    <span class="ws-gap"></span>
+    <span id="wsStats" class="ws-stats"></span>
+</div>
+
+<div id="wsEmpty" class="ws-empty" hidden>
+    <h2>先选一个文件夹</h2>
+    <p>选你要编辑的数据包目录（里面应该有 <code>data/&lt;命名空间&gt;/recipes/</code>）。
+        编辑器只扫这一次，之后点哪条读哪条，不会在后台反复扫盘。</p>
+    <p>游戏目录用来取原版物品的中文名和贴图，一般自动就填好了
+        （原版启动器是 <code>%APPDATA%\.minecraft</code>）。</p>
+    <button id="emptyPick" class="primary">选工作区文件夹</button>
+</div>
+
+<section id="viewEdit" class="view">
+    <div class="col">
+        <div class="panel">
+            <div class="toolbar">
+                <label>类型 <select id="mode"></select></label>
+                <label>文件名 <input id="name" size="18" spellcheck="false"></label>
+                <span id="gateBox" class="gatebox">
+                    <label title="勾上就是特殊合成，配方槽里要放对得上的配方纸；不勾就是普通合成">
+                        <input type="checkbox" id="formulaOn"> 特殊合成
+                    </label>
+                    <input id="formula" size="24" placeholder="配方纸 id：cuihom:xxx"
+                           spellcheck="false" disabled>
+                    <span id="gateState" class="gate-state plain">普通合成</span>
+                </span>
+            </div>
+        </div>
+
+        <div class="panel stage">
+            <div id="grid" class="grid"></div>
+            <div class="side">
+                <div id="centerBox">
+                    <h2>中心格</h2>
+                    <div id="centerSlot" class="slot big"></div>
+                    <div class="center-opts">
+                        <label><input type="checkbox" id="inherit"> 继承到产物</label>
+                        <label><input type="checkbox" id="consume"> 消耗</label>
+                        <label>数量 <input type="number" id="centerCount" min="1" max="64" value="1"></label>
+                    </div>
+                </div>
+                <div>
+                    <h2 id="outputsTitle">产物（最多 3 个）</h2>
+                    <div id="outputs" class="outputs"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="panel" id="cookingPanel" hidden>
+            <div class="toolbar">
+                <label>经验 <input type="number" id="cookXp" step="0.05" min="0" style="width:80px"></label>
+                <label>时间（tick） <input type="number" id="cookTime" step="20" min="1" style="width:90px"></label>
+                <span class="hint">熔炉默认 200 tick（10 秒）、经验 0.35；高炉/烟熏炉通常 100 tick</span>
+            </div>
+        </div>
+
+        <div id="cellBar" class="cellbar"></div>
+
+        <div class="panel" id="shapelessPanel" hidden>
+            <h2>材料</h2>
+            <div id="shapelessList" class="shapeless-list"></div>
+            <div class="actions" style="margin-top:8px">
+                <button id="addShapeless">加一项材料</button>
+                <span class="hint">点左边物品就能填进选中的那一项</span>
+            </div>
+        </div>
+
+        <div class="panel">
+            <h2>怎么用</h2>
+            <ul class="help">
+                <li>点格子选中，再点右边物品放进去；点“清空”清掉这一格</li>
+                <li>Ctrl + 点格子/产物/材料行 = 直接清掉那一个，不用先选中</li>
+                <li>滚轮或 −1 / +1 按钮调数量，−10 / +10 一次跳十</li>
+                <li>点“备选模式”再点物品，给同一格加“其中任意一种”的材料</li>
+                <li>点“画笔”再点物品，之后点格子连续填同一个物品，再点“画笔”关掉</li>
+                <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
+                <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
+                <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
+                <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制/下载不写工作区</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="col" id="jsonCol">
+        <div class="panel jsonPanel">
+            <h2>生成的 json</h2>
+            <div id="warnings" class="warn"></div>
+            <pre id="jsonOut" class="json"></pre>
+            <div class="actions" style="margin-top:8px">
+                <button id="copy" class="primary">复制 json</button>
+                <button id="download">下载 .json</button>
+                <button id="save">保存</button>
+                <button id="overwrite" hidden>覆盖原配方</button>
+                <button id="reset" class="danger">清空</button>
+            </div>
+            <div class="hint" id="fileHint" style="margin-top:6px"></div>
+        </div>
+    </div>
+
+    <div class="col picker">
+        <div class="panel picker" style="flex:1;min-height:0;display:flex;flex-direction:column">
+            <div class="head">
+                <input id="search" placeholder="搜名字或 id，比如 铁锭 / iron_ingot">
+                <div class="chips" id="chips"></div>
+                <div class="chips" id="pickTools">
+                    <button id="altMode" title="开着的时候，点物品是给选中格再加一种“任意一种”材料">
+                        备选模式
+                    </button>
+                    <button id="brushMode" title="点物品当画笔，再点格子连续填同一个物品">
+                        画笔
+                    </button>
+                    <span id="brushHint" class="hint"></span>
+                </div>
+                <div class="chips" id="recentChips"></div>
+            </div>
+            <div id="itemList" class="item-list"></div>
+        </div>
+    </div>
+</section>
+
+<section id="viewBrowse" class="view" hidden>
+    <div class="col">
+        <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+            <div class="head" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">
+                <input id="rsearch" placeholder="搜配方 id 或产物">
+                <div class="chips" id="rchips"></div>
+            </div>
+            <div id="recipeList" class="recipe-list"></div>
+        </div>
+    </div>
+    <div class="col" id="detailCol">
+        <div class="panel jsonPanel">
+            <h2 id="recipeTitle">选一条配方看内容</h2>
+            <div id="recipePreview"></div>
+            <pre id="recipeJson" class="json"></pre>
+            <div class="actions" style="margin-top:8px">
+                <button id="loadRecipe" disabled>载入编辑器</button>
+                <button id="copyRecipe" disabled>复制这条 json</button>
+                <span class="hint" id="recipePath"></span>
+            </div>
+        </div>
+    </div>
+</section>
+
+<script src="/recipe.js"></script>
+<script src="/app.js"></script>
+
+<div id="modal" class="modal" hidden>
+    <div class="panel modal-panel">
+        <h2>文件已经存在</h2>
+        <p id="modalText"></p>
+        <div class="actions">
+            <button id="modalOverwrite" class="primary">覆盖</button>
+            <button id="modalNumber">名字后面加数字</button>
+            <button id="modalCancel">取消</button>
+        </div>
+    </div>
+</div>
+</body>
+</html>

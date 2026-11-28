@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# 打包 exe 用
+pyinstaller>=6.0
+
+# 只有重新生成 app.ico 才用得到：python 生成图标.py
+pillow>=10.0

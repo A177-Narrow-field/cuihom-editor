@@ -1,0 +1,22 @@
+# 打包与运行产物
+build/
+build_dbg/
+dist/
+dist_dbg/
+dist_onefile/
+build_onefile/
+dist_installer/
+*.spec
+version_info.txt
+
+# Python
+__pycache__/
+*.pyc
+
+# 运行时的东西
+启动日志.txt
+config.json
+
+# 编辑器
+.vscode/
+.idea/
