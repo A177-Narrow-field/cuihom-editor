@@ -1,0 +1,1555 @@
+/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
+(function () {
+    'use strict';
+
+    var core = window.RecipeCore;
+    var $ = function (id) { return document.getElementById(id); };
+
+    var state = {
+        data: core.createState('workbench-shaped'),
+        items: [],
+        itemMap: new Map(),
+        tags: [],
+        tagMap: new Map(),
+        recipes: [],
+        workspaces: [],
+        filter: { text: '', ns: 'all' },
+        recent: [],
+        browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
+        brush: null,
+        altMode: false,
+        brushMode: false,
+        source: null,
+        nameAuto: true,
+        pendingSave: null,
+        pendingRel: ''
+    };
+
+    // ==================== 小工具 ====================
+
+    function esc(text) {
+        return String(text == null ? '' : text)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function getJson(url) {
+        return fetch(url).then(function (response) {
+            if (!response.ok) {
+                throw new Error('请求失败 ' + response.status);
+            }
+            return response.json();
+        });
+    }
+
+    function iconUrl(entry) {
+        if (!entry || !entry.icon) {
+            return null;
+        }
+        return '/api/tex?ns=' + encodeURIComponent(entry.icon.ns) +
+            '&path=' + encodeURIComponent(entry.icon.path);
+    }
+
+    function lookup(id) {
+        if (!id) {
+            return null;
+        }
+        if (id.charAt(0) === '#') {
+            return state.tagMap.get(id) || { id: id, label: id, tag: true };
+        }
+        return state.itemMap.get(id) || { id: id, name: id, icon: null };
+    }
+
+    function displayName(id) {
+        var entry = lookup(id);
+        if (!entry) {
+            return '';
+        }
+        if (id.charAt(0) === '#') {
+            return (entry.label || id) + (entry.hint ? '（' + entry.hint + '）' : '');
+        }
+        return entry.name || id;
+    }
+
+    // 一个格子/槽位的 html。cell 形如 {items, count}，可以是 null。
+    function slotNode(cell, opts) {
+        opts = opts || {};
+        var classes = ['slot'];
+        if (opts.cls) {
+            classes.push(opts.cls);
+        }
+        if (opts.selected) {
+            classes.push('sel');
+        }
+        var items = cell && cell.items ? cell.items : [];
+        var first = items[0];
+        var inner = '';
+        if (!first) {
+            classes.push('empty');
+        } else {
+            var entry = lookup(first);
+            if (first.charAt(0) === '#') {
+                inner = '<span class="tagmark">#</span>';
+            } else if (iconUrl(entry)) {
+                inner = '<img src="' + esc(iconUrl(entry)) + '" alt="">';
+            } else {
+                inner = '<span class="tagmark">?</span>';
+            }
+            if (items.length > 1) {
+                inner += '<span class="alt">+' + (items.length - 1) + '</span>';
+            }
+            if (cell.count > 1) {
+                inner += '<span class="count">' + cell.count + '</span>';
+            }
+        }
+        var attrs = [];
+        if (opts.kind) {
+            attrs.push('data-kind="' + opts.kind + '"');
+        }
+        if (opts.index !== undefined && opts.index !== null) {
+            attrs.push('data-index="' + opts.index + '"');
+        }
+        var title = first ? displayName(first) + ' ×' + (cell.count || 1) : '';
+        if (items.length > 1) {
+            title = items.map(displayName).join(' / ');
+        }
+        return '<div ' + attrs.join(' ') + ' class="' + classes.join(' ') +
+            '" title="' + esc(title) + '">' + inner + '</div>';
+    }
+
+    function cellAt(kind, index) {
+        if (kind === 'center') {
+            return state.data.center.cell;
+        }
+        if (kind === 'shapeless') {
+            return state.data.shapeless[index];
+        }
+        if (kind === 'cell') {
+            return state.data.cells[index];
+        }
+        return null;
+    }
+
+    function setCellAt(kind, index, cell) {
+        if (kind === 'center') {
+            state.data.center.cell = cell;
+        } else if (kind === 'shapeless') {
+            state.data.shapeless[index] = cell;
+        } else if (kind === 'cell') {
+            state.data.cells[index] = cell;
+        }
+    }
+
+    function cellFilled(kind, index) {
+        if (kind === 'out') {
+            var out = state.data.outputs[index];
+            return !!(out && out.id);
+        }
+        var cell = cellAt(kind, index);
+        return !!(cell && cell.items && cell.items.length);
+    }
+
+    // Ctrl+点：直接清掉这一格/这个产物，不用先选中再点“清空”
+    function clearTarget(kind, index) {
+        if (kind === 'out') {
+            state.data.outputs[index] = undefined;
+        } else {
+            setCellAt(kind, index, null);
+        }
+    }
+
+    // ==================== 渲染 ====================
+
+    function renderModeSelect() {
+        var select = $('mode');
+        select.innerHTML = Object.keys(core.MODES).map(function (key) {
+            return '<option value="' + key + '">' + esc(core.MODES[key].label) + '</option>';
+        }).join('');
+        select.value = state.data.mode;
+    }
+
+    function renderGrid() {
+        var def = core.MODES[state.data.mode];
+        var size = def.size;
+        var workbench = core.isWorkbench(state.data.mode);
+        var center = core.centerIndex(state.data.mode);
+        var sel = state.data.sel;
+        var grid = $('grid');
+        if (core.layoutOf(state.data.mode) !== 'grid') {
+            return;  // 烹饪/锻造交给 renderFlat
+        }
+        grid.className = 'grid';
+        grid.hidden = false;
+        grid.style.setProperty('--n', size);
+        var html = '';
+        for (var i = 0; i < size * size; i++) {
+            var isCenter = workbench && i === center;
+            var cell = isCenter ? state.data.center.cell : state.data.cells[i];
+            var chosen = isCenter ? sel.kind === 'center'
+                : (sel.kind === 'cell' && sel.index === i);
+            html += slotNode(cell, {
+                kind: isCenter ? 'center' : 'cell',
+                index: isCenter ? null : i,
+                cls: isCenter ? 'center' : '',
+                selected: chosen
+            });
+        }
+        grid.innerHTML = html;
+    }
+
+    function renderCenter() {
+        var slot = $('centerSlot');
+        var workbench = core.isWorkbench(state.data.mode);
+        $('centerBox').hidden = !workbench;
+        var cell = state.data.center.cell;
+        var chosen = state.data.sel.kind === 'center';
+        var classes = ['slot', 'big'];
+        if (chosen) {
+            classes.push('sel');
+        }
+        if (!cell || !cell.items.length) {
+            classes.push('empty');
+        }
+        var inner = '';
+        if (cell && cell.items.length) {
+            var first = cell.items[0];
+            var entry = lookup(first);
+            inner = first.charAt(0) === '#' ? '<span class="tagmark">#</span>'
+                : (iconUrl(entry) ? '<img src="' + esc(iconUrl(entry)) + '" alt="">'
+                    : '<span class="tagmark">?</span>');
+            if (cell.count > 1) {
+                inner += '<span class="count">' + cell.count + '</span>';
+            }
+        }
+        slot.className = classes.join(' ');
+        slot.setAttribute('data-kind', 'center');
+        slot.innerHTML = inner;
+        slot.title = cell && cell.items.length ? displayName(cell.items[0]) : '点这里再点物品';
+        $('inherit').disabled = !workbench;
+        $('consume').disabled = !workbench;
+        $('centerCount').disabled = !workbench;
+    }
+
+    function renderOutputs() {
+        var workbench = core.isWorkbench(state.data.mode);
+        var total = workbench ? 3 : 1;
+        $('outputsTitle').textContent = workbench ? '产物（最多 3 个）' : '产物';
+        var html = '';
+        for (var i = 0; i < total; i++) {
+            var out = state.data.outputs[i];
+            var cell = out && out.id ? { items: [out.id], count: out.count || 1 } : null;
+            html += slotNode(cell, {
+                kind: 'out', index: i, cls: 'out',
+                selected: state.data.sel.kind === 'out' && state.data.sel.index === i
+            });
+        }
+        $('outputs').innerHTML = html;
+    }
+
+    // 烹饪与锻造：没有网格，就是几个带名字的槽
+    function renderFlat() {
+        var mode = state.data.mode;
+        var layout = core.layoutOf(mode);
+        var grid = $('grid');
+        if (layout !== 'cooking' && layout !== 'smithing') {
+            $('cookingPanel').hidden = true;
+            return;
+        }
+        var labels = layout === 'smithing' ? core.SMITHING_LABELS : ['原料'];
+        var html = '';
+        for (var i = 0; i < core.slotCount(mode); i++) {
+            var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
+            html += '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
+                '</div>' + slotNode(state.data.cells[i], {
+                    kind: 'cell', index: i, selected: chosen
+                }) + '</div>';
+        }
+        grid.className = 'grid flat';
+        grid.hidden = false;
+        grid.innerHTML = '<div class="slot-row">' + html + '</div>';
+        $('cookingPanel').hidden = layout !== 'cooking';
+        $('cookXp').value = state.data.cooking.experience;
+        $('cookTime').value = state.data.cooking.time;
+    }
+
+    function renderShapeless() {
+        var layout = core.layoutOf(state.data.mode);
+        $('shapelessPanel').hidden = layout !== 'shapeless';
+        if (layout !== 'shapeless') {
+            return;
+        }
+        var rows = state.data.shapeless.map(function (cell, index) {
+            var chosen = state.data.sel.kind === 'shapeless' && state.data.sel.index === index;
+            var first = cell && cell.items ? cell.items[0] : null;
+            var entry = first ? lookup(first) : null;
+            var icon = first && first.charAt(0) !== '#' && iconUrl(entry)
+                ? '<img src="' + esc(iconUrl(entry)) + '" alt="">'
+                : '<span class="tagmark" style="width:26px;text-align:center">' +
+                    (first ? '#' : '?') + '</span>';
+            var names = cell && cell.items.length
+                ? cell.items.map(displayName).join(' / ')
+                : '空（点这里再点物品）';
+            return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
+                '" data-kind="shapeless" data-index="' + index + '">' + icon +
+                '<span>' + esc(names) + '</span>' +
+                '<span class="hint">×' + (cell ? cell.count : 1) + '</span></div>';
+        }).join('');
+        $('shapelessList').innerHTML = rows || '<div class="hint">还没有材料，点下面加一项</div>';
+    }
+
+    function renderCellBar() {
+        var sel = state.data.sel;
+        var def = core.MODES[state.data.mode];
+        var bar = $('cellBar');
+        var where = '';
+        var cell = null;
+        if (sel.kind === 'center') {
+            where = '中心格';
+            cell = state.data.center.cell;
+        } else if (sel.kind === 'out') {
+            var out = state.data.outputs[sel.index];
+            where = '产物 ' + (sel.index + 1);
+            bar.innerHTML = '<span class="where">' + where + '</span>' +
+                (out && out.id
+                    ? '<span class="name">' + esc(displayName(out.id)) + '</span>' +
+                      '<label class="dim">数量 <input type="number" id="outCount" min="1" max="64" value="' +
+                      (out.count || 1) + '"></label>' +
+                      '<label class="dim">nbt <input id="outNbt" size="34" placeholder="可留空" value="' +
+                      esc(out.nbt || '') + '"></label>' +
+                      '<button data-action="clear-slot" class="danger">清空</button>'
+                    : '<span class="hint">空的，点右边的物品放进来</span>');
+            return;
+        } else if (sel.kind === 'shapeless') {
+            where = '材料 ' + (sel.index + 1);
+            cell = state.data.shapeless[sel.index];
+        } else if (core.layoutOf(state.data.mode) !== 'grid') {
+            var labels = core.layoutOf(state.data.mode) === 'smithing'
+                ? core.SMITHING_LABELS : ['原料'];
+            where = labels[sel.index] || ('槽 ' + (sel.index + 1));
+            cell = state.data.cells[sel.index];
+        } else {
+            var size = def.size;
+            where = '第 ' + (Math.floor(sel.index / size) + 1) + ' 行第 ' +
+                (sel.index % size + 1) + ' 列';
+            cell = state.data.cells[sel.index];
+        }
+        var html = ['<span class="where">' + esc(where) + '</span>'];
+        var items = cell && cell.items ? cell.items : [];
+        if (!items.length) {
+            html.push('<span class="hint">空的，点右边的物品放进来</span>');
+            if (sel.kind !== 'center') {
+                html.push('<button data-action="clear-slot" class="danger">清空</button>');
+            }
+        } else {
+            html.push('<span class="name">' + esc(displayName(items[0])) + '</span>');
+            items.forEach(function (id, index) {
+                if (index === 0) {
+                    return;
+                }
+                html.push('<span class="chip">' + esc(displayName(id)) +
+                    '<button data-action="remove-alt" data-index="' + index + '">×</button></span>');
+            });
+            html.push('<label class="dim">数量 <input type="number" id="cellCount" min="1" max="64" value="' +
+                (cell.count || 1) + '"></label>');
+            html.push('<button data-action="count" data-step="-10">−10</button>');
+            html.push('<button data-action="count" data-step="-1">−1</button>');
+            html.push('<button data-action="count" data-step="1">+1</button>');
+            html.push('<button data-action="count" data-step="10">+10</button>');
+            html.push('<button data-action="clear-slot" class="danger">清空</button>');
+            html.push('<span class="hint">点“备选模式”可以给这格加“任意一种”材料</span>');
+        }
+        bar.innerHTML = html.join('');
+    }
+
+    function renderWarnings(list) {
+        var box = $('warnings');
+        if (!list || !list.length) {
+            box.innerHTML = '<span class="ok">没问题</span>';
+            return;
+        }
+        box.innerHTML = '<ul>' + list.map(function (text) {
+            return '<li>' + esc(text) + '</li>';
+        }).join('') + '</ul>';
+    }
+
+    function updateJson() {
+        var built = core.build(state.data);
+        var conflicts = gateConflicts();
+        if (conflicts.length) {
+            built.warnings.push('这个配方纸 id 已经在给 ' + conflicts.join('、') + ' 用，' +
+                '同一张配方纸会一起解锁这些配方');
+        }
+        $('jsonOut').textContent = JSON.stringify(built.json, null, 2);
+        renderWarnings(built.warnings);
+        renderGate(built);
+        // 文件名默认跟着第一个产物走，用户自己改过就不再动
+        if (state.nameAuto) {
+            var auto = core.fileNameFor(built.json);
+            if (auto) {
+                state.data.name = auto;
+                $('name').value = auto;
+            }
+        }
+        var folder = core.MODES[state.data.mode].folder;
+        var name = (state.data.name || '').trim() || 'new_recipe';
+        var bad = !/^[a-z0-9_.-]+$/.test(name);
+        $('fileHint').innerHTML = bad
+            ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
+            : '存到 data/cuihom/recipes/' + (folder === 'workbench' ? 'workbench/' : '') +
+              esc(name) + '.json';
+        renderSaveButtons();
+        return built;
+    }
+
+    // 配方纸是闸口：不勾就是普通合成，勾了才写 formula 并要求配方纸 id 对得上
+    function renderGate(built) {
+        var workbench = core.isWorkbench(state.data.mode);
+        $('gateBox').hidden = !workbench;
+        if (!workbench) {
+            return;
+        }
+        var node = $('gateState');
+        if (built.json.formula) {
+            node.textContent = '特殊 · 要配方纸';
+            node.className = 'gate-state gated';
+            node.title = '配方槽里放着 id 为 ' + built.json.formula + ' 的配方纸才能做；' +
+                '测试用 /cuihom formula ' + built.json.formula;
+        } else if (state.data.formulaOn) {
+            node.textContent = '特殊 · 缺配方纸 id';
+            node.className = 'gate-state bad';
+            node.title = '填上配方纸 id 才会写进 json，现在这张表谁都能做';
+        } else {
+            node.textContent = '普通合成';
+            node.className = 'gate-state plain';
+            node.title = '没勾特殊合成：不要配方纸，谁都能做';
+        }
+    }
+
+    // 同一个配方纸 id 被别的配方占了就提醒：一张配方纸会同时解锁好几条配方
+    function gateConflicts() {
+        var formula = (state.data.formula || '').trim();
+        if (!core.isWorkbench(state.data.mode) || !state.data.formulaOn || !formula) {
+            return [];
+        }
+        var folder = core.MODES[state.data.mode].folder;
+        var name = (state.data.name || '').trim() || 'new_recipe';
+        var self = 'cuihom:' + (folder === 'workbench' ? 'workbench/' : '') + name;
+        return state.recipes.filter(function (recipe) {
+            return recipe.formula === formula && recipe.id !== self;
+        }).map(function (recipe) {
+            return recipe.id;
+        });
+    }
+
+    // ==================== 保存到工作区 ====================
+
+    function postJson(url, body) {
+        return fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+        }).then(function (response) {
+            return response.json().catch(function () { return {}; }).then(function (data) {
+                return { status: response.status, data: data };
+            });
+        });
+    }
+
+    // ==================== 工作区 ====================
+
+    // 顶部那一条：工作区列表（可以有多份）、游戏目录、扫到几条
+    function applyWorkspace(info) {
+        if (!info) {
+            return;
+        }
+        var list = info.workspaces || [];
+        state.workspaces = list;
+        var box = $('wsList');
+        if (!list.length) {
+            box.innerHTML = '<span class="ws-path">还没选</span>';
+        } else {
+            box.innerHTML = list.map(function (ws) {
+                var name = String(ws.root).split(/[\\/]/).filter(Boolean).pop() || ws.root;
+                return '<span class="ws-chip" title="' + esc(ws.root) + '">' +
+                    '<b>' + esc(name) + '</b><i>' + (ws.count || 0) + '</i>' +
+                    '<button data-remove="' + esc(ws.root) +
+                    '" title="从列表里移除（不删文件）">×</button></span>';
+            }).join('');
+        }
+        $('gamePath').textContent = info.game_dir || '还没设置';
+        $('gamePath').title = info.game_dir || '';
+        $('ver').textContent = info.version ? ('v' + info.version) : '';
+        $('ver').title = info.version
+            ? ('工匠台配方编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）')
+            : '';
+        var version = info.vanilla_version || '';
+        $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
+        $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
+        $('jarInfo').className = version ? 'ws-path ok' : 'ws-path';
+        var parts = [];
+        if (list.length) {
+            parts.push('扫到 ' + (info.count || 0) + ' 条配方');
+            if (info.elapsed_ms) {
+                parts.push(info.elapsed_ms + ' ms');
+            }
+            if (info.truncated) {
+                parts.push('已截断');
+            }
+        }
+        $('wsStats').textContent = parts.join(' · ');
+        $('wsEmpty').hidden = list.length > 0;
+        if (info.warnings && info.warnings.length) {
+            $('banner').textContent = info.warnings.join(' · ');
+        }
+    }
+
+    function loadWorkspace() {
+        return getJson('/api/state').then(applyWorkspace);
+    }
+
+    // 选文件夹走服务端的原生对话框：网页里没有能拿到真实路径的接口
+    function pickFolder(what) {
+        return postJson('/api/pick-folder', { what: what }).then(function (result) {
+            if (result.status !== 200) {
+                $('banner').textContent = '选文件夹失败：' +
+                    (result.data.error || result.status);
+                return;
+            }
+            if (!result.data.ok) {
+                return;  // 玩家点了取消
+            }
+            applyWorkspace(result.data.state);
+            // 选成了 .minecraft 时服务端会把它当游戏目录并留一句话
+            var asGame = what === 'game' || !!result.data.message;
+            if (result.data.message) {
+                $('banner').textContent = result.data.message;
+            }
+            if (asGame) {
+                return loadItems(true).then(renderPicker);
+            }
+            return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
+                renderAll();
+                renderPicker();
+                renderRecipeList();
+            });
+        }).catch(function (error) {
+            $('banner').textContent = '选文件夹失败：' + error.message;
+        });
+    }
+
+    // 重新扫描是唯一会真的去扫目录的按钮，其它时候一律用内存里的清单
+    function rescan() {
+        $('wsStats').textContent = '正在扫描…';
+        return postJson('/api/refresh', {}).then(function (result) {
+            if (result.status !== 200) {
+                $('banner').textContent = '扫描失败：' + (result.data.error || result.status);
+                return loadWorkspace();
+            }
+            return loadWorkspace().then(function () {
+                return loadRecipes(false);
+            }).then(function () {
+                renderRecipeList();
+            });
+        });
+    }
+
+    function savePayload(rel) {        var folder = core.MODES[state.data.mode].folder === 'workbench' ? 'workbench' : '';
+        return {
+            rel: rel || '',
+            root: (state.source && state.source.root) || '',
+            ns: 'cuihom',
+            folder: folder,
+            name: (state.data.name || '').trim(),
+            json: core.build(state.data).json
+        };
+    }
+
+    function renderSaveButtons() {
+        var source = state.source;
+        $('overwrite').hidden = !(source && source.rel);
+        $('overwrite').textContent = source && source.rel
+            ? '覆盖 ' + source.rel.split('/').pop() : '覆盖原配方';
+    }
+
+    function doSave(payload) {
+        postJson('/api/save', payload).then(function (result) {
+            if (result.status === 200 && result.data.ok) {
+                $('banner').textContent = '已保存：' + result.data.rel;
+                state.source = { src: 'project', rel: result.data.rel, id: result.data.id,
+                    root: result.data.root || '' };
+                renderSaveButtons();
+                // 保存时服务端已经就地更新了清单，这里不用再扫一遍目录
+                loadRecipes(false).then(function () {
+                    renderRecipeList();
+                });
+                return;
+            }
+            if (result.status === 409 && result.data.exists) {
+                state.pendingSave = payload;
+                state.pendingRel = result.data.rel;
+                $('modalText').textContent = (result.data.rel || '') +
+                    '\n这个文件已经存在，要覆盖它，还是名字后面加个数字另存？';
+                $('modal').hidden = false;
+                return;
+            }
+            $('banner').textContent = '保存失败：' + (result.data.error || result.status);
+        }).catch(function (error) {
+            $('banner').textContent = '保存失败：' + error.message;
+        });
+    }
+
+    function closeModal() {
+        $('modal').hidden = true;
+        state.pendingSave = null;
+        state.pendingRel = '';
+    }
+
+    function confirmOverwrite() {
+        var payload = state.pendingSave;
+        if (!payload) {
+            closeModal();
+            return;
+        }
+        payload.rel = state.pendingRel || payload.rel;
+        payload.overwrite = true;
+        closeModal();
+        doSave(payload);
+    }
+
+    function confirmNumbered() {
+        var payload = state.pendingSave;
+        if (!payload) {
+            closeModal();
+            return;
+        }
+        payload.rel = state.pendingRel || payload.rel;
+        payload.autoSuffix = true;
+        closeModal();
+        doSave(payload);
+    }
+
+    function renderAll() {
+        $('name').value = state.data.name;
+        $('formulaOn').checked = !!state.data.formulaOn;
+        $('formula').value = state.data.formula || '';
+        $('formula').disabled = !core.isWorkbench(state.data.mode) || !state.data.formulaOn;
+        $('inherit').checked = !!state.data.center.inherit;
+        $('consume').checked = !!state.data.center.consume;
+        $('centerCount').value = state.data.center.count || 1;
+        renderGrid();
+        renderFlat();
+        renderCenter();
+        renderOutputs();
+        renderShapeless();
+        renderCellBar();
+        updateJson();
+    }
+
+    // ==================== 物品选择器 ====================
+
+    function filteredItems() {
+        var text = state.filter.text.trim().toLowerCase();
+        var list;
+        if (state.filter.ns === 'tag') {
+            list = state.tags;
+        } else {
+            list = state.items.filter(function (item) {
+                if (state.filter.ns === 'mod' && item.ns === 'minecraft') {
+                    return false;
+                }
+                if (state.filter.ns === 'minecraft' && item.ns !== 'minecraft') {
+                    return false;
+                }
+                if (!text) {
+                    return true;
+                }
+                return item.name.toLowerCase().indexOf(text) >= 0 ||
+                    item.id.toLowerCase().indexOf(text) >= 0;
+            });
+        }
+        if (state.filter.ns === 'tag' && text) {
+            list = list.filter(function (tag) {
+                return tag.id.toLowerCase().indexOf(text) >= 0;
+            });
+        }
+        return list;
+    }
+
+    var LIMIT = 400;
+
+    function renderPicker() {
+        var list = filteredItems();
+        var html = list.slice(0, LIMIT).map(function (item) {
+            var isTag = item.id.charAt(0) === '#';
+            var icon = isTag ? '<span class="tagmark">#</span>'
+                : (iconUrl(item) ? '<img src="' + esc(iconUrl(item)) + '" alt="" loading="lazy">'
+                    : '<span class="tagmark">?</span>');
+            if (isTag) {
+                return '<div class="item" data-id="' + esc(item.id) + '">' + icon +
+                    '<span class="nm">' + esc(item.label || item.id) + '</span>' +
+                    (item.hint ? '<span class="taghint">' + esc(item.hint) + '</span>' : '') +
+                    '<span class="id">' + esc(item.id) + '</span></div>';
+            }
+            return '<div class="item" data-id="' + esc(item.id) + '">' + icon +
+                '<span class="nm">' + esc(item.name) + '</span>' +
+                '<span class="id">' + esc(item.id) + '</span></div>';
+        }).join('');
+        if (list.length > LIMIT) {
+            html += '<div class="more">还有 ' + (list.length - LIMIT) + ' 项，再输点字缩小范围</div>';
+        }
+        if (!list.length) {
+            html = '<div class="more">没搜到</div>';
+        }
+        $('itemList').innerHTML = html;
+
+        renderRecent();
+        renderTools();
+    }
+
+    // 最近用过的物品只占一行，单独重画：整份物品表有 1255 行，绝不能为了它重建成千上万个 <img>
+    function renderRecent() {
+        $('recentChips').innerHTML = state.recent.slice(0, 10).map(function (id) {
+            return '<span class="chip"><a href="#" data-id="' + esc(id) + '" style="color:inherit">' +
+                esc(displayName(id)) + '</a></span>';
+        }).join('');
+    }
+
+    // 备选模式 / 画笔两个开关的显示
+    function renderTools() {
+        $('altMode').className = state.altMode ? 'on' : '';
+        $('brushMode').className = state.brushMode ? 'on' : '';
+        var hint = '';
+        if (state.brushMode) {
+            hint = state.brush ? '画笔：' + displayName(state.brush) + '，点格子填' : '先点一个物品当画笔';
+        } else if (state.brush) {
+            hint = '画笔：' + displayName(state.brush);
+        }
+        $('brushHint').textContent = hint;
+    }
+
+    function pushRecent(id) {
+        state.recent = [id].concat(state.recent.filter(function (each) {
+            return each !== id;
+        })).slice(0, 20);
+    }
+
+    function assign(id, asAlternative) {
+        var sel = state.data.sel;
+        if (sel.kind === 'out') {
+            var old = state.data.outputs[sel.index] || { count: 1, nbt: '' };
+            state.data.outputs[sel.index] = {
+                id: id, count: old.count || 1, nbt: old.nbt || ''
+            };
+        } else {
+            var cell = cellAt(sel.kind, sel.index);
+            if (asAlternative && cell && cell.items.length) {
+                if (cell.items.indexOf(id) < 0) {
+                    cell.items.push(id);
+                }
+            } else {
+                cell = { items: [id], count: cell ? cell.count : 1 };
+                setCellAt(sel.kind, sel.index, cell);
+            }
+        }
+        pushRecent(id);
+        renderAll();
+        // 只更新"最近用过"那一行：整份物品表重建会让所有图标重新解码，看起来一直在闪
+        renderRecent();
+        renderTools();
+    }
+
+    // ==================== 配方库 ====================
+
+    // 烹饪配方的经验与时间，写在原料槽旁边
+    function cookMeta(json) {
+        var bits = [];
+        if (typeof json.experience === 'number') {
+            bits.push('经验 ' + json.experience);
+        }
+        if (json.cookingtime > 0) {
+            bits.push('时间 ' + json.cookingtime + ' tick');
+        }
+        return bits.length ? '<div class="hint">' + esc(bits.join(' · ')) + '</div>' : '';
+    }
+
+    function previewJson(json) {
+        var html = '';
+        // 工匠台配方分两种：带 formula 的是特殊合成，没带的是普通合成
+        if (json.type === 'cuihom:workbench') {
+            html += json.formula
+                ? '<div class="hint" style="margin-bottom:6px;color:var(--warn)">' +
+                  '特殊合成 · 要配方纸 ' + esc(json.formula) + '</div>'
+                : '<div class="hint" style="margin-bottom:6px">普通合成 · 不需要配方纸</div>';
+        }
+        if (Array.isArray(json.pattern)) {
+            var rows = json.pattern.map(String);
+            var width = rows.reduce(function (max, row) { return Math.max(max, row.length); }, 0);
+            var size = Math.max(width, rows.length, 1);
+            var key = json.key || {};
+            html += '<div class="preview-grid" style="grid-template-columns:repeat(' + size +
+                ',38px)">';
+            for (var r = 0; r < size; r++) {
+                for (var c = 0; c < size; c++) {
+                    var line = rows[r] || '';
+                    var symbol = line.charAt(c);
+                    var cell = null;
+                    if (symbol && symbol !== ' ' && symbol !== '.' && key[symbol]) {
+                        var ids = core.ingredientIds(key[symbol].ingredient || key[symbol]);
+                        if (ids.length) {
+                            cell = { items: ids, count: key[symbol].count || 1 };
+                        }
+                    }
+                    html += slotNode(cell, {});
+                }
+            }
+            html += '</div>';
+        } else if (Array.isArray(json.ingredients)) {
+            html += '<div class="shapeless-list">';
+            json.ingredients.forEach(function (entry) {
+                var ids = core.ingredientIds(entry.ingredient || entry);
+                html += '<div class="shapeless-row">' +
+                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, {}) : '') +
+                    '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
+                    '<span class="hint">×' + (entry.count || 1) + '</span></div>';
+            });
+            html += '</div>';
+        }
+        // 熔炉/高炉/烟熏炉/营火：一格原料
+        if (json.ingredient && !Array.isArray(json.ingredients)) {
+            var cookIds = core.ingredientIds(json.ingredient);
+            html += '<div class="hint" style="margin:6px 0 4px">原料</div>' +
+                slotNode({ items: cookIds, count: 1 }, {}) + cookMeta(json);
+        }
+        // 锻造台：模板 / 基座 / 附加
+        if (json.template || json.base || json.addition) {
+            var smithSlots = [
+                ['模板', json.template], ['基座', json.base], ['附加', json.addition]
+            ];
+            html += '<div class="slot-row" style="margin:6px 0 4px">';
+            smithSlots.forEach(function (pair) {
+                var ids = core.ingredientIds(pair[1]);
+                html += '<div class="slot-box"><div class="slot-label">' + pair[0] +
+                    '</div>' + (ids.length ? slotNode({ items: ids, count: 1 }, {}) : '') +
+                    '</div>';
+            });
+            html += '</div>';
+        }
+        if (json.center) {
+            var centerIds = core.ingredientIds(json.center.ingredient || json.center);
+            html += '<div class="hint" style="margin:6px 0 4px">中心格' +
+                (json.center.inherit ? '（继承）' : '') +
+                (json.center.consume === false ? '（不消耗）' : '') + ' ×' +
+                (json.center.count || 1) + '</div>' +
+                slotNode({ items: centerIds, count: json.center.count || 1 }, { cls: 'center' });
+        }
+        var outputs = core.outputsOf(json);
+        if (outputs.length) {
+            html += '<div class="hint" style="margin:8px 0 4px">产物</div><div class="outputs">';
+            outputs.forEach(function (out) {
+                html += slotNode({ items: [out.id], count: out.count }, { cls: 'out' });
+            });
+            html += '</div>';
+        }
+        return html || '<div class="hint">这条配方没有图样可画（可能是特殊配方），看下面的 json</div>';
+    }
+
+    function renderRecipeList() {
+        var text = state.browse.query.trim().toLowerCase();
+        var kind = state.browse.kind;
+        var list = state.recipes.filter(function (recipe) {
+            if (kind === 'workbench' && recipe.type !== 'cuihom:workbench') {
+                return false;
+            }
+            if (kind === 'gated' && !recipe.formula) {
+                return false;
+            }
+            if (kind === 'vanilla' && recipe.src !== 'vanilla') {
+                return false;
+            }
+            if (kind === 'project' && recipe.src !== 'project') {
+                return false;
+            }
+            if (!text) {
+                return true;
+            }
+            return recipe.id.toLowerCase().indexOf(text) >= 0 ||
+                (recipe.result || '').toLowerCase().indexOf(text) >= 0;
+        });
+        var shown = list.slice(0, 600);
+        $('recipeList').innerHTML = shown.map(function (recipe) {
+            var chosen = state.browse.id === recipe.id && state.browse.src === recipe.src;
+            var icon = recipe.result_item ? lookup(recipe.result_item) : null;
+            var iconHtml = icon && iconUrl(icon)
+                ? '<img class="rico" src="' + esc(iconUrl(icon)) + '" alt="">'
+                : '<span class="rico"></span>';
+            return '<div class="recipe-row' + (chosen ? ' sel' : '') +
+                '" data-src="' + esc(recipe.src) + '" data-id="' + esc(recipe.id) + '">' +
+                iconHtml +
+                '<span class="rid" title="' + esc(recipe.id) + '">' + esc(recipe.id) + '</span>' +
+                (recipe.formula ? '<span class="rgate" title="要配方纸：' + esc(recipe.formula) +
+                    '">纸</span>' : '') +
+                '<span class="rres">' + esc(recipe.result || '') + '</span>' +
+                '<span class="rtype">' + esc(recipe.type) + '</span></div>';
+        }).join('') + (list.length > shown.length
+            ? '<div class="more">还有 ' + (list.length - shown.length) + ' 条（再输点字缩小范围）</div>'
+            : '');
+        if (!list.length) {
+            $('recipeList').innerHTML = '<div class="more">没搜到</div>';
+        }
+    }
+
+    function openRecipe(src, id) {
+        state.browse.src = src;
+        state.browse.id = id;
+        renderRecipeList();
+        getJson('/api/recipe?src=' + encodeURIComponent(src) + '&id=' + encodeURIComponent(id))
+            .then(function (detail) {
+                state.browse.json = detail.json;
+                state.browse.jsonText = JSON.stringify(detail.json, null, 2);
+                state.browse.rel = detail.rel || '';
+                state.browse.root = detail.root || '';
+                // 接口现在给 rel + root（工作区是相对路径、原版是 jar 内路径），
+                // 旧版返回的绝对路径字段 path 早就没了，这里自己拼一个给人看的
+                var shownPath = detail.src === 'vanilla'
+                    ? detail.rel
+                    : (detail.root ? detail.root + '\\' + detail.rel : detail.rel);
+                state.browse.path = shownPath;
+                $('recipeTitle').textContent = id;
+                $('recipePreview').innerHTML = previewJson(detail.json);
+                $('recipeJson').textContent = state.browse.jsonText;
+                $('copyRecipe').disabled = false;
+                $('recipePath').textContent = shownPath;
+                var loadable = true;
+                try {
+                    core.parse(detail.json);
+                } catch (error) {
+                    loadable = false;
+                    $('recipePath').textContent = shownPath + ' · ' + error.message;
+                }
+                $('loadRecipe').disabled = !loadable;
+            })
+            .catch(function (error) {
+                $('recipeTitle').textContent = '读失败：' + error.message;
+            });
+    }
+
+    // ==================== 事件 ====================
+
+    function changeMode(mode) {
+        var old = state.data;
+        var next = core.createState(mode);
+        next.name = old.name;
+        next.formula = old.formula;
+        next.formulaOn = old.formulaOn;
+        next.center = old.center;
+        next.outputs = old.outputs.slice();
+        next.shapeless = old.shapeless.slice();
+        next.cooking = old.cooking;
+        var oldLayout = core.layoutOf(old.mode);
+        var newLayout = core.layoutOf(mode);
+        if (oldLayout === 'grid' && newLayout === 'grid') {
+            var oldSize = core.MODES[old.mode].size;
+            var newSize = core.MODES[mode].size;
+            var size = Math.min(oldSize, newSize);
+            for (var r = 0; r < size; r++) {
+                for (var c = 0; c < size; c++) {
+                    next.cells[r * newSize + c] = old.cells[r * oldSize + c] || null;
+                }
+            }
+        } else if (oldLayout === newLayout) {
+            // 烹饪之间、锻造之间切：布局一样，格子直接搬过去
+            for (var i = 0; i < Math.min(old.cells.length, next.cells.length); i++) {
+                next.cells[i] = old.cells[i] || null;
+            }
+        }
+        next.sel = { kind: newLayout === 'shapeless' ? 'shapeless' : 'cell', index: 0 };
+        state.data = next;
+        renderAll();
+    }
+
+    function selectTarget(kind, index) {
+        state.data.sel = { kind: kind, index: index || 0 };
+        renderAll();
+    }
+
+    function bindEvents() {
+        $('mode').addEventListener('change', function () {
+            changeMode(this.value);
+        });
+        $('name').addEventListener('input', function () {
+            state.nameAuto = false;
+            state.data.name = this.value.trim();
+            updateJson();
+        });
+        $('formulaOn').addEventListener('change', function () {
+            state.data.formulaOn = this.checked;
+            if (this.checked && !(state.data.formula || '').trim()) {
+                var seed = (state.data.name || 'recipe').replace(/[^a-z0-9_./-]/g, '_');
+                state.data.formula = 'cuihom:' + seed;
+            }
+            renderAll();
+            if (this.checked) {
+                $('formula').focus();
+                $('formula').select();
+            }
+        });
+        $('formula').addEventListener('input', function () {
+            state.data.formula = this.value.trim();
+            updateJson();
+        });
+        $('inherit').addEventListener('change', function () {
+            state.data.center.inherit = this.checked;
+            updateJson();
+        });
+        $('consume').addEventListener('change', function () {
+            state.data.center.consume = this.checked;
+            updateJson();
+        });
+        $('centerCount').addEventListener('input', function () {
+            state.data.center.count = Math.max(1, Math.min(64, parseInt(this.value, 10) || 1));
+            updateJson();
+        });
+
+        $('grid').addEventListener('click', function (event) {
+            var slot = event.target.closest('.slot');
+            if (!slot) {
+                return;
+            }
+            var kind = slot.getAttribute('data-kind');
+            var index = slot.getAttribute('data-index');
+            var target = kind === 'center' ? 0 : parseInt(index, 10);
+            if ((event.ctrlKey || event.metaKey) && cellFilled(kind, target)) {
+                // Ctrl+点直接清空这一格，不用先选中再点“清空”
+                clearTarget(kind, target);
+                renderAll();
+                return;
+            }
+            if (state.brush) {
+                // 画笔：点哪格就把这格的第一个物品换成画笔物品，画笔不取消
+                setCellAt(kind, target, { items: [state.brush], count: 1 });
+                pushRecent(state.brush);
+                renderAll();
+                renderPicker();
+                renderTools();
+                return;
+            }
+            selectTarget(kind, target);
+        });
+        $('grid').addEventListener('wheel', function (event) {
+            var slot = event.target.closest('.slot');
+            if (!slot) {
+                return;
+            }
+            var kind = slot.getAttribute('data-kind');
+            var index = slot.getAttribute('data-index');
+            event.preventDefault();
+            nudgeCount(kind, index === null ? 0 : parseInt(index, 10),
+                event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
+        }, { passive: false });
+
+        $('outputs').addEventListener('click', function (event) {
+            var slot = event.target.closest('.slot');
+            if (!slot) {
+                return;
+            }
+            var index = parseInt(slot.getAttribute('data-index'), 10);
+            if ((event.ctrlKey || event.metaKey) && cellFilled('out', index)) {
+                clearTarget('out', index);
+                renderAll();
+                return;
+            }
+            selectTarget('out', index);
+        });
+        $('outputs').addEventListener('wheel', function (event) {
+            var slot = event.target.closest('.slot');
+            if (!slot) {
+                return;
+            }
+            event.preventDefault();
+            nudgeOut(parseInt(slot.getAttribute('data-index'), 10), event.deltaY < 0 ? 1 : -1);
+        }, { passive: false });
+
+        $('centerSlot').addEventListener('click', function (event) {
+            if ((event.ctrlKey || event.metaKey) && cellFilled('center', 0)) {
+                clearTarget('center', 0);
+                renderAll();
+                return;
+            }
+            selectTarget('center', 0);
+        });
+        $('centerSlot').addEventListener('wheel', function (event) {
+            event.preventDefault();
+            nudgeCenter(event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
+        }, { passive: false });
+
+        $('shapelessList').addEventListener('click', function (event) {
+            var row = event.target.closest('.shapeless-row');
+            if (!row) {
+                return;
+            }
+            var index = parseInt(row.getAttribute('data-index'), 10);
+            if (event.ctrlKey || event.metaKey) {
+                // 无序材料是列表，Ctrl+点直接把这一项删掉
+                state.data.shapeless.splice(index, 1);
+                state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
+                renderAll();
+                return;
+            }
+            selectTarget('shapeless', index);
+        });
+
+        $('cellBar').addEventListener('input', function (event) {
+            var sel = state.data.sel;
+            if (event.target.id === 'cellCount') {
+                var cell = cellAt(sel.kind, sel.index);
+                if (cell) {
+                    cell.count = Math.max(1, Math.min(64, parseInt(event.target.value, 10) || 1));
+                    renderGrid();
+                    renderOutputs();
+                    updateJson();
+                }
+            } else if (event.target.id === 'centerCount') {
+                state.data.center.count = Math.max(1, parseInt(event.target.value, 10) || 1);
+                updateJson();
+            } else if (event.target.id === 'outCount') {
+                var out = state.data.outputs[sel.index];
+                if (out) {
+                    out.count = Math.max(1, Math.min(64, parseInt(event.target.value, 10) || 1));
+                    renderOutputs();
+                    updateJson();
+                }
+            } else if (event.target.id === 'outNbt') {
+                var entry = state.data.outputs[sel.index];
+                if (entry) {
+                    entry.nbt = event.target.value;
+                    updateJson();
+                }
+            }
+        });
+        $('cellBar').addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-action]');
+            if (!button) {
+                return;
+            }
+            var action = button.getAttribute('data-action');
+            var sel = state.data.sel;
+            if (action === 'clear-slot') {
+                if (sel.kind === 'out') {
+                    state.data.outputs[sel.index] = undefined;
+                } else {
+                    setCellAt(sel.kind, sel.index, null);
+                }
+            } else if (action === 'remove-alt') {
+                var cell = cellAt(sel.kind, sel.index);
+                var index = parseInt(button.getAttribute('data-index'), 10);
+                if (cell && cell.items.length > index) {
+                    cell.items.splice(index, 1);
+                }
+            } else if (action === 'count') {
+                var step = parseInt(button.getAttribute('data-step'), 10) || 1;
+                if (sel.kind === 'out') {
+                    var out = state.data.outputs[sel.index];
+                    if (out) {
+                        out.count = Math.max(1, Math.min(64, (out.count || 1) + step));
+                    }
+                } else {
+                    var target = cellAt(sel.kind, sel.index);
+                    if (target) {
+                        target.count = Math.max(1, Math.min(64, (target.count || 1) + step));
+                    }
+                }
+            }
+            renderAll();
+        });
+
+        $('addShapeless').addEventListener('click', function () {
+            state.data.shapeless.push(null);
+            state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
+            renderAll();
+        });
+
+        $('search').addEventListener('input', function () {
+            state.filter.text = this.value;
+            renderPicker();
+        });
+        $('chips').addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-ns]');
+            if (!button) {
+                return;
+            }
+            state.filter.ns = button.getAttribute('data-ns');
+            renderChips();
+            renderPicker();
+        });
+        $('itemList').addEventListener('click', function (event) {
+            var row = event.target.closest('.item');
+            if (!row) {
+                return;
+            }
+            var id = row.getAttribute('data-id');
+            if (state.brushMode) {
+                state.brush = id;
+                pushRecent(id);
+                renderPicker();
+                renderTools();
+                return;
+            }
+            assign(id, state.altMode || event.shiftKey);
+        });
+        $('recentChips').addEventListener('click', function (event) {
+            var link = event.target.closest('a[data-id]');
+            if (link) {
+                event.preventDefault();
+                var id = link.getAttribute('data-id');
+                if (state.brushMode) {
+                    state.brush = id;
+                    renderPicker();
+                    renderTools();
+                    return;
+                }
+                assign(id, state.altMode || event.shiftKey);
+            }
+        });
+        $('altMode').addEventListener('click', function () {
+            state.altMode = !state.altMode;
+            renderTools();
+        });
+        $('brushMode').addEventListener('click', function () {
+            state.brushMode = !state.brushMode;
+            if (!state.brushMode) {
+                state.brush = null;
+            }
+            renderTools();
+        });
+
+        $('tabEdit').addEventListener('click', function () {
+            $('viewEdit').hidden = false;
+            $('viewBrowse').hidden = true;
+            $('tabEdit').classList.add('primary');
+            $('tabBrowse').classList.remove('primary');
+        });
+        $('tabBrowse').addEventListener('click', function () {
+            $('viewEdit').hidden = true;
+            $('viewBrowse').hidden = false;
+            $('tabBrowse').classList.add('primary');
+            $('tabEdit').classList.remove('primary');
+        });
+        $('reload').addEventListener('click', function () {
+            $('stats').textContent = '正在重新读物品表…';
+            Promise.all([loadItems(true), rescan()]).then(function () {
+                renderAll();
+                renderPicker();
+                renderRecipeList();
+            });
+        });
+
+        $('pickWorkspace').addEventListener('click', function () {
+            pickFolder('workspace');
+        });
+        $('emptyPick').addEventListener('click', function () {
+            pickFolder('workspace');
+        });
+        $('pickGame').addEventListener('click', function () {
+            pickFolder('game');
+        });
+        // 手动指定客户端 jar：服务端会先看里面有没有 apple 模型，不是客户端 jar 就拒绝
+        $('pickJar').addEventListener('click', function () {
+            postJson('/api/pick-file', {}).then(function (result) {
+                if (result.status !== 200) {
+                    $('banner').textContent = '选 jar 失败：' +
+                        (result.data.error || result.status);
+                    return;
+                }
+                if (!result.data.ok) {
+                    if (result.data.error) {
+                        $('banner').textContent = result.data.error;
+                    }
+                    return;
+                }
+                applyWorkspace(result.data.state);
+                return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
+                    renderAll();
+                    renderPicker();
+                    renderRecipeList();
+                });
+            });
+        });
+        $('cookXp').addEventListener('input', function () {
+            state.data.cooking.experience = Number(this.value) || 0;
+            updateJson();
+        });
+        $('cookTime').addEventListener('input', function () {
+            state.data.cooking.time = Math.max(1, Number(this.value) || 200);
+            updateJson();
+        });
+        // 工作区 chip 上的 ×：只是从列表里摘掉，不动磁盘
+        $('wsList').addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-remove]');
+            if (!button) {
+                return;
+            }
+            postJson('/api/workspace/remove', { path: button.getAttribute('data-remove') })
+                .then(function (result) {
+                    if (result.status !== 200) {
+                        $('banner').textContent = '移除失败：' +
+                            (result.data.error || result.status);
+                        return;
+                    }
+                    applyWorkspace(result.data.state);
+                    return loadRecipes(false).then(renderRecipeList);
+                });
+        });
+
+        $('rsearch').addEventListener('input', function () {
+            state.browse.query = this.value;
+            renderRecipeList();
+        });
+        $('rchips').addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-kind]');
+            if (!button) {
+                return;
+            }
+            state.browse.kind = button.getAttribute('data-kind');
+            renderRecipeChips();
+            renderRecipeList();
+        });
+        $('recipeList').addEventListener('click', function (event) {
+            var row = event.target.closest('.recipe-row');
+            if (row) {
+                openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
+            }
+        });
+        $('loadRecipe').addEventListener('click', function () {
+            if (!state.browse.json) {
+                return;
+            }
+            try {
+                loadIntoEditor(state.browse.json, state.browse.id, state.browse.rel,
+                    state.browse.src, state.browse.root);
+            } catch (error) {
+                $('recipePath').textContent = error.message;
+            }
+        });
+        $('copyRecipe').addEventListener('click', function () {
+            copyText(state.browse.jsonText);
+        });
+
+        $('save').addEventListener('click', function () {
+            doSave(savePayload(''));
+        });
+        $('overwrite').addEventListener('click', function () {
+            if (!state.source || !state.source.rel) {
+                return;
+            }
+            state.pendingSave = savePayload(state.source.rel);
+            state.pendingRel = state.source.rel;
+            $('modalText').textContent = state.source.rel + '\n确认覆盖这个文件吗？';
+            $('modal').hidden = false;
+        });
+        $('modalOverwrite').addEventListener('click', confirmOverwrite);
+        $('modalNumber').addEventListener('click', confirmNumbered);
+        $('modalCancel').addEventListener('click', closeModal);
+        $('modal').addEventListener('click', function (event) {
+            if (event.target === this) {
+                closeModal();
+            }
+        });
+
+        $('copy').addEventListener('click', function () {
+            copyText($('jsonOut').textContent);
+        });
+        $('download').addEventListener('click', function () {
+            var name = (state.data.name || 'recipe').trim() || 'recipe';
+            var blob = new Blob([$('jsonOut').textContent + '\n'], { type: 'application/json' });
+            var link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = name + '.json';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(function () { URL.revokeObjectURL(link.href); }, 2000);
+        });
+        $('reset').addEventListener('click', function () {
+            var mode = state.data.mode;
+            state.data = core.createState(mode);
+            state.source = null;
+            state.nameAuto = true;
+            renderAll();
+        });
+    }
+
+    function nudgeCount(kind, index, delta, step) {
+        if (kind === 'center') {
+            nudgeCenter(delta, step);
+            return;
+        }
+        var cell = cellAt(kind, index);
+        if (!cell) {
+            return;
+        }
+        cell.count = Math.max(1, Math.min(64, (cell.count || 1) + delta * step));
+        renderGrid();
+        renderCellBar();
+        updateJson();
+    }
+
+    function nudgeCenter(delta, step) {
+        state.data.center.count = Math.max(1, Math.min(64,
+            (state.data.center.count || 1) + delta * step));
+        renderCenter();
+        $('centerCount').value = state.data.center.count;
+        updateJson();
+    }
+
+    function nudgeOut(index, delta) {
+        var out = state.data.outputs[index];
+        if (!out) {
+            return;
+        }
+        out.count = Math.max(1, Math.min(64, (out.count || 1) + delta));
+        renderOutputs();
+        renderCellBar();
+        updateJson();
+    }
+
+    function copyText(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).catch(function () { fallbackCopy(text); });
+        } else {
+            fallbackCopy(text);
+        }
+    }
+
+    function fallbackCopy(text) {
+        var area = document.createElement('textarea');
+        area.value = text;
+        document.body.appendChild(area);
+        area.select();
+        try {
+            document.execCommand('copy');
+        } catch (error) {
+            /* 浏览器不给就算了，用户还能手选 */
+        }
+        document.body.removeChild(area);
+    }
+
+    function renderChips() {
+        var chips = [
+            ['all', '全部'], ['mod', '本模组'], ['minecraft', '原版'], ['tag', '标签']
+        ];
+        $('chips').innerHTML = chips.map(function (pair) {
+            return '<button data-ns="' + pair[0] + '"' +
+                (state.filter.ns === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
+        }).join('');
+    }
+
+    function renderRecipeChips() {
+        var chips = [
+            ['all', '全部'], ['workbench', '工匠台'], ['gated', '要配方纸'],
+            ['project', '工作区'], ['vanilla', '原版']
+        ];
+        $('rchips').innerHTML = chips.map(function (pair) {
+            return '<button data-kind="' + pair[0] + '"' +
+                (state.browse.kind === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
+        }).join('');
+    }
+
+    // ==================== 载入 ====================
+
+    // 把一条已有配方塞进编辑器（地址栏 #open=project:xxx 也走这里）
+    // rel 是项目内相对路径，有它就能“覆盖原配方”
+    function loadIntoEditor(json, id, rel, src, root) {
+        var parsed = core.parse(json);
+        parsed.name = core.nameFromId(id);
+        parsed.sel = { kind: core.MODES[parsed.mode].shaped ? 'cell' : 'shapeless', index: 0 };
+        state.data = parsed;
+        // 原版配方只读：rel 留空，保存时会当成新建写到工作区里
+        state.source = { src: src || 'project', id: id, rel: rel || '', root: root || '' };
+        state.nameAuto = false;
+        renderModeSelect();
+        renderAll();
+        $('viewEdit').hidden = false;
+        $('viewBrowse').hidden = true;
+        $('tabEdit').classList.add('primary');
+        $('tabBrowse').classList.remove('primary');
+    }
+
+    // 地址栏快捷入口：#browse 打开配方库，#browse=project:xxx 直接看某条，
+    // #open=project:xxx 直接载入编辑器
+    function applyHash() {
+        var hash = decodeURIComponent(location.hash.replace(/^#/, ''));
+        if (!hash) {
+            return;
+        }
+        if (hash.indexOf('browse') === 0) {
+            $('tabBrowse').click();
+            var show = /^browse=(vanilla|project):(.+)$/.exec(hash);
+            if (show) {
+                openRecipe(show[1], show[2]);
+            }
+            return;
+        }
+        var match = /^open=(vanilla|project):(.+)$/.exec(hash);
+        if (!match) {
+            return;
+        }
+        getJson('/api/recipe?src=' + encodeURIComponent(match[1]) +
+            '&id=' + encodeURIComponent(match[2]))
+            .then(function (detail) {
+                loadIntoEditor(detail.json, detail.id, detail.rel, match[1], detail.root);
+            })
+            .catch(function (error) {
+                $('banner').textContent = '载入失败：' + error.message;
+            });
+    }
+
+    function loadItems(refresh) {
+        return getJson('/api/items' + (refresh ? '?refresh=1' : '')).then(function (data) {
+            state.items = data.items || [];
+            state.tags = data.tags || [];
+            state.itemMap = new Map();
+            state.items.forEach(function (item) { state.itemMap.set(item.id, item); });
+            state.tagMap = new Map();
+            state.tags.forEach(function (tag) { state.tagMap.set(tag.id, tag); });
+            var mod = state.items.filter(function (i) { return i.ns !== 'minecraft'; }).length;
+            $('stats').textContent = '物品 ' + state.items.length + '（本模组 ' + mod + '、原版 ' +
+                (state.items.length - mod) + '），标签 ' + state.tags.length;
+            var banner = $('banner');
+            banner.textContent = (data.warnings || []).join(' · ');
+            renderPicker();
+        });
+    }
+
+    function loadRecipes(refresh) {
+        return getJson('/api/recipes' + (refresh ? '?refresh=1' : '')).then(function (data) {
+            state.recipes = data.recipes || [];
+            renderRecipeList();
+        });
+    }
+
+    function start() {
+        renderModeSelect();
+        renderChips();
+        renderRecipeChips();
+        renderTools();
+        bindEvents();
+        renderAll();
+        Promise.all([loadWorkspace(), loadItems(false), loadRecipes(false)]).then(function () {
+            renderAll();
+            renderPicker();
+            renderRecipeList();
+            renderChips();
+            renderRecipeChips();
+            renderTools();
+            applyHash();
+        }).catch(function (error) {
+            $('stats').textContent = '读物品表失败：' + error.message;
+        });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', start);
+    } else {
+        start();
+    }
+})();

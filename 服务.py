@@ -1,0 +1,1033 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""工匠台配方编辑器：本地服务，只用 Python 标准库。
+
+两种跑法：
+    python 启动器.py            玩家用的窗口（打包成 exe 后双击即可）
+    python 服务.py              开发用，浏览器打开 http://127.0.0.1:8770
+
+数据来源（全部来自玩家自己的机器，不再假设自己住在仓库里）：
+    工作区：玩家手动选的文件夹，只扫一次，按需读写里面的 data/*/recipes/*.json
+    物品名与贴图：工作区 assets > 原版客户端 jar > .minecraft/assets 索引 > mods/*.jar
+
+写盘只发生在"保存"和"改设置"两处，其余全是只读。
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+import traceback
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse, parse_qs
+
+import 配置
+import 来源
+import 工作区 as 工作区模块
+import 选文件夹
+import 版本
+
+
+def _程序目录():
+    """打包成 exe 后 web/ 在解包目录里，源码运行时就在本文件旁边。"""
+    if getattr(sys, "frozen", False):
+        return getattr(sys, "_MEIPASS", os.path.dirname(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+WEB = os.path.join(_程序目录(), "web")
+PREFERRED_PORT = 8770
+# 请求体上限：配方 JSON 不会有这么大，挡掉乱发的请求
+MAX_BODY = 4 * 1024 * 1024
+# 写盘接口的 CSRF 凭据：跨站请求带不上这个 cookie，也就改不了文件
+COOKIE_NAME = "cuihom_editor"
+
+# 模型 textures 里按这个顺序找主贴图，找不到再看剩下的键
+TEXTURE_KEYS = (
+    "layer0", "layer1", "layer2", "layer3", "texture", "particle", "all",
+    "side", "top", "bottom", "front", "back", "end", "base", "wall", "cross",
+    "north", "south", "east", "west", "up", "down",
+)
+
+# 常用标签的中文说明；表里没有的标签拿第一个成员物品的中文名凑
+TAG_NAMES = {
+    "minecraft:planks": "木板",
+    "minecraft:logs": "原木",
+    "minecraft:logs_that_burn": "可烧的原木",
+    "minecraft:wooden_slabs": "木台阶",
+    "minecraft:wooden_stairs": "木楼梯",
+    "minecraft:wooden_fences": "木栅栏",
+    "minecraft:wooden_doors": "木门",
+    "minecraft:wooden_trapdoors": "木活板门",
+    "minecraft:wooden_buttons": "木按钮",
+    "minecraft:wooden_pressure_plates": "木压力板",
+    "minecraft:saplings": "树苗",
+    "minecraft:leaves": "树叶",
+    "minecraft:wool": "羊毛",
+    "minecraft:wool_carpets": "地毯",
+    "minecraft:coals": "煤炭",
+    "minecraft:stone_bricks": "石砖",
+    "minecraft:stone_crafting_materials": "石头类材料",
+    "minecraft:stone_tool_materials": "石制工具材料",
+    "minecraft:iron_ores": "铁矿石",
+    "minecraft:gold_ores": "金矿石",
+    "minecraft:copper_ores": "铜矿石",
+    "minecraft:coal_ores": "煤矿石",
+    "minecraft:diamond_ores": "钻石矿石",
+    "minecraft:emerald_ores": "绿宝石矿石",
+    "minecraft:lapis_ores": "青金石矿石",
+    "minecraft:redstone_ores": "红石矿石",
+    "minecraft:beacon_payment_items": "信标支付物",
+    "minecraft:buttons": "按钮",
+    "minecraft:doors": "门",
+    "minecraft:fences": "栅栏",
+    "minecraft:fishes": "鱼",
+    "minecraft:flowers": "花",
+    "minecraft:small_flowers": "小花",
+    "minecraft:tall_flowers": "高花",
+    "minecraft:swords": "剑",
+    "minecraft:axes": "斧",
+    "minecraft:pickaxes": "镐",
+    "minecraft:shovels": "锹",
+    "minecraft:hoes": "锄",
+    "minecraft:tools": "工具",
+    "minecraft:trimmable_armor": "可纹饰盔甲",
+    "minecraft:music_discs": "唱片",
+    "minecraft:arrows": "箭",
+    "minecraft:boats": "船",
+    "minecraft:candles": "蜡烛",
+    "minecraft:signs": "告示牌",
+    "minecraft:slabs": "台阶",
+    "minecraft:stairs": "楼梯",
+    "minecraft:trapdoors": "活板门",
+    "minecraft:pressure_plates": "压力板",
+    "minecraft:sand": "沙子",
+    "minecraft:dirt": "泥土",
+    "minecraft:terracotta": "陶瓦",
+}
+
+
+def split_id(text, default_ns="minecraft"):
+    """把 minecraft:block/stone 拆成 (命名空间, 路径)。"""
+    if ":" in text:
+        ns, path = text.split(":", 1)
+        return ns, path
+    return default_ns, text
+
+
+class Assets:
+    """物品表与贴图的解析层：来源交给 来源.资源来源，这里只管模型链和图标。
+
+    缓存全部走"条数上限"的 LRU：原版 1500 个物品的模型与图标解析结果常驻也就几 MB，
+    但绝不无限增长（玩家换工作区/换游戏目录时整层丢掉重建）。
+    """
+
+    def __init__(self, 来源实例):
+        self.来源 = 来源实例
+        self._models = 来源.限量缓存(条数上限=2000, 字节上限=0)
+        self._icons = 来源.限量缓存(条数上限=2000, 字节上限=0)
+
+    # ---- 转发给来源 ----
+
+    def read(self, ns, rel):
+        return self.来源.read(ns, rel)
+
+    def exists(self, ns, rel):
+        return self.来源.exists(ns, rel)
+
+    def namespaces(self):
+        return self.来源.namespaces()
+
+    def listed(self, ns, prefix):
+        return self.来源.listed(ns, prefix)
+
+    def lang(self, ns):
+        return self.来源.lang(ns)
+
+    # ---- 模型与图标 ----
+
+    def model(self, ns, path):
+        key = (ns, path)
+        cached = self._models.get(key)
+        if cached is not None:
+            return cached
+        data = None
+        raw = self.read(ns, "models/%s.json" % path)
+        if raw:
+            try:
+                data = json.loads(raw.decode("utf-8-sig"))
+            except ValueError:
+                data = None
+        self._models.put(key, data)
+        return data
+
+    def item_name(self, ns, path):
+        table = self.lang(ns)
+        for kind in ("item", "block"):
+            name = table.get("%s.%s.%s" % (kind, ns, path))
+            if name:
+                return name
+        return None
+
+    def texture_of(self, ns, ref, scope):
+        """把模型里的一条贴图引用变成 (ns, textures/xxx.png)，可能返回 None。"""
+        if not ref:
+            return None
+        if ref.startswith("#"):
+            # 模型内部的贴图变量，交给调用方再解一层
+            return None
+        tex_ns, tex_path = split_id(ref, scope)
+        rel = "textures/%s.png" % tex_path
+        if rel == "textures/.png":
+            return None
+        if self.exists(tex_ns, rel):
+            return (tex_ns, rel)
+        return None
+
+    def resolve_model(self, ns, path, depth=0):
+        """顺着 parent 链找这张模型的主贴图。"""
+        if depth > 8 or not path:
+            return None
+        data = self.model(ns, path)
+        if not data:
+            return None
+        textures = data.get("textures") or {}
+        keys = list(TEXTURE_KEYS) + [k for k in textures if k not in TEXTURE_KEYS]
+        for key in keys:
+            ref = textures.get(key)
+            if not isinstance(ref, str):
+                continue
+            if ref.startswith("#"):
+                ref = textures.get(ref[1:])
+                if not isinstance(ref, str):
+                    continue
+            found = self.texture_of(ns, ref, ns)
+            if found:
+                return found
+        parent = data.get("parent")
+        if isinstance(parent, str):
+            parent_ns, parent_path = split_id(parent, ns)
+            return self.resolve_model(parent_ns, parent_path, depth + 1)
+        return None
+
+    def block_model_texture(self, ns, block_id):
+        """物品没模型时退回方块状态里的模型。"""
+        raw = self.read(ns, "blockstates/%s.json" % block_id)
+        if not raw:
+            return None
+        try:
+            data = json.loads(raw.decode("utf-8-sig"))
+        except ValueError:
+            return None
+        models = []
+        variants = data.get("variants") or {}
+        if isinstance(variants, dict):
+            for value in variants.values():
+                if isinstance(value, dict) and isinstance(value.get("model"), str):
+                    models.append(value["model"])
+                elif isinstance(value, list):
+                    for item in value:
+                        if isinstance(item, dict) and isinstance(item.get("model"), str):
+                            models.append(item["model"])
+        for part in data.get("multipart") or []:
+            apply = part.get("apply") if isinstance(part, dict) else None
+            if isinstance(apply, dict) and isinstance(apply.get("model"), str):
+                models.append(apply["model"])
+        for model in models:
+            model_ns, model_path = split_id(model, ns)
+            found = self.resolve_model(model_ns, model_path)
+            if found:
+                return found
+        return None
+
+    def icon(self, ns, item_id):
+        """物品图标：先走 item 模型，再走方块状态，最后猜 item/block 贴图。"""
+        key = (ns, item_id)
+        cached = self._icons.get(key)
+        if cached is not None:
+            return cached
+        found = self.resolve_model(ns, "item/" + item_id)
+        if not found:
+            found = self.block_model_texture(ns, item_id)
+        if not found:
+            for folder in ("item", "block"):
+                rel = "textures/%s/%s.png" % (folder, item_id)
+                if self.exists(ns, rel):
+                    found = (ns, rel)
+                    break
+        self._icons.put(key, found)
+        return found
+
+    def items(self):
+        """全部可选物品：[{id, ns, path, name, icon}]。"""
+        out = []
+        for ns in self.namespaces():
+            ids = set()
+            for name in self.listed(ns, "models/item/"):
+                if name.endswith(".json"):
+                    ids.add(name[:-5])
+            if ns != "minecraft":
+                for name in self.listed(ns, "blockstates/"):
+                    if name.endswith(".json"):
+                        ids.add(name[:-5])
+            for item_id in sorted(ids):
+                name = self.item_name(ns, item_id)
+                if not name:
+                    # 没有名字的不是物品：原版的弓拉一半模型、模组里给别的物品借用的模型
+                    continue
+                icon = self.icon(ns, item_id)
+                out.append({
+                    "id": "%s:%s" % (ns, item_id),
+                    "ns": ns,
+                    "path": item_id,
+                    "name": name or item_id,
+                    "icon": {"ns": icon[0], "path": icon[1]} if icon else None,
+                })
+        out.sort(key=lambda item: (0 if item["ns"] != "minecraft" else 1, item["name"]))
+        return out
+
+
+class Editor:
+    """一份配置 + 若干工作区 + 一层资源来源：全部状态都在这里。"""
+
+    def __init__(self, config):
+        self.配置 = config
+        self.锁 = threading.RLock()
+        # 工作区是列表：同时挂好几份目录（数据包 + 模组 resources）是常态
+        self.工作区们 = []
+        self.来源 = None
+        self.资源 = None
+        self._items = None
+        self._tags = None
+        self._原版配方 = None
+        self.打开工作区们(config.get("workspaces") or [])
+        self.设置游戏目录(config.get("game_dir") or "", 重建=True)
+
+    @property
+    def 工作区(self):
+        """第一份工作区：资源来源与老接口都看它。"""
+        return self.工作区们[0] if self.工作区们 else None
+
+    # ---- 工作区 ----
+
+    def 打开工作区们(self, paths):
+        """整批换掉工作区；目录被删/挪走的直接跳过，不让启动报错。"""
+        with self.锁:
+            spaces = []
+            for path in paths:
+                if not path:
+                    continue
+                try:
+                    space = 工作区模块.工作区(path)
+                    space.扫描()
+                except 工作区模块.工作区错误:
+                    continue
+                spaces.append(space)
+            self.工作区们 = spaces
+            self._重建来源()
+            return spaces
+
+    def 添加工作区(self, path):
+        """加一份工作区；已经在列表里就只把那一份重扫一遍。"""
+        with self.锁:
+            space = 工作区模块.工作区(path)
+            space.扫描()
+            for index, existing in enumerate(self.工作区们):
+                if existing.root == space.root:
+                    self.工作区们[index] = space
+                    self._重建来源()
+                    return space
+            self.工作区们.append(space)
+            self._重建来源()
+            return space
+
+    def 移除工作区(self, path):
+        with self.锁:
+            target = os.path.normpath(path)
+            self.工作区们 = [space for space in self.工作区们 if space.root != target]
+            self._重建来源()
+
+    def 找工作区(self, root=""):
+        """按根路径找；没给就返回第一份。"""
+        if root:
+            target = os.path.normpath(root)
+            for space in self.工作区们:
+                if space.root == target:
+                    return space
+            return None
+        return self.工作区
+
+    def 刷新工作区(self):
+        with self.锁:
+            if not self.工作区们:
+                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            for space in self.工作区们:
+                space.扫描()
+            self._原版配方 = None
+            return self.状态()
+
+    def 设置客户端jar(self, path):
+        """指定客户端 jar（空串 = 退回自动挑选）；换完要把原版配方缓存一起丢掉。"""
+        with self.锁:
+            self.配置["client_jar"] = (path or "").strip()
+            self._重建来源()
+            return self.配置["client_jar"]
+
+    def 设置游戏目录(self, path, 重建=False):
+        with self.锁:
+            self.配置["game_dir"] = (path or "").strip()
+            if 重建 or self.来源 is not None:
+                self._重建来源()
+            return self.配置["game_dir"]
+
+    def _重建来源(self):
+        """资源来源跟着工作区与游戏目录重开一次；旧的要 close，否则 jar 句柄会攒着。"""
+        old = self.来源
+        # 资源优先取带 assets 的那份工作区（通常就是模组 resources 根）
+        workspace = ""
+        for space in self.工作区们:
+            if os.path.isdir(os.path.join(space.root, "assets")):
+                workspace = space.root
+                break
+        if not workspace and self.工作区们:
+            workspace = self.工作区们[0].root
+        self.来源 = 来源.资源来源(self.配置.get("game_dir") or "", workspace,
+                                self.配置.get("client_jar") or "")
+        self.资源 = Assets(self.来源)
+        self._items = None
+        self._tags = None
+        self._原版配方 = None
+        if old is not None:
+            old.close()
+
+    def 状态(self):
+        with self.锁:
+            spaces = []
+            total = 0
+            for space in self.工作区们:
+                spaces.append({
+                    "root": space.root,
+                    "base": space._数据根(),
+                    "count": space.文件数,
+                    "skipped": space.跳过数,
+                    "truncated": space.截断,
+                    "elapsed_ms": int(space.扫描用时 * 1000),
+                    "scanned_at": space.扫描时刻,
+                })
+                total += space.文件数
+            return {
+                "version": 版本.版本,
+                "game_version": 版本.游戏版本,
+                "workspaces": spaces,
+                "workspace": spaces[0]["root"] if spaces else "",
+                "base": spaces[0]["base"] if spaces else "",
+                "game_dir": self.配置.get("game_dir") or "",
+                "client_jar": self.配置.get("client_jar") or "",
+                "jar_path": (self.来源.原版jar.路径 if self.来源 else ""),
+                "vanilla_version": (self.来源.原版jar.版本 if self.来源 else ""),
+                "recent": list(self.配置.get("recent") or []),
+                "count": total,
+                "elapsed_ms": sum(item["elapsed_ms"] for item in spaces),
+                "scanned_at": max([item["scanned_at"] for item in spaces] or [0]),
+                "truncated": any(item["truncated"] for item in spaces),
+                "skipped": sum(item["skipped"] for item in spaces),
+                "warnings": self.warnings(),
+            }
+
+    def warnings(self):
+        out = []
+        if not self.工作区们:
+            out.append("还没选工作区：点右上角「选文件夹」，选中要编辑的数据包目录。")
+        else:
+            empty = [space for space in self.工作区们 if space.文件数 == 0]
+            if empty and len(empty) == len(self.工作区们):
+                out.append("工作区里没扫到配方：它下面应该有 data/<命名空间>/recipes/*.json。"
+                           "点「重新扫描」可以再试一次。")
+            elif empty:
+                out.append("有 %d 份工作区没扫到配方：%s"
+                           % (len(empty), "、".join(space.root for space in empty[:2])))
+        if self.来源 is not None:
+            out.extend(self.来源.警告())
+        return out
+
+    # ---- 配方 ----
+
+    def 原版配方(self):
+        """客户端 jar 里 data/minecraft/recipes 的配方：只读参考，能看、能载入编辑器再另存。"""
+        with self.锁:
+            if self._原版配方 is not None:
+                return self._原版配方
+            found = []
+            if self.来源 is not None and self.来源.原版jar.路径:
+                for rel in sorted(self.来源.列数据("minecraft", "recipes/")):
+                    if not rel.endswith(".json"):
+                        continue
+                    name = rel[:-5]
+                    entry = "data/minecraft/recipes/" + rel
+                    data = self._读原版配方(entry)
+                    summary = 工作区模块.工作区.概括("minecraft", name, data)
+                    summary.update({"src": "vanilla", "readonly": True, "root": "",
+                                    "rel": entry})
+                    found.append(summary)
+            self._原版配方 = found
+            return found
+
+    def _读原版配方(self, entry):
+        if self.来源 is None:
+            return {}
+        raw = self.来源.原版jar.读条目(entry)
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw.decode("utf-8-sig"))
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def 配方表(self, 刷新=False):
+        with self.锁:
+            if 刷新:
+                for space in self.工作区们:
+                    space.扫描()
+                self._原版配方 = None
+            out = []
+            for space in self.工作区们:
+                for entry in space.清单:
+                    item = dict(entry)
+                    item["root"] = space.root
+                    item["readonly"] = False
+                    out.append(item)
+            out.extend(self.原版配方())
+            out.sort(key=lambda row: (row.get("src") != "project",
+                                      0 if row.get("ns") == "cuihom" else 1,
+                                      row.get("type", ""), row.get("id", "")))
+            return out
+
+    def 按id找(self, rid, root=""):
+        for entry in self.配方表():
+            if entry["id"] == rid and (not root or entry["root"] == root):
+                return entry
+        return None
+
+    def 配方(self, rel, root="", src="project"):
+        with self.锁:
+            if src == "vanilla":
+                data = self._读原版配方(rel)
+                if not data:
+                    raise 工作区模块.工作区错误(404, "原版 jar 里没有这条配方：%s" % rel)
+                name = rel.split("/minecraft/recipes/", 1)[-1]
+                return {"src": "vanilla", "rel": rel, "root": "",
+                        "id": "minecraft:" + (name[:-5] if name.endswith(".json") else name),
+                        "json": data, "readonly": True}
+            space = self.找工作区(root)
+            if space is None and not root:
+                # 没给根路径就按 rel 找唯一命中的那份
+                hits = [item for item in self.工作区们
+                        if any(entry["rel"] == rel for entry in item.清单)]
+                space = hits[0] if hits else None
+            if space is None:
+                raise 工作区模块.工作区错误(
+                    400, "还没有选择工作区" if not self.工作区们 else "找不到这条配方所在的工作区")
+            detail = space.读(rel)
+            detail["src"] = "project"
+            detail["root"] = space.root
+            detail["readonly"] = False
+            return detail
+
+    def 保存(self, payload, overwrite=False, auto_suffix=False):
+        with self.锁:
+            root = str(payload.get("root") or "")
+            space = self.找工作区(root)
+            if space is None and not root:
+                rel = str(payload.get("rel") or "")
+                if rel:
+                    hits = [item for item in self.工作区们
+                            if any(entry["rel"] == rel for entry in item.清单)]
+                    space = hits[0] if hits else None
+                if space is None and self.工作区们:
+                    space = self.工作区们[0]
+            if space is None:
+                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            result = space.保存(payload, overwrite, auto_suffix)
+            result["root"] = space.root
+            return result
+
+    # ---- 物品 ----
+
+    def items(self, refresh=False):
+        with self.锁:
+            if self._items is None or refresh:
+                self._items = self.资源.items()
+            return self._items
+
+    def tags(self):
+        """可选的物品标签（写配方时可以只要求"任何木板"）；hint 是中文说明。"""
+        with self.锁:
+            if self._tags is not None:
+                return self._tags
+            found = []
+            for rel in sorted(self.来源.列数据("minecraft", "tags/items/")):
+                if not rel.endswith(".json"):
+                    continue
+                tag_id = "minecraft:" + rel[:-5]
+                found.append({"id": "#" + tag_id,
+                              "label": "#" + rel.split("/")[-1][:-5],
+                              "hint": self._tag_hint(tag_id, self._读标签("minecraft", rel)),
+                              "ns": "minecraft"})
+            for ns in self.资源.namespaces():
+                if ns == "minecraft":
+                    continue
+                for rel in sorted(self.来源.列数据(ns, "tags/items/")):
+                    if not rel.endswith(".json"):
+                        continue
+                    tag_id = "%s:%s" % (ns, rel[:-5])
+                    found.append({"id": "#" + tag_id,
+                                  "label": "#" + rel.split("/")[-1][:-5],
+                                  "hint": self._tag_hint(tag_id, self._读标签(ns, rel)),
+                                  "ns": ns})
+            found.sort(key=lambda entry: entry["id"])
+            self._tags = found
+            return found
+
+    def _读标签(self, ns, rel):
+        raw = self.来源.读数据(ns, rel)
+        if not raw:
+            return {}
+        try:
+            data = json.loads(raw.decode("utf-8-sig"))
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    # 标签的中文说明：先查常用表，查不到就用第一个成员物品的名字
+    def _tag_hint(self, tag_id, data):
+        name = TAG_NAMES.get(tag_id)
+        if name:
+            return name
+        values = data.get("values") if isinstance(data, dict) else None
+        for value in values or []:
+            if isinstance(value, dict):
+                value = value.get("id")
+            if not isinstance(value, str) or value.startswith("#"):
+                continue
+            ns, path = split_id(value)
+            label = self.资源.item_name(ns, path)
+            if label:
+                return label + " 等"
+        return ""
+
+    def 关闭(self):
+        with self.锁:
+            结束选文件夹()
+            if self.来源 is not None:
+                self.来源.close()
+
+
+EDITOR = None
+TOKEN = secrets.token_hex(16)
+
+
+def _启动器路径():
+    """子进程要跑的就是打包入口；源码运行时它躺在服务.py 旁边。"""
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "启动器.py")
+
+
+# 同一时刻只允许一个选择框；还开着的子进程也要登记，退出时一起收掉
+_选文件夹锁 = threading.Lock()
+_选文件夹子进程 = set()
+
+
+def 结束选文件夹():
+    """退出时把还开着的选择框子进程杀掉，免得关掉编辑器后留一个孤儿窗口在桌面上。"""
+    for proc in list(_选文件夹子进程):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+    _选文件夹子进程.clear()
+
+
+def _在子进程里选文件夹(标题, 初始目录, 模式="folder"):
+    """在子进程里弹原生对话框，父进程只读结果。
+
+    为什么要多开一个进程：IFileOpenDialog 走的是 ctypes + COM 虚表调用，
+    万一某个系统上虚表对不上，崩的是那个子进程，编辑器和正在改的配方都还在。
+    结果写到临时文件里读回来——打包成窗口程序后子进程没有 stdout。
+    """
+    # 连点两下按钮不该弹出两个窗
+    if not _选文件夹锁.acquire(blocking=False):
+        return None
+    handle, result_path = tempfile.mkstemp(prefix="cuihom_pick_", suffix=".txt")
+    os.close(handle)
+    proc = None
+    try:
+        开关 = "--pick-file" if 模式 == "file" else "--pick-folder"
+        if getattr(sys, "frozen", False):
+            args = [sys.executable, 开关, result_path, 标题, 初始目录]
+        else:
+            args = [sys.executable, _启动器路径(), 开关, result_path, 标题, 初始目录]
+        flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        proc = subprocess.Popen(args, creationflags=flags, stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL)
+        _选文件夹子进程.add(proc)
+        try:
+            proc.wait(timeout=900)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait(timeout=5)
+        with open(result_path, encoding="utf-8-sig") as handle:
+            text = handle.read().strip()
+        return text or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+    finally:
+        if proc is not None:
+            _选文件夹子进程.discard(proc)
+        try:
+            os.remove(result_path)
+        except OSError:
+            pass
+        _选文件夹锁.release()
+
+
+class 服务(ThreadingHTTPServer):
+    """Windows 上必须关掉 allow_reuse_address。
+
+    Python 的 HTTPServer 默认开着它，而 Windows 的 SO_REUSEADDR 语义和 Linux 不一样：
+    第二个进程能"抢绑"同一个端口而不报错，结果开两个编辑器时，两个窗口的请求会随机
+    落到对方身上（看到的配方列表莫名变成另一份）。关掉之后端口被占就会老实抛错，
+    起服务() 顺势换下一个端口，两个窗口各用各的。
+    """
+
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"
+
+
+class Handler(BaseHTTPRequestHandler):
+
+    server_version = "CuihomRecipeEditor"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    # ---- 响应 ----
+
+    def _头(self, status, ctype, length, extra=None, cache="no-store"):
+        self.send_response(status)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Cache-Control", cache)
+        for key, value in (extra or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+
+    # 贴图走缓存：每次重画界面都重新下载解码一遍，就是玩家看到的"图标一直在闪"
+    def send_image(self, data):
+        tag = '"%s"' % hashlib.sha1(data).hexdigest()
+        if self.headers.get("If-None-Match") == tag:
+            self.send_response(304)
+            self.send_header("ETag", tag)
+            self.send_header("Cache-Control", "public, max-age=300")
+            self.end_headers()
+            return
+        self._头(200, "image/png", len(data),
+                 {"ETag": tag}, cache="public, max-age=300")
+        self.wfile.write(data)
+
+    def send_json(self, payload, status=200):
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self._头(status, "application/json; charset=utf-8", len(body))
+        self.wfile.write(body)
+
+    def send_bytes(self, body, ctype, extra=None):
+        self._头(200, ctype, len(body), extra)
+        self.wfile.write(body)
+
+    def send_file(self, path, ctype, extra=None):
+        try:
+            with open(path, "rb") as handle:
+                body = handle.read()
+        except OSError:
+            return self.send_json({"error": "文件不见了：%s" % os.path.basename(path)}, 404)
+        self.send_bytes(body, ctype, extra)
+
+    def send_error(self, status, message):
+        self.send_json({"error": message}, status)
+
+    # ---- 写盘保护 ----
+
+    def _有凭据(self):
+        """跨站请求带不上这个 cookie（SameSite=Strict），所以能挡住别处网页乱发保存。"""
+        cookie = self.headers.get("Cookie") or ""
+        for part in cookie.split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == COOKIE_NAME and value == TOKEN:
+                return True
+        return False
+
+    def _读体(self):
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0:
+            return {}
+        if length > MAX_BODY:
+            raise ValueError("请求体太大了")
+        raw = self.rfile.read(length)
+        if not raw:
+            return {}
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else {}
+
+    # ---- 路由 ----
+
+    def do_GET(self):
+        parsed = urlparse(self.path)
+        route = parsed.path
+        query = parse_qs(parsed.query)
+        try:
+            if route in ("/", "/index.html"):
+                # 顺手发凭据 cookie，页面里所有同源请求都自动带上
+                return self.send_file(os.path.join(WEB, "index.html"), "text/html; charset=utf-8",
+                                      {"Set-Cookie": "%s=%s; Path=/; SameSite=Strict"
+                                                     % (COOKIE_NAME, TOKEN)})
+            if route == "/app.js":
+                return self.send_file(os.path.join(WEB, "app.js"),
+                                      "text/javascript; charset=utf-8")
+            if route == "/recipe.js":
+                return self.send_file(os.path.join(WEB, "recipe.js"),
+                                      "text/javascript; charset=utf-8")
+            if route == "/favicon.ico":
+                return self.send_file(os.path.join(WEB, "favicon.ico"), "image/x-icon")
+            if route == "/style.css":
+                return self.send_file(os.path.join(WEB, "style.css"),
+                                      "text/css; charset=utf-8")
+            if route == "/api/state":
+                return self.send_json(EDITOR.状态())
+            if route == "/api/recipes":
+                recipes = EDITOR.配方表("refresh" in query)
+                state = EDITOR.状态()
+                return self.send_json({
+                    "recipes": recipes,
+                    "count": sum(1 for row in recipes if row.get("src") != "vanilla"),
+                    "vanilla_count": sum(1 for row in recipes if row.get("src") == "vanilla"),
+                    "elapsed_ms": state["elapsed_ms"],
+                    "truncated": state["truncated"],
+                    "workspaces": state["workspaces"],
+                    "warnings": state["warnings"],
+                })
+            if route == "/api/recipe":
+                src = (query.get("src") or ["project"])[0]
+                root = (query.get("root") or [""])[0]
+                rel = (query.get("rel") or [""])[0]
+                if not rel:
+                    # 旧界面按 src + id 取，兼容一下
+                    entry = EDITOR.按id找((query.get("id") or [""])[0], root)
+                    if entry is None:
+                        raise 工作区模块.工作区错误(404, "没有这条配方")
+                    rel = entry["rel"]
+                    root = entry.get("root", "")
+                    src = entry.get("src", "project")
+                return self.send_json(EDITOR.配方(rel, root, src))
+            if route == "/api/items":
+                return self.send_json({
+                    "items": EDITOR.items("refresh" in query),
+                    "tags": EDITOR.tags(),
+                    "warnings": EDITOR.warnings(),
+                })
+            if route == "/api/tex":
+                ns = (query.get("ns") or ["minecraft"])[0]
+                path = (query.get("path") or [""])[0]
+                data = EDITOR.资源.read(ns, path)
+                if data is None:
+                    return self.send_json({"error": "没有这张贴图"}, 404)
+                return self.send_image(data)
+            return self.send_error(404, "没有这个地址：%s" % route)
+        except 工作区模块.工作区错误 as error:
+            return self.send_json({"error": error.message}, error.status)
+        except Exception:  # 兜底：别让一个意外把服务打死
+            traceback.print_exc()
+            return self.send_json({"error": "服务端出错，看控制台"}, 500)
+
+    def do_POST(self):
+        parsed = urlparse(self.path)
+        route = parsed.path
+        try:
+            if not self._有凭据():
+                return self.send_json({"error": "请从编辑器页面里操作（凭据已失效，刷新一下页面）"}, 403)
+            ctype = self.headers.get("Content-Type") or ""
+            if "application/json" not in ctype:
+                return self.send_json({"error": "只收 JSON"}, 415)
+            body = self._读体()
+
+            if route == "/api/config":
+                return self._存设置(body)
+            if route == "/api/pick-folder":
+                return self._选文件夹(body)
+            if route == "/api/pick-file":
+                return self._选客户端jar(body)
+            if route == "/api/workspace/remove":
+                path = str(body.get("path") or "").strip()
+                if not path:
+                    return self.send_json({"error": "没给要移除的目录"}, 400)
+                EDITOR.移除工作区(path)
+                配置.forget_workspace(EDITOR.配置, path)
+                return self.send_json({"ok": True, "state": EDITOR.状态()})
+            if route == "/api/refresh":
+                EDITOR.刷新工作区()
+                return self.send_json({"ok": True, "state": EDITOR.状态()})
+            if route == "/api/save":
+                result = EDITOR.保存(body,
+                                     overwrite=bool(body.get("overwrite")),
+                                     auto_suffix=bool(body.get("auto_suffix")))
+                return self.send_json(result)
+            return self.send_error(404, "没有这个地址：%s" % route)
+        except 工作区模块.工作区错误 as error:
+            return self.send_json(dict({"error": error.message}, **(error.extra if hasattr(error, "extra") else {})),
+                                  error.status)
+        except ValueError as error:
+            return self.send_json({"error": str(error)}, 400)
+        except Exception:
+            traceback.print_exc()
+            return self.send_json({"error": "服务端出错，看控制台"}, 500)
+
+    # ---- 写盘动作 ----
+
+    def _存设置(self, body):
+        game_dir = body.get("game_dir")
+        # workspaces 是整份列表（界面删掉一份就整份发过来），逐个重建
+        spaces = body.get("workspaces")
+        if isinstance(spaces, list):
+            paths = [str(item).strip() for item in spaces if isinstance(item, str) and item.strip()]
+            EDITOR.打开工作区们(paths)
+            EDITOR.配置["workspaces"] = [space.root for space in EDITOR.工作区们]
+            配置.save(EDITOR.配置)
+        legacy = body.get("workspace")
+        if isinstance(legacy, str) and legacy.strip():
+            path = legacy.strip()
+            EDITOR.添加工作区(path)
+            配置.remember_workspace(EDITOR.配置, path)
+        if isinstance(game_dir, str) and game_dir.strip():
+            EDITOR.设置游戏目录(game_dir.strip())
+        if "client_jar" in body:
+            jar = str(body.get("client_jar") or "").strip()
+            if jar and not 来源.原版jar._探测(jar):
+                return self.send_json(
+                    {"error": "这个 jar 里没有 assets/minecraft/models/item/apple.json，"
+                              "不像是客户端 jar（模组 jar 或 Forge 补丁 jar？）"}, 400)
+            EDITOR.设置客户端jar(jar)
+        配置.save(EDITOR.配置)
+        return self.send_json({"ok": True, "state": EDITOR.状态()})
+
+    def _选客户端jar(self, body):
+        current = (EDITOR.配置.get("client_jar") or EDITOR.配置.get("game_dir") or "")
+        初始 = current if os.path.isdir(current) else os.path.dirname(current)
+        chosen = _在子进程里选文件夹("选 1.20.1 客户端 jar", 初始, "file")
+        if not chosen:
+            return self.send_json({"ok": False, "canceled": True})
+        if not 来源.原版jar._探测(chosen):
+            return self.send_json(
+                {"ok": False, "error": "这个 jar 里没有 assets/minecraft/models/item/apple.json，"
+                                       "不像是客户端 jar（模组 jar 或 Forge 补丁 jar？）"}, 400)
+        EDITOR.设置客户端jar(chosen)
+        配置.save(EDITOR.配置)
+        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态()})
+
+    @staticmethod
+    def _像游戏目录(path):
+        """选错成 .minecraft 的常见情况：有 versions/ 或 assets/indexes，却没有 data/。"""
+        if os.path.isdir(os.path.join(path, "data")):
+            return False
+        return (os.path.isdir(os.path.join(path, "versions"))
+                or os.path.isdir(os.path.join(path, "assets", "indexes")))
+
+    def _选文件夹(self, body):
+        what = body.get("what") or "workspace"
+        current = (EDITOR.工作区.root if EDITOR.工作区 else "") or EDITOR.配置.get("game_dir") or ""
+        chosen = _在子进程里选文件夹("选择工作区文件夹" if what == "workspace" else "选择 .minecraft 文件夹",
+                                current)
+        if not chosen:
+            return self.send_json({"ok": False, "canceled": True})
+        message = ""
+        if what == "game":
+            EDITOR.设置游戏目录(chosen)
+            配置.save(EDITOR.配置)
+        elif self._像游戏目录(chosen):
+            # 玩家很容易把 .minecraft 当工作区选进来，那样一条配方都扫不到；
+            # 与其让他对着空列表发愣，不如直接当游戏目录用，再让他选数据包
+            EDITOR.设置游戏目录(chosen)
+            配置.save(EDITOR.配置)
+            message = "这个文件夹看起来是游戏目录（.minecraft），已经设为「游戏目录」。请再选一次要编辑的数据包文件夹。"
+        else:
+            EDITOR.添加工作区(chosen)
+            配置.remember_workspace(EDITOR.配置, chosen)
+        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
+                               "message": message})
+
+
+def 构建编辑器(workspace="", game_dir=""):
+    """按配置建一份编辑器状态；启动器和命令行都走这里，避免两套逻辑。"""
+    global EDITOR
+    config = 配置.load()
+    if workspace:
+        config["workspaces"] = [os.path.normpath(workspace)]
+    if game_dir:
+        config["game_dir"] = os.path.normpath(game_dir)
+    EDITOR = Editor(config)
+    return EDITOR
+
+
+def 起服务(port=PREFERRED_PORT, 尝试次数=12):
+    """绑到 127.0.0.1，返回 (server, 实际端口)；不阻塞，也不开浏览器。"""
+    for offset in range(尝试次数):
+        try:
+            server = 服务(("127.0.0.1", port + offset), Handler)
+            return server, port + offset
+        except OSError:
+            continue
+    raise SystemExit("端口都被占用了，用 --port 换一个")
+
+
+def main():
+    parser = argparse.ArgumentParser(description="%s %s" % (版本.名称, 版本.版本))
+    parser.add_argument("--version", action="version", version=版本.完整名称())
+    parser.add_argument("--port", type=int, default=PREFERRED_PORT)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--workspace", default="", help="直接指定工作区（调试用）")
+    parser.add_argument("--game-dir", default="", help="直接指定 .minecraft（调试用）")
+    args = parser.parse_args()
+
+    editor = 构建编辑器(args.workspace, args.game_dir)
+
+    print(版本.完整名称())
+    print("工作区：%s" % (editor.工作区.root if editor.工作区 else "还没选"))
+    print("游戏目录：%s" % (editor.配置.get("game_dir") or "还没设置"))
+    print("客户端 jar：%s" % (editor.来源.原版jar.路径 or "没找到"))
+    for warning in editor.warnings():
+        print("注意：%s" % warning)
+
+    server, port = 起服务(args.port)
+    url = "http://127.0.0.1:%d/" % port
+    print("编辑器地址：%s" % url)
+    print("按 Ctrl+C 退出")
+    if not args.no_browser:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("退出中……")
+    finally:
+        server.server_close()
+        editor.关闭()
+
+
+if __name__ == "__main__":
+    main()
