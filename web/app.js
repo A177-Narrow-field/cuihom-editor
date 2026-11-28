@@ -22,7 +22,9 @@
         source: null,
         nameAuto: true,
         pendingSave: null,
-        pendingRel: ''
+        pendingRel: '',
+        updateUrl: '',
+        updateLatest: ''
     };
 
     // ==================== 小工具 ====================
@@ -480,8 +482,9 @@
         $('gamePath').title = info.game_dir || '';
         $('ver').textContent = info.version ? ('v' + info.version) : '';
         $('ver').title = info.version
-            ? ('工匠台配方编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）')
+            ? ('工匠台配方编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
             : '';
+        $('ver').dataset.clickable = info.version ? '1' : '';
         var version = info.vanilla_version || '';
         $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
         $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
@@ -1376,6 +1379,70 @@
             state.nameAuto = true;
             renderAll();
         });
+
+        // 点版本号手动检查更新；有新版本时下面会出现提示条
+        $('ver').addEventListener('click', function () {
+            if ($('ver').dataset.clickable === '1') {
+                checkUpdate(true);
+            }
+        });
+        $('updateNow').addEventListener('click', runUpdate);
+        $('updateLater').addEventListener('click', function () {
+            $('updateBar').hidden = true;
+        });
+    }
+
+    // ==================== 检查更新 ====================
+
+    // 启动时问一次（服务端缓存 24 小时），手动点版本号则强制问
+    function checkUpdate(force) {
+        return getJson('/api/update' + (force ? '?force=1' : '')).then(function (info) {
+            if (!info || info.停用) {
+                return;
+            }
+            if (!info.ok) {
+                if (force) {
+                    $('banner').textContent = '检查更新失败：' + (info.error || '未知原因');
+                }
+                return;
+            }
+            if (info.有新版) {
+                state.updateUrl = info.下载地址 || '';
+                state.updateLatest = info.最新;
+                $('updateText').textContent = '有新版本 v' + info.最新 + '，当前 v' + info.当前;
+                $('updateBar').hidden = false;
+            } else if (force) {
+                $('updateBar').hidden = true;
+                $('banner').textContent = '已经是最新版 v' + info.当前;
+            }
+        }).catch(function () {
+            // 没网就当没这回事，不打扰
+        });
+    }
+
+    function runUpdate() {
+        if (!state.updateUrl) {
+            $('updateText').textContent = '这个版本没有给出下载地址，去 Release 页面下吧';
+            return;
+        }
+        $('updateNow').disabled = true;
+        $('updateLater').disabled = true;
+        $('updateText').textContent = '正在下载安装包…';
+        postJson('/api/update/download', { url: state.updateUrl }).then(function (result) {
+            if (result.status !== 200 || !result.data.ok) {
+                $('updateText').textContent = '下载失败：' +
+                    ((result.data && result.data.error) || result.status);
+                $('updateNow').disabled = false;
+                $('updateLater').disabled = false;
+                return null;
+            }
+            $('updateText').textContent = '正在安装，编辑器马上关掉，重新打开就是 v' + state.updateLatest;
+            return postJson('/api/update/install', {});
+        }).catch(function (error) {
+            $('updateText').textContent = '更新出错：' + error.message;
+            $('updateNow').disabled = false;
+            $('updateLater').disabled = false;
+        });
     }
 
     function nudgeCount(kind, index, delta, step) {
@@ -1542,6 +1609,7 @@
             renderRecipeChips();
             renderTools();
             applyHash();
+            checkUpdate(false);
         }).catch(function (error) {
             $('stats').textContent = '读物品表失败：' + error.message;
         });

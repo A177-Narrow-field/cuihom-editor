@@ -40,7 +40,7 @@ def default_game_dir():
 def defaults():
     # workspaces 是列表：玩家可以同时挂好几份目录（数据包 + 模组 resources）
     return {"workspaces": [], "game_dir": default_game_dir(),
-            "client_jar": "", "recent": []}
+            "client_jar": "", "recent": [], "check_update": True}
 
 
 def load():
@@ -88,6 +88,10 @@ def load():
         if path not in recent:
             recent.append(path)
     data["recent"] = recent[:MAX_RECENT]
+
+    # 启动时要不要顺手看一眼有没有新版本；关掉就完全不联网
+    if isinstance(raw.get("check_update"), bool):
+        data["check_update"] = raw["check_update"]
     return data
 
 
@@ -100,6 +104,7 @@ def save(config):
         "game_dir": str(config.get("game_dir") or ""),
         "client_jar": str(config.get("client_jar") or ""),
         "recent": [str(item) for item in (config.get("recent") or []) if item][:MAX_RECENT],
+        "check_update": bool(config.get("check_update", True)),
     }
     target = config_path()
     temp = target + ".tmp"
