@@ -108,14 +108,25 @@ def _选文件夹模式(argv):
     return 0
 
 
+_主窗口 = None
+
+
 def _关窗口():
-    """从别的线程关掉唯一的窗口：pywebview 的 destroy() 是线程安全的。"""
+    """从别的线程关掉窗口：先试手里那个对象，再退回 webview.windows。"""
+    try:
+        if _主窗口 is not None:
+            _主窗口.destroy()
+            return True
+    except BaseException:
+        记("关窗口失败：" + traceback.format_exc())
     try:
         import webview
         for 窗口 in list(getattr(webview, "windows", []) or []):
             窗口.destroy()
+        return True
     except BaseException:
-        pass
+        记("关窗口失败：" + traceback.format_exc())
+        return False
 
 
 def _跑():
@@ -159,7 +170,8 @@ def _跑():
     # 点了「更新」之后，服务端跑完安装包就让窗口自己关掉
     服务.设置退出钩子(_关窗口)
 
-    webview.create_window(
+    global _主窗口
+    _主窗口 = webview.create_window(
         _标题(), url,
         width=默认宽, height=默认高,
         min_size=(最小宽, 最小高),

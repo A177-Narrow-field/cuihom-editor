@@ -648,12 +648,14 @@ def _延迟退出(秒=1.5):
     """先让 HTTP 回应到达页面，再关窗口——不然按钮点了像没反应。"""
     def 干活():
         time.sleep(秒)
-        if _退出钩子 is None:
-            return
-        try:
-            _退出钩子()
-        except Exception:
-            traceback.print_exc()
+        if _退出钩子 is not None:
+            try:
+                _退出钩子()
+            except Exception:
+                traceback.print_exc()
+        # 钩子没关掉也别让玩家干等：安装包已经跑起来了，直接结束进程
+        time.sleep(3)
+        os._exit(0)
 
     threading.Thread(target=干活, name="editor-exit", daemon=True).start()
 

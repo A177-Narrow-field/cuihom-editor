@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+﻿#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """版本信息只有这一份。
 
@@ -7,7 +7,7 @@
 安装包脚本读它填 AppVersion，所以别改格式。
 """
 
-版本 = "1.0.1"
+版本 = "1.0.2"
 名称 = "工匠台配方编辑器"
 英文名 = "Cuihom Recipe Editor"
 作者 = "A177-Narrow-field"
