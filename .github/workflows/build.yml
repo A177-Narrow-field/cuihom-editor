@@ -44,6 +44,7 @@ jobs:
           python test_来源.py
           python test_服务.py
           python test_选文件夹.py
+          python test_更新.py
           node test_recipe.js
 
       - name: 打包 exe

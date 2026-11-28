@@ -32,6 +32,7 @@ import 来源
 import 工作区 as 工作区模块
 import 选文件夹
 import 版本
+import 更新
 
 
 def _程序目录():
@@ -632,6 +633,30 @@ class Editor:
 EDITOR = None
 TOKEN = secrets.token_hex(16)
 
+# 更新：记一下这次下好的安装包在哪；退出的活儿交给启动器（它才管着窗口）
+_已下载 = {"路径": ""}
+_退出钩子 = None
+
+
+def 设置退出钩子(函数):
+    """启动器把"关窗口"的动作注册进来；浏览器模式下没有钩子，装完自己关页面就行。"""
+    global _退出钩子
+    _退出钩子 = 函数
+
+
+def _延迟退出(秒=1.5):
+    """先让 HTTP 回应到达页面，再关窗口——不然按钮点了像没反应。"""
+    def 干活():
+        time.sleep(秒)
+        if _退出钩子 is None:
+            return
+        try:
+            _退出钩子()
+        except Exception:
+            traceback.print_exc()
+
+    threading.Thread(target=干活, name="editor-exit", daemon=True).start()
+
 
 def _启动器路径():
     """子进程要跑的就是打包入口；源码运行时它躺在服务.py 旁边。"""
@@ -850,6 +875,8 @@ class Handler(BaseHTTPRequestHandler):
                 if data is None:
                     return self.send_json({"error": "没有这张贴图"}, 404)
                 return self.send_image(data)
+            if route == "/api/update":
+                return self.send_json(self._检查更新("force" in query))
             return self.send_error(404, "没有这个地址：%s" % route)
         except 工作区模块.工作区错误 as error:
             return self.send_json({"error": error.message}, error.status)
@@ -870,6 +897,10 @@ class Handler(BaseHTTPRequestHandler):
 
             if route == "/api/config":
                 return self._存设置(body)
+            if route == "/api/update/download":
+                return self._下载更新(body)
+            if route == "/api/update/install":
+                return self._安装更新(body)
             if route == "/api/pick-folder":
                 return self._选文件夹(body)
             if route == "/api/pick-file":
@@ -898,6 +929,42 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             traceback.print_exc()
             return self.send_json({"error": "服务端出错，看控制台"}, 500)
+
+    # ---- 更新 ----
+
+    def _检查更新(self, 强制):
+        if not 强制 and not bool(EDITOR.配置.get("check_update", True)):
+            return {"ok": True, "停用": True, "当前": 版本.版本}
+        return 更新.检查(强制)
+
+    def _下载更新(self, body):
+        地址 = str(body.get("url") or "").strip()
+        if not 地址:
+            结果 = 更新.检查(True)
+            if not 结果.get("ok"):
+                return self.send_json(结果, 502)
+            地址 = 结果.get("下载地址") or ""
+        # 只认 GitHub 的 https 下载地址，不接受任意路径
+        if not 地址.startswith("https://"):
+            return self.send_json({"error": "下载地址不对：%s" % 地址}, 400)
+        try:
+            路径 = 更新.下载(地址)
+        except Exception as 错误:
+            return self.send_json({"error": "下载失败：%s" % 错误}, 502)
+        _已下载["路径"] = 路径
+        return self.send_json({"ok": True, "size": os.path.getsize(路径)})
+
+    def _安装更新(self, body):
+        路径 = _已下载["路径"]
+        if not 路径 or not os.path.isfile(路径):
+            return self.send_json({"error": "还没下载好，先点更新"}, 400)
+        try:
+            更新.安装(路径)
+        except Exception as 错误:
+            return self.send_json({"error": "启动安装程序失败：%s" % 错误}, 500)
+        _延迟退出()
+        return self.send_json({"ok": True,
+                               "message": "安装程序已启动，编辑器马上关掉"})
 
     # ---- 写盘动作 ----
 
