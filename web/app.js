@@ -949,7 +949,8 @@
         renderTools();
         renderPicker();
         $('banner').textContent = '画笔：' + displayName(id) +
-            (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') + '右键空白处取消';
+            (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') +
+            '右键空白处或按住 Ctrl 点一下取消';
     }
 
     // 右键空白处（空格子、池子背景……）= 关掉画笔
@@ -1541,8 +1542,23 @@
             list.hidden = !list.hidden;
             this.textContent = list.hidden ? '怎么用？' : '怎么用？（收起）';
         });
+        // 画笔开着的时候，按住 Ctrl 点（左键、右键都行）直接关掉画笔，不改任何东西；
+        // 画笔没开时 Ctrl+点还是原来那个"清掉这一个"
+        document.addEventListener('click', function (event) {
+            if (!state.brushMode || !event.ctrlKey) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            关画笔();
+        }, true);
         // 右键点左边已经放好的物品：直接拿它当画笔，省得去右边列表里翻
         document.addEventListener('contextmenu', function (event) {
+            if (state.brushMode && event.ctrlKey) {
+                event.preventDefault();
+                关画笔();
+                return;
+            }
             // 战利品编辑里：右键某条掉落 = 拿它的物品当画笔
             var 掉落行 = event.target.closest('.loot-row[data-entry]');
             if (掉落行 && isLootMode() && lootEdit.model) {
