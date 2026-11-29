@@ -616,6 +616,12 @@
                 if (payload.kind === 'loot') {
                     lootEdit.rel = result.data.rel;
                     lootEdit.root = result.data.root || lootEdit.root;
+                    var info = 拆战利品路径(result.data.rel);
+                    lootEdit.name = info.name || lootEdit.name;
+                    $('name').value = lootEdit.name;
+                    if (info.folder) {
+                        $('lootFolder').value = info.folder;
+                    }
                     $('lootWhere').textContent = '存到 ' + result.data.rel;
                     renderSaveButtons();
                     loadLoot(false);
@@ -669,7 +675,7 @@
             return;
         }
         payload.rel = state.pendingRel || payload.rel;
-        payload.autoSuffix = true;
+        payload.auto_suffix = true;
         closeModal();
         doSave(payload);
     }
@@ -1955,6 +1961,7 @@
     function 战利品payload() {
         var name = ($('name').value || '').trim() || 'loot_table';
         var folder = String($('lootFolder').value || '').trim();
+        // 不自动覆盖：和配方一样先让服务端报 409，再问"覆盖还是加数字"
         return {
             kind: 'loot',
             ns: lootEdit.ns,
@@ -1962,7 +1969,6 @@
             name: name,
             root: lootEdit.root,
             rel: lootEdit.rel || '',
-            overwrite: !!lootEdit.rel,
             json: 战利品json()
         };
     }
