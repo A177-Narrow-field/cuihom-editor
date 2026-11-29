@@ -307,6 +307,7 @@ class Editor:
         self._items = None
         self._tags = None
         self._原版配方 = None
+        self._原版战利品表 = None
         self.打开工作区们(config.get("workspaces") or [])
         self.设置游戏目录(config.get("game_dir") or "", 重建=True)
 
@@ -371,13 +372,16 @@ class Editor:
             for space in self.工作区们:
                 space.扫描()
             self._原版配方 = None
+            self._原版战利品表 = None
             return self.状态()
 
     def 设置客户端jar(self, path):
-        """指定客户端 jar（空串 = 退回自动挑选）；换完要把原版配方缓存一起丢掉。"""
+        """指定客户端 jar（空串 = 退回自动挑选）；换完要把原版缓存一起丢掉。"""
         with self.锁:
             self.配置["client_jar"] = (path or "").strip()
             self._重建来源()
+            self._原版配方 = None
+            self._原版战利品表 = None
             return self.配置["client_jar"]
 
     def 设置游戏目录(self, path, 重建=False):
@@ -411,17 +415,21 @@ class Editor:
         with self.锁:
             spaces = []
             total = 0
+            loot = 0
             for space in self.工作区们:
+                state = space.状态()
                 spaces.append({
                     "root": space.root,
                     "base": space._数据根(),
-                    "count": space.文件数,
+                    "count": state["count"],
+                    "loot_count": state["loot_count"],
                     "skipped": space.跳过数,
                     "truncated": space.截断,
                     "elapsed_ms": int(space.扫描用时 * 1000),
                     "scanned_at": space.扫描时刻,
                 })
-                total += space.文件数
+                total += state["count"]
+                loot += state["loot_count"]
             return {
                 "version": 版本.版本,
                 "game_version": 版本.游戏版本,
@@ -434,6 +442,7 @@ class Editor:
                 "vanilla_version": (self.来源.原版jar.版本 if self.来源 else ""),
                 "recent": list(self.配置.get("recent") or []),
                 "count": total,
+                "loot_count": loot,
                 "elapsed_ms": sum(item["elapsed_ms"] for item in spaces),
                 "scanned_at": max([item["scanned_at"] for item in spaces] or [0]),
                 "truncated": any(item["truncated"] for item in spaces),
@@ -459,9 +468,11 @@ class Editor:
 
     # ---- 配方 ----
 
-    def 原版配方(self):
-        """客户端 jar 里 data/minecraft/recipes 的配方：只读参考，能看、能载入编辑器再另存。"""
+    def 原版配方(self, 种类="recipe"):
+        """客户端 jar 里 data/minecraft 的配方或战利品表：只读参考，能载入编辑器再另存。"""
         with self.锁:
+            if 种类 == "loot":
+                return self._原版战利品()
             if self._原版配方 is not None:
                 return self._原版配方
             found = []
@@ -479,6 +490,25 @@ class Editor:
             self._原版配方 = found
             return found
 
+    def _原版战利品(self):
+        if self._原版战利品表 is not None:
+            return self._原版战利品表
+        found = []
+        if self.来源 is not None and self.来源.原版jar.路径:
+            for rel in sorted(self.来源.列数据("minecraft", "loot_tables/")):
+                if not rel.endswith(".json"):
+                    continue
+                entry = "data/minecraft/loot_tables/" + rel
+                data = self._读原版配方(entry)
+                if not data:
+                    continue
+                summary = 工作区模块.工作区.概括("minecraft", rel[:-5], data, "loot")
+                summary.update({"src": "vanilla", "readonly": True, "root": "",
+                                "rel": entry})
+                found.append(summary)
+        self._原版战利品表 = found
+        return found
+
     def _读原版配方(self, entry):
         if self.来源 is None:
             return {}
@@ -491,39 +521,43 @@ class Editor:
             return {}
         return data if isinstance(data, dict) else {}
 
-    def 配方表(self, 刷新=False):
+    def 配方表(self, 刷新=False, 种类="recipe"):
         with self.锁:
             if 刷新:
                 for space in self.工作区们:
                     space.扫描()
                 self._原版配方 = None
+                self._原版战利品表 = None
             out = []
             for space in self.工作区们:
                 for entry in space.清单:
+                    if entry.get("kind", "recipe") != 种类:
+                        continue
                     item = dict(entry)
                     item["root"] = space.root
                     item["readonly"] = False
                     out.append(item)
-            out.extend(self.原版配方())
+            out.extend(self.原版配方(种类))
             out.sort(key=lambda row: (row.get("src") != "project",
                                       0 if row.get("ns") == "cuihom" else 1,
                                       row.get("type", ""), row.get("id", "")))
             return out
 
-    def 按id找(self, rid, root=""):
-        for entry in self.配方表():
+    def 按id找(self, rid, root="", 种类="recipe"):
+        for entry in self.配方表(False, 种类):
             if entry["id"] == rid and (not root or entry["root"] == root):
                 return entry
         return None
 
-    def 配方(self, rel, root="", src="project"):
+    def 配方(self, rel, root="", src="project", 种类="recipe"):
         with self.锁:
             if src == "vanilla":
                 data = self._读原版配方(rel)
                 if not data:
-                    raise 工作区模块.工作区错误(404, "原版 jar 里没有这条配方：%s" % rel)
-                name = rel.split("/minecraft/recipes/", 1)[-1]
-                return {"src": "vanilla", "rel": rel, "root": "",
+                    raise 工作区模块.工作区错误(404, "原版 jar 里没有这个文件：%s" % rel)
+                目录 = "loot_tables" if 种类 == "loot" else "recipes"
+                name = rel.split("/%s/" % 目录, 1)[-1]
+                return {"src": "vanilla", "rel": rel, "root": "", "kind": 种类,
                         "id": "minecraft:" + (name[:-5] if name.endswith(".json") else name),
                         "json": data, "readonly": True}
             space = self.找工作区(root)
@@ -832,6 +866,9 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/recipe.js":
                 return self.send_file(os.path.join(WEB, "recipe.js"),
                                       "text/javascript; charset=utf-8")
+            if route == "/loot.js":
+                return self.send_file(os.path.join(WEB, "loot.js"),
+                                      "text/javascript; charset=utf-8")
             if route == "/favicon.ico":
                 return self.send_file(os.path.join(WEB, "favicon.ico"), "image/x-icon")
             if route == "/style.css":
@@ -840,9 +877,11 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/state":
                 return self.send_json(EDITOR.状态())
             if route == "/api/recipes":
-                recipes = EDITOR.配方表("refresh" in query)
+                种类 = "loot" if (query.get("kind") or [""])[0] == "loot" else "recipe"
+                recipes = EDITOR.配方表("refresh" in query, 种类)
                 state = EDITOR.状态()
                 return self.send_json({
+                    "kind": 种类,
                     "recipes": recipes,
                     "count": sum(1 for row in recipes if row.get("src") != "vanilla"),
                     "vanilla_count": sum(1 for row in recipes if row.get("src") == "vanilla"),
@@ -855,15 +894,16 @@ class Handler(BaseHTTPRequestHandler):
                 src = (query.get("src") or ["project"])[0]
                 root = (query.get("root") or [""])[0]
                 rel = (query.get("rel") or [""])[0]
+                种类 = "loot" if (query.get("kind") or [""])[0] == "loot" else "recipe"
                 if not rel:
                     # 旧界面按 src + id 取，兼容一下
-                    entry = EDITOR.按id找((query.get("id") or [""])[0], root)
+                    entry = EDITOR.按id找((query.get("id") or [""])[0], root, 种类)
                     if entry is None:
-                        raise 工作区模块.工作区错误(404, "没有这条配方")
+                        raise 工作区模块.工作区错误(404, "没有这一条")
                     rel = entry["rel"]
                     root = entry.get("root", "")
                     src = entry.get("src", "project")
-                return self.send_json(EDITOR.配方(rel, root, src))
+                return self.send_json(EDITOR.配方(rel, root, src, 种类))
             if route == "/api/items":
                 return self.send_json({
                     "items": EDITOR.items("refresh" in query),

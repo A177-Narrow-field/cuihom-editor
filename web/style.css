@@ -81,6 +81,80 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 
 .update-bar button { font-size: 12px; padding: 3px 10px; }
 
+/* ===== 战利品表 ===== */
+
+.loot-pools { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
+
+.loot-pool {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel-2);
+    padding: 8px;
+}
+
+.loot-pool-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.loot-pool-head b { font-size: 12px; color: var(--dim); font-weight: 600; }
+.loot-pool-head label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
+.loot-pool-head input { width: 58px; }
+
+.loot-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 4px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+}
+
+.loot-row:hover { background: #262b36; }
+.loot-row.sel { border-color: var(--accent); background: #222a37; }
+
+.loot-item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    background: none;
+    border: 0;
+    color: var(--text);
+    font: inherit;
+    text-align: left;
+    padding: 2px;
+    cursor: pointer;
+}
+
+.loot-item img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
+.loot-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loot-item .id { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.loot-empty { color: var(--dim); font-size: 12px; flex: 1 1 auto; }
+
+.loot-row input[type="number"] { width: 54px; }
+.loot-row .x { color: var(--dim); font-size: 11px; }
+
+.pick-pop {
+    position: fixed;
+    z-index: 40;
+    width: 380px;
+    max-height: 60vh;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 10px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
+}
+
+.pick-list { overflow: auto; min-height: 0; }
+
 button {
     background: var(--panel-2);
     color: var(--text);

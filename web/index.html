@@ -13,8 +13,9 @@
     <span class="spacer"></span>
     <button id="tabEdit" class="primary">编辑</button>
     <button id="tabBrowse">配方库</button>
+    <button id="tabLoot">战利品表</button>
     <button id="reload">重新扫描</button>
-    <span class="hint">平时只读；点“保存”才写工作区里的 recipes</span>
+    <span class="hint">平时只读；点“保存”才写工作区里的 recipes 和 loot_tables</span>
     <span class="ver" id="ver"></span>
 </header>
 <div id="banner"></div>
@@ -180,8 +181,40 @@
     </div>
 </section>
 
+<section id="viewLoot" class="view" hidden>
+    <div class="col">
+        <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+            <div class="head" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">
+                <input id="lsearch" placeholder="搜战利品表 id 或物品">
+                <div class="chips" id="lchips"></div>
+            </div>
+            <div id="lootList" class="recipe-list"></div>
+        </div>
+    </div>
+    <div class="col">
+        <div class="panel jsonPanel" style="flex:1">
+            <h2 id="lootTitle">选一张战利品表</h2>
+            <div class="hint" id="lootMeta"></div>
+            <div id="lootPools" class="loot-pools"></div>
+            <div class="actions" style="margin-top:8px">
+                <button id="lootAddPool">加池子</button>
+                <button id="lootSave" class="primary" disabled>保存</button>
+                <button id="lootSaveAs" disabled>另存到工作区</button>
+                <span class="hint" id="lootPath"></span>
+            </div>
+            <pre id="lootJson" class="json"></pre>
+        </div>
+    </div>
+</section>
+
 <script src="/recipe.js"></script>
+<script src="/loot.js"></script>
 <script src="/app.js"></script>
+
+<div id="pickPop" class="pick-pop" hidden>
+    <input id="pickSearch" placeholder="搜物品名或 id">
+    <div id="pickList" class="pick-list"></div>
+</div>
 
 <div id="modal" class="modal" hidden>
     <div class="panel modal-panel">
