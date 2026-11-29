@@ -14,11 +14,12 @@ import time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+根 = os.path.dirname(HERE)
 PORT = 8810
 
 
 def 起服务(workspace):
-    proc = subprocess.Popen([sys.executable, os.path.join(HERE, "服务.py"),
+    proc = subprocess.Popen([sys.executable, os.path.join(根, "服务.py"),
                              "--port", str(PORT), "--no-browser",
                              "--workspace", workspace],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -92,3 +93,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+

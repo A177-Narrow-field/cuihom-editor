@@ -1,4 +1,4 @@
-name: 打包
+﻿name: 打包
 
 # 打 tag（v1.0.0 这种）就自动跑测试、出安装包、传 Release；
 # 平时在 Actions 页面点一下也能手动跑，产物在 Artifacts 里。
@@ -41,24 +41,24 @@ jobs:
 
       - name: 跑测试
         run: |
-          python test_工作区.py
-          python test_来源.py
-          python test_服务.py
-          python test_选文件夹.py
-          python test_更新.py
-          python test_战利品.py
-          python test_保存冲突.py
-          node test_recipe.js
-          node test_loot.js
+          python 开发工具/test_工作区.py
+          python 开发工具/test_来源.py
+          python 开发工具/test_服务.py
+          python 开发工具/test_选文件夹.py
+          python 开发工具/test_更新.py
+          python 开发工具/test_战利品.py
+          python 开发工具/test_保存冲突.py
+          node 开发工具/test_recipe.js
+          node 开发工具/test_loot.js
 
       - name: 打包 exe
-        run: python 打包exe.py
+        run: python 开发工具/打包exe.py
 
       - name: 装 Inno Setup
         run: choco install innosetup -y --no-progress
 
       - name: 出安装包和便携 zip
-        run: python 打包安装包.py
+        run: python 开发工具/打包安装包.py
 
       - uses: actions/upload-artifact@v4
         with:
@@ -82,3 +82,4 @@ jobs:
             安装位置可以改，开始菜单有快捷方式，卸载不留残留。
 
             点下面的 exe 直接下载。
+

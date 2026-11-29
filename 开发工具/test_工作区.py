@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # 工作区与配置的自测：python test_工作区.py（在临时目录里造一个数据包，跑完自己删）
 # 每次改 工作区.py / 配置.py 都要跑一遍，路径越界、重名、相对路径这几条最容易改坏。
 import json
@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-EDITOR = HERE
+EDITOR = os.path.dirname(HERE)
 sys.path.insert(0, EDITOR)
 
 import 配置
@@ -157,3 +157,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

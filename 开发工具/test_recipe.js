@@ -1,11 +1,11 @@
-/* recipe.js 的自测：node 规则和脚本等文件/配方编辑器/test_recipe.js
+﻿/* recipe.js 的自测：node 规则和脚本等文件/配方编辑器/test_recipe.js
    只读项目里的配方 json，不写任何文件。 */
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const core = require('./web/recipe.js');
+const core = require('../web/recipe.js');
 
-const ROOT = path.resolve(__dirname, '..', '..');
+const ROOT = path.resolve(__dirname, '..', '..', '..');
 const RECIPES = path.join(ROOT, 'Cuihom', 'src', 'main', 'resources', 'data', 'cuihom', 'recipes');
 
 function readJson(file) {
@@ -190,3 +190,4 @@ assert.strictEqual(core.fileNameFor({results: [{item: 'othermod:gear'}]}), 'othe
 assert.strictEqual(core.fileNameFor({}), '', '没产物就没默认名');
 
 console.log('通过 ' + passed + ' 组来回转换，其余断言全部通过');
+

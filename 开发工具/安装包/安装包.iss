@@ -46,7 +46,7 @@ AllowNoIcons=yes
 ArchitecturesAllowed=x64compatible
 MinVersion=10.0
 
-OutputDir=..\dist_installer
+OutputDir=..\..\dist_installer
 OutputBaseFilename=配方编辑器_v{#AppVersion}_安装包
 SetupIconFile=..\app.ico
 UninstallDisplayIcon={app}\配方编辑器.exe
@@ -65,10 +65,10 @@ Name: "cn"; MessagesFile: "ChineseSimplified.isl"
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "附加快捷方式："; Flags: checkedonce
 
 [Files]
-Source: "..\dist\配方编辑器\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\dist\配方编辑器\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\CHANGELOG.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\工匠台配方编辑器"; Filename: "{app}\配方编辑器.exe"

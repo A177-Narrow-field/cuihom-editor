@@ -20,11 +20,14 @@ import shutil
 import subprocess
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))       # 开发工具\
+根 = os.path.dirname(HERE)                               # 仓库根
+sys.path.insert(0, 根)
+
 import 版本
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-产物目录 = os.path.join(HERE, "dist_installer")
-载荷目录 = os.path.join(HERE, "dist", "配方编辑器")
+产物目录 = os.path.join(根, "dist_installer")
+载荷目录 = os.path.join(根, "dist", "配方编辑器")
 脚本 = os.path.join(HERE, "安装包", "安装包.iss")
 语言文件 = os.path.join(HERE, "安装包", "ChineseSimplified.isl")
 
@@ -94,6 +97,15 @@ def main():
     安装包 = os.path.join(产物目录, "配方编辑器_v%s_安装包.exe" % 版本.版本)
     if not os.path.isfile(安装包):
         raise SystemExit("编译好像成功了，但没看到 %s" % 安装包)
+
+    # 旧版本号的安装包顺手删掉，别在 dist_installer 里堆一排
+    for 名字 in os.listdir(产物目录):
+        if (名字.startswith("配方编辑器_v") and 名字.endswith("_安装包.exe")
+                and 名字 != os.path.basename(安装包)):
+            try:
+                os.remove(os.path.join(产物目录, 名字))
+            except OSError:
+                pass
 
     # 另存一份发布用的文件名：不带版本号，这样 /releases/latest/download/... 永远指向最新版
     发布目录 = os.path.join(产物目录, "release")
