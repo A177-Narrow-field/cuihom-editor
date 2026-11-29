@@ -932,22 +932,15 @@
             id = alt && alt !== 'add' ? items[parseInt(alt, 10)] : items[0];
         }
         if (!id) {
+            关画笔();
             return;
         }
         右键取名字(id);
     }
 
-    // 右键拿一件物品当画笔；同一个物品再右键一次就关掉（配方格子、战利品条目通用）
+    // 右键拿一件物品当画笔（配方格子和战利品条目共用）
     function 右键取名字(id) {
         if (!id) {
-            return;
-        }
-        if (state.brushMode && state.brush === id) {
-            state.brush = null;
-            state.brushMode = false;
-            renderTools();
-            renderPicker();
-            $('banner').textContent = '画笔关掉了';
             return;
         }
         state.brush = id;
@@ -956,7 +949,19 @@
         renderTools();
         renderPicker();
         $('banner').textContent = '画笔：' + displayName(id) +
-            (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') + '再右键同一个关掉';
+            (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') + '右键空白处取消';
+    }
+
+    // 右键空白处（空格子、池子背景……）= 关掉画笔
+    function 关画笔() {
+        if (!state.brushMode && !state.brush) {
+            return;
+        }
+        state.brush = null;
+        state.brushMode = false;
+        renderTools();
+        renderPicker();
+        $('banner').textContent = '画笔关掉了';
     }
 
     function assign(id, asAlternative) {
@@ -1545,11 +1550,17 @@
                 }
             }
             var holder = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
-            if (!holder) {
+            if (holder) {
+                event.preventDefault();
+                右键取物(holder, event);
                 return;
             }
-            event.preventDefault();
-            右键取物(holder, event);
+            // 右键空白处 = 关掉画笔（空池子背景、格子外面的留白都算）
+            if (state.brushMode && event.target.closest(
+                '#grid, #shapelessList, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot')) {
+                event.preventDefault();
+                关画笔();
+            }
         });
 
         $('search').addEventListener('input', function () {
@@ -2650,6 +2661,17 @@
         'minecraft:set_loot_table': '指向别的表'
     };
 
+    // 下拉里给一句“这玩意到底干啥”的短说明，光看名字确实猜不出来
+    var 函数短说 = {
+        'minecraft:furnace_smelt': '按熔炉烧一遍再掉',
+        'minecraft:explosion_decay': '被炸会减少甚至炸没',
+        'minecraft:looting_enchant': '按抢夺等级多掉几个',
+        'minecraft:limit_count': '超过上限就压下来',
+        'minecraft:set_damage': '给掉落的耐久设个比例',
+        'minecraft:enchant_randomly': '随机附魔',
+        'minecraft:apply_bonus': '按时运等级加数量'
+    };
+
     // 能从下拉里加进来的附加（参数给个常见默认值，加完还能在 json 里细调）
     var 可加附加 = {
         'minecraft:furnace_smelt': function () {
@@ -2680,8 +2702,8 @@
 
     function 附加下拉(rowIndex) {
         var 选项 = Object.keys(可加附加).map(function (id) {
-            return '<option value="' + id + '">' + esc(函数短名[id] || id) +
-                '（' + esc(id.replace('minecraft:', '')) + '）</option>';
+            var 说 = 函数短说[id] ? ' · ' + 函数短说[id] : '';
+            return '<option value="' + id + '">' + esc((函数短名[id] || id) + 说) + '</option>';
         }).join('');
         return '<select class="loot-fn-add" data-add-fn="' + rowIndex + '">' +
             '<option value="">＋附加…</option>' + 选项 + '</select>';
@@ -2698,6 +2720,7 @@
                 return '';   // 数量用上面的输入框，不重复列
             }
             var 名 = 函数短名[id] || id.replace('minecraft:', '');
+            var 提示 = (函数短说[id] ? 函数短说[id] + ' · ' : '') + id.replace('minecraft:', '');
             var 数字 = '';
             if (id === 'minecraft:looting_enchant') {
                 var 每级 = fn.count;
@@ -2707,7 +2730,7 @@
                 数字 = '<input type="number" step="1" min="0" data-field="fnCount" data-fn="' + i +
                     '" value="' + (parseInt(每级, 10) || 0) + '" title="每级掠夺多给几个">';
             }
-            return '<span class="loot-fn" title="' + esc(id.replace('minecraft:', '')) + '">' +
+            return '<span class="loot-fn" title="' + esc(提示) + '">' +
                 esc(名) + 数字 +
                 '<button data-action="del-fn" data-entry="' + rowIndex + '" data-fn="' + i +
                 '" title="删掉这个附加">×</button></span>';
