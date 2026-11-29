@@ -1003,13 +1003,23 @@
         return bits.length ? '<div class="hint">' + esc(bits.join(' · ')) + '</div>' : '';
     }
 
-    function previewJson(json) {
+    // 配方纸要用模组指令换：/cuihom formula <配方id>，旁边放个复制按钮省得手打
+    function 配方纸指令(recipeId) {
+        if (!recipeId) {
+            return '';
+        }
+        var cmd = '/cuihom formula ' + recipeId;
+        return ' <button class="cmdCopy" type="button" data-copy="' + esc(cmd) +
+            '" title="复制 ' + esc(cmd) + '">复制指令</button>';
+    }
+
+    function previewJson(json, recipeId) {
         var html = '';
         // 工匠台配方分两种：带 formula 的是特殊合成，没带的是普通合成
         if (json.type === 'cuihom:workbench') {
             html += json.formula
                 ? '<div class="hint" style="margin-bottom:6px;color:var(--warn)">' +
-                  '特殊合成 · 要配方纸 ' + esc(json.formula) + '</div>'
+                  '特殊合成 · 要配方纸 ' + esc(json.formula) + 配方纸指令(recipeId) + '</div>'
                 : '<div class="hint" style="margin-bottom:6px">普通合成 · 不需要配方纸</div>';
         }
         if (Array.isArray(json.pattern)) {
@@ -1211,7 +1221,7 @@
                     : (detail.root ? detail.root + '\\' + detail.rel : detail.rel);
                 state.browse.path = shownPath;
                 $('recipeTitle').textContent = id;
-                $('recipePreview').innerHTML = previewJson(detail.json);
+                $('recipePreview').innerHTML = previewJson(detail.json, detail.id || id);
                 $('recipeJson').textContent = state.browse.jsonText;
                 $('copyRecipe').disabled = false;
                 $('recipePath').textContent = shownPath;
@@ -1719,6 +1729,16 @@
         });
         $('copyRecipe').addEventListener('click', function () {
             copyText(state.browse.jsonText);
+        });
+        // 预览里的「复制指令」小按钮（配方纸的 /cuihom formula …）
+        document.addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-copy]');
+            if (!button) {
+                return;
+            }
+            var cmd = button.getAttribute('data-copy');
+            copyText(cmd);
+            $('banner').textContent = '已复制 ' + cmd;
         });
 
         // ---- 战利品表 ----
