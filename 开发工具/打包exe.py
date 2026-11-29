@@ -18,10 +18,15 @@ import shutil
 import subprocess
 import sys
 
+HERE = os.path.dirname(os.path.abspath(__file__))       # 开发工具\
+根 = os.path.dirname(HERE)                               # 仓库根
+sys.path.insert(0, 根)
+
 import 版本
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-入口 = os.path.join(HERE, "启动器.py")
+入口 = os.path.join(根, "启动器.py")
+网页目录 = os.path.join(根, "web")
+图标 = os.path.join(HERE, "app.ico")
 
 # exe 的「详细信息」面板：公司、描述、版本号都在这儿。
 # PyInstaller 只认这种固定格式，所以用 %r 把中文字符串写成 Python 字面量塞进去。
@@ -83,8 +88,8 @@ def main():
     单文件 = "--单文件" in sys.argv or "--onefile" in sys.argv
     名字 = "配方编辑器_单文件" if 单文件 else "配方编辑器"
     产物目录 = "dist_onefile" if 单文件 else "dist"
-    目标 = (os.path.join(HERE, 产物目录, 名字 + ".exe") if 单文件
-            else os.path.join(HERE, 产物目录, 名字))
+    目标 = (os.path.join(根, 产物目录, 名字 + ".exe") if 单文件
+            else os.path.join(根, 产物目录, 名字))
 
     # 先把上次的产物删干净：pyinstaller 本身会覆盖，但残留的旧文件会让人以为"又多了一个 exe"
     if os.path.exists(目标):
@@ -95,8 +100,7 @@ def main():
                 "旧产物还在被占用：%s\\n"
                 "多半是配方编辑器还开着——关掉它再打包（exe 运行时不能被覆盖）。" % 目标)
 
-    图标 = os.path.join(HERE, "app.ico")
-    构建目录 = os.path.join(HERE, "build_onefile" if 单文件 else "build")
+    构建目录 = os.path.join(根, "build_onefile" if 单文件 else "build")
     资源 = 写版本资源(构建目录, 名字 + ".exe")
     args = [
         sys.executable, "-m", "PyInstaller",
@@ -112,13 +116,13 @@ def main():
         args.append("--onefile")
     args += [
         # 界面文件必须一起带上：exe 解包后 web/ 要在启动器旁边
-        "--add-data", os.pathsep.join([os.path.join(HERE, "web"), "web"]),
+        "--add-data", os.pathsep.join([网页目录, "web"]),
         # pywebview 在 Windows 上走 EdgeChromium，运行时要 pythonnet 的 clr
         "--hidden-import", "clr",
         # 版本.py 是函数里延迟导入的，保险起见也点名带上
         "--hidden-import", "版本",
         "--collect-all", "webview",
-        "--distpath", os.path.join(HERE, 产物目录),
+        "--distpath", os.path.join(根, 产物目录),
         "--workpath", 构建目录,
         "--specpath", 构建目录,
         # 中文路径下打包时 pyinstaller 会扫到很多无关的大目录，排除掉省时间
@@ -134,8 +138,8 @@ def main():
     if result.returncode != 0:
         return result.returncode
 
-    exe = (os.path.join(HERE, 产物目录, 名字 + ".exe") if 单文件
-           else os.path.join(HERE, 产物目录, 名字, 名字 + ".exe"))
+    exe = (os.path.join(根, 产物目录, 名字 + ".exe") if 单文件
+           else os.path.join(根, 产物目录, 名字, 名字 + ".exe"))
     print()
     print("打包完成（覆盖到同一个位置，不会多出新文件）：%s" % exe)
     # --部署：顺手覆盖到桌面的固定目录，省得每次手工复制出一堆副本

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # 服务端冒烟测试：python test_服务.py（起一个真进程，按浏览器的方式走一遍接口）
 # 改了 服务.py / 工作区.py / 来源.py 都要跑：保存凭据、rel 取配方、物品表、贴图这几条最容易断。
 # -*- coding: utf-8 -*-
@@ -16,6 +16,8 @@ import zipfile
 from http.cookiejar import CookieJar
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+根 = os.path.dirname(HERE)
+sys.path.insert(0, 根)
 PORT = 8799
 failures = []
 
@@ -71,9 +73,9 @@ def main():
     env["APPDATA"] = temp          # 别碰真配置
     env["PYTHONIOENCODING"] = "utf-8"
     proc = subprocess.Popen(
-        [sys.executable, os.path.join(HERE, "服务.py"), "--no-browser", "--port", str(PORT),
+        [sys.executable, os.path.join(根, "服务.py"), "--no-browser", "--port", str(PORT),
          "--workspace", pack, "--game-dir", gradle],
-        cwd=HERE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        cwd=根, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         op, jar = opener()
         for _ in range(60):
@@ -225,3 +227,5 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
+

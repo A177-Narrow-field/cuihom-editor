@@ -1,4 +1,4 @@
-/* loot.js 的自测：json → 界面状态 → json，来回一致，认不出的字段不许丢。
+﻿/* loot.js 的自测：json → 界面状态 → json，来回一致，认不出的字段不许丢。
 
    node test_loot.js */
 const assert = require('assert');
@@ -6,7 +6,7 @@ const path = require('path');
 
 // 把浏览器里的 IIFE 塞进一个假 window 里跑
 const fs = require('fs');
-const code = fs.readFileSync(path.join(__dirname, 'web', 'loot.js'), 'utf8');
+const code = fs.readFileSync(path.join(__dirname, '..', 'web', 'loot.js'), 'utf8');
 const sandbox = {};
 new Function('window', code)(sandbox);
 const core = sandbox.LootCore;
@@ -116,3 +116,4 @@ assert.deepStrictEqual(made.pools[0].entries[0],
     '新加的条目');
 
 console.log('全部通过（' + passed + ' 次往返）');
+

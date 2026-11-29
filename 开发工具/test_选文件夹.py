@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # 选文件夹/选文件的自测：python test_选文件夹.py
 # 这里测的是"取消了别再弹第二个窗"这件事——它曾经让玩家取消一次却看到两个对话框。
 # 真弹窗没法自动点，所以把 COM 那一层换成假的，只看分支走对没有。
@@ -7,7 +7,7 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 
 import 选文件夹
 
@@ -73,3 +73,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+

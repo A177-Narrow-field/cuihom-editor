@@ -18,8 +18,9 @@ import sys
 
 from PIL import Image
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-默认源 = os.path.join(HERE, "..", "..", "Cuihom", "src", "main", "resources",
+HERE = os.path.dirname(os.path.abspath(__file__))       # 开发工具\
+根 = os.path.dirname(HERE)                               # 仓库根
+默认源 = os.path.join(根, "..", "..", "Cuihom", "src", "main", "resources",
                      "assets", "cuihom", "textures", "block", "workbench_top.png")
 # Windows 资源管理器/任务栏实际会用到这几档
 尺寸表 = [16, 20, 24, 32, 40, 48, 64, 128, 256]
@@ -68,7 +69,7 @@ def main():
                                   "、".join(str(边长) for 边长 in 尺寸表)))
 
     # 顺便给网页一个 favicon（标题栏/书签用），服务端会把它挂在 /favicon.ico
-    网页副本 = os.path.join(HERE, "web", "favicon.ico")
+    网页副本 = os.path.join(根, "web", "favicon.ico")
     with open(目标, "rb") as 输入, open(网页副本, "wb") as 输出:
         输出.write(输入.read())
     print("已复制到网页目录：%s" % 网页副本)

@@ -1,4 +1,4 @@
-# -*- coding: utf-8 -*-
+﻿# -*- coding: utf-8 -*-
 # 资源来源自测：python test_来源.py
 # 一半用临时目录造假客户端 / 假模组（确定性），一半读本机真实 assets 索引与 client.jar（真数据）。
 # 改了 来源.py 就跑一遍：四路优先级、LRU 上限、句柄释放这三条最容易改坏。
@@ -13,7 +13,7 @@ import time
 import zipfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.dirname(HERE))
 
 import 来源
 
@@ -196,3 +196,4 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
+
