@@ -692,11 +692,13 @@
         $('shapelessPanel').hidden = looty ? true : $('shapelessPanel').hidden;
         $('cookingPanel').hidden = looty ? true : $('cookingPanel').hidden;
         if (looty) {
+            $('reset').textContent = '清空这张表';
             renderLootEdit();
             updateJson();
             renderSaveButtons();
             return;
         }
+        $('reset').textContent = '清空';
         $('name').value = state.data.name;
         $('formulaOn').checked = !!state.data.formulaOn;
         $('formula').value = state.data.formula || '';
@@ -1595,7 +1597,11 @@
                 if (!lootEdit.rel) {
                     return;
                 }
-                doSave(savePayload(lootEdit.rel));
+                // 和配方一样先确认一次，别一点就盖掉
+                state.pendingSave = savePayload(lootEdit.rel);
+                state.pendingRel = lootEdit.rel;
+                $('modalText').textContent = lootEdit.rel + '\n确认覆盖这个文件吗？';
+                $('modal').hidden = false;
                 return;
             }
             if (!state.source || !state.source.rel) {
@@ -1631,11 +1637,13 @@
         });
         $('reset').addEventListener('click', function () {
             var mode = state.data.mode;
-            if (isLootMode(mode)) {
-                lootEdit.model = LootCore.新建(lootTypeOfMode(mode), '');
+            if (isLootMode()) {
+                lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
                 lootEdit.rel = '';
                 lootEdit.root = '';
                 state.lootSel = null;
+                $('name').value = '';
+                $('lootFolder').value = lootFolderOfMode(state.lootMode);
                 renderAll();
                 return;
             }
