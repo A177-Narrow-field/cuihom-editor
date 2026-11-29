@@ -603,6 +603,30 @@ input[type="number"] { width: 64px; }
 
 /* 战利品列表：一行一个，id 太长就省略号，别把右边的小字挤成竖条 */
 #lootList .recipe-row { align-items: center; }
+
+/* 分组标题（工作区 / 考古 / 箱子 …）：点一下收起或展开 */
+.loot-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 4px 8px 3px;
+    border-bottom: 1px solid #2a3142;
+    color: var(--dim);
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+}
+.loot-group:first-child { margin-top: 2px; }
+.loot-group:hover { color: var(--text); }
+.loot-group .arrow {
+    width: 10px;
+    font-size: 10px;
+    line-height: 1;
+}
+.loot-group .gname { letter-spacing: .02em; }
+.loot-group .num { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--dim); }
 #lootList .recipe-row .rname {
     flex: 1;
     min-width: 0;

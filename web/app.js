@@ -1628,7 +1628,7 @@
         $('helpToggle').addEventListener('click', function () {
             var list = $('helpList');
             list.hidden = !list.hidden;
-            this.textContent = list.hidden ? '怎么用？' : '怎么用？（收起）';
+            this.textContent = list.hidden ? '▸ 怎么用？' : '▾ 怎么用？';
         });
         // 画笔开着的时候，按住 Ctrl 点（左键、右键都行）直接关掉画笔，不改任何东西；
         // 画笔没开时 Ctrl+点还是原来那个"清掉这一个"
@@ -1911,6 +1911,14 @@
             renderLootList();
         });
         $('lootList').addEventListener('click', function (event) {
+            // 点分组标题 = 收起 / 展开这一组
+            var 组 = event.target.closest('.loot-group');
+            if (组) {
+                var key = 组.getAttribute('data-group');
+                loot.收起[key] = !分组收着(key);
+                renderLootList();
+                return;
+            }
             var row = event.target.closest('.recipe-row');
             if (row) {
                 var id = row.getAttribute('data-id');
@@ -2205,7 +2213,21 @@
 
     // 「战利品表」页签的浏览列表
     // hideSelfDrops：方块掉自己那种表（1 池 1 条、掉的还是方块本身）默认藏起来
-    var loot = { list: [], query: '', kind: 'all', loaded: false, hideSelfDrops: true };
+    // 收起：分组的折叠状态（工作区默认展开，原版各类型默认收着，免得跟工作区的混在一起）
+    var loot = { list: [], query: '', kind: 'all', loaded: false, hideSelfDrops: true, 收起: {} };
+
+    // 原版分组按这个顺序排；不认识的类型接在后面
+    var 组顺序 = ['考古', '箱子', '实体', '方块', '钓鱼', '交易', '馈赠', '通用'];
+
+    function 分组收着(key) {
+        if (loot.query.trim()) {
+            return false;      // 搜东西的时候一律展开，不然搜了看不见
+        }
+        if (key === 'project') {
+            return !!loot.收起.project;
+        }
+        return loot.收起[key] !== false;
+    }
 
     function lootKindOf(type) {
         var text = String(type || '');
@@ -2269,6 +2291,22 @@
         return 物 === 短 || 物 === 表;
     }
 
+    // 列表里的一行战利品表
+    function 行html(row) {
+        var icon = row.result_item && iconUrl(lookup(row.result_item))
+            ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
+            : '<span class="rico tagmark">◇</span>';
+        var 交易 = 是交易表(row);
+        return '<div class="recipe-row' + (交易 ? ' trade' : '') +
+            '" data-id="' + esc(row.id) +
+            '" data-src="' + esc(row.src) + '" data-rel="' + esc(row.rel || '') +
+            '" data-root="' + esc(row.root || '') + '">' + icon +
+            '<span class="rname">' + esc(row.id) + '</span>' +
+            '<span class="rres">' + esc(row.result || '') + '</span>' +
+            '<span class="rtag' + (交易 ? ' trade' : '') + '">' + esc(类型标签(row)) +
+            '</span></div>';
+    }
+
     function renderLootList() {
         var text = loot.query.trim().toLowerCase();
         var kind = loot.kind;
@@ -2311,19 +2349,44 @@
                 (藏了 ? '（另有 ' + 藏了 + ' 张方块自掉表被藏起来了）' : '') + '</div>';
             return;
         }
-        var html = list.slice(0, 800).map(function (row) {
-            var icon = row.result_item && iconUrl(lookup(row.result_item))
-                ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
-                : '<span class="rico tagmark">◇</span>';
-            var 交易 = 是交易表(row);
-            return '<div class="recipe-row' + (交易 ? ' trade' : '') +
-                '" data-id="' + esc(row.id) +
-                '" data-src="' + esc(row.src) + '" data-rel="' + esc(row.rel || '') +
-                '" data-root="' + esc(row.root || '') + '">' + icon +
-                '<span class="rname">' + esc(row.id) + '</span>' +
-                '<span class="rres">' + esc(row.result || '') + '</span>' +
-                '<span class="rtag' + (交易 ? ' trade' : '') + '">' + esc(类型标签(row)) +
-                '</span></div>';
+        var 工作区行 = [];
+        var 原版组 = {};
+        list.slice(0, 800).forEach(function (row) {
+            if (row.src === 'project') {
+                工作区行.push(row);
+                return;
+            }
+            var key = 类型标签(row);
+            if (!原版组[key]) {
+                原版组[key] = [];
+            }
+            原版组[key].push(row);
+        });
+        var 组们 = [];
+        if (工作区行.length) {
+            组们.push({ key: 'project', 名: '工作区', 行: 工作区行 });
+        }
+        组顺序.forEach(function (名) {
+            if (原版组[名]) {
+                组们.push({ key: 名, 名: 名, 行: 原版组[名] });
+                delete 原版组[名];
+            }
+        });
+        Object.keys(原版组).sort().forEach(function (名) {
+            组们.push({ key: 名, 名: 名, 行: 原版组[名] });
+        });
+
+        var html = 组们.map(function (组) {
+            var 收 = 分组收着(组.key);
+            var 头 = '<div class="loot-group' + (收 ? ' closed' : '') + '" data-group="' +
+                esc(组.key) + '" title="点一下' + (收 ? '展开' : '收起') + '这一组">' +
+                '<span class="arrow">' + (收 ? '▸' : '▾') + '</span>' +
+                '<span class="gname">' + esc(组.名) + '</span>' +
+                '<span class="num">' + 组.行.length + ' 张</span></div>';
+            if (收) {
+                return 头;
+            }
+            return 头 + 组.行.map(行html).join('');
         }).join('');
         if (list.length > 800) {
             html += '<div class="more">还有 ' + (list.length - 800) + ' 条，输点字缩小范围</div>';
