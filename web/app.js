@@ -2074,13 +2074,109 @@
             };
             $('lootMeta').textContent = (state.lootPreview.model.type || '?') +
                 (detail.readonly ? ' · 原版只读，载入后保存会写进工作区' : '');
+            $('lootPreview').innerHTML = lootPreviewHtml(state.lootPreview.model);
             $('lootJson').textContent = JSON.stringify(detail.json || {}, null, 2);
             $('lootPath').textContent = detail.rel || '';
             $('loadLoot').disabled = false;
             $('copyLoot').disabled = false;
         }).catch(function (error) {
             $('lootMeta').textContent = '读不出来：' + error.message;
+            $('lootPreview').innerHTML = '';
         });
+    }
+
+    // 掷几次：池子的 rolls / bonus_rolls，可以是固定数也可以是区间
+    function 次数(box, 空) {
+        if (!box) {
+            return 空 || '1';
+        }
+        return box.min === box.max ? String(box.min) : box.min + '~' + box.max;
+    }
+
+    // 一条掉落画成一行：图标 + 名字 + 数量 + 这一层里的概率；alternatives/group 里的还往下展开
+    function 掉落行(entry, total, depth) {
+        var raw = entry.raw || {};
+        var kind = entry.kind || 'minecraft:item';
+        var icon = '<span class="row-icons"><i><span class="tagmark">?</span></i></span>';
+        var name = kind;
+        if (kind === 'minecraft:item') {
+            icon = '<span class="row-icons"><i>' + iconMark(entry.name) + '</i></span>';
+            name = displayName(entry.name);
+        } else if (kind === 'minecraft:tag') {
+            icon = '<span class="row-icons"><i>' + iconMark('#' + entry.name) + '</i></span>';
+            name = displayName('#' + entry.name);
+        } else if (kind === 'minecraft:loot_table') {
+            icon = '<span class="row-icons"><i><span class="tagmark">表</span></i></span>';
+            name = entry.name;
+        } else if (kind === 'minecraft:empty') {
+            icon = '';
+            name = '空（这条什么都不掉）';
+        } else if (kind === 'minecraft:alternatives') {
+            icon = '';
+            name = '其中一种（随机挑一个）';
+        } else if (kind === 'minecraft:group') {
+            icon = '';
+            name = '全都给';
+        } else if (kind === 'minecraft:sequence') {
+            icon = '';
+            name = '按顺序给';
+        }
+        var 数量 = 次数({ min: entry.countMin, max: entry.countMax }, '1');
+        var 条件 = Array.isArray(raw.conditions) ? raw.conditions.length : 0;
+        var 函数 = Array.isArray(raw.functions) ? raw.functions.length : 0;
+        var bits = [];
+        if (数量 !== '1') {
+            bits.push('×' + 数量);
+        }
+        if (条件) {
+            bits.push('条件 ' + 条件);
+        }
+        if (函数) {
+            bits.push('附加 ' + 函数);
+        }
+        var pct = total > 0 ? (entry.weight || 1) / total * 100 : 0;
+        // 8 条平分是 12.5%，别四舍五入成 13% 让人以为总和对不上
+        var pctText = (pct === Math.round(pct) ? String(pct) : pct.toFixed(1)) + '%';
+        var html = '<div class="loot-row" data-depth="' + (depth || 0) + '">' + icon +
+            '<span class="loot-name">' + esc(name) + '</span>' +
+            (bits.length ? '<span class="loot-bits">' + esc(bits.join(' · ')) + '</span>' : '') +
+            '<span class="loot-pct">' + pctText + '</span></div>';
+        var children = Array.isArray(raw.children) ? raw.children : [];
+        if (children.length) {
+            var kids = children.map(function (child) { return LootCore.解析条目(child); });
+            var kidTotal = kids.reduce(function (sum, kid) {
+                return sum + Math.max(1, kid.weight || 1);
+            }, 0);
+            kids.forEach(function (kid) {
+                html += 掉落行(kid, kidTotal, (depth || 0) + 1);
+            });
+        }
+        return html;
+    }
+
+    function lootPreviewHtml(model) {
+        var pools = model.pools || [];
+        if (!pools.length) {
+            return '<div class="hint">这张表没有池子，什么都不掉</div>';
+        }
+        var html = '';
+        pools.forEach(function (pool, index) {
+            var extra = pool.bonus && (pool.bonus.min || pool.bonus.max)
+                ? '（+ 额外 ' + 次数(pool.bonus) + '）' : '';
+            html += '<div class="loot-pool"><div class="pv-title">池 ' + (index + 1) +
+                ' · 掷 ' + 次数(pool.rolls) + ' 次' + extra + '</div>';
+            var total = pool.entries.reduce(function (sum, entry) {
+                return sum + Math.max(1, entry.weight || 1);
+            }, 0);
+            if (!pool.entries.length) {
+                html += '<div class="hint">这个池子是空的</div>';
+            }
+            pool.entries.forEach(function (entry) {
+                html += 掉落行(entry, total, 0);
+            });
+            html += '</div>';
+        });
+        return html;
     }
 
     // 把左边选中的战利品表搬到编辑页签

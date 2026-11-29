@@ -230,6 +230,8 @@ input[type="number"] { width: 64px; }
 
 #viewEdit { grid-template-columns: 560px 420px minmax(320px, 1fr); }
 #viewBrowse { grid-template-columns: 460px minmax(0, 1fr); }
+/* 战利品表跟配方库一个排法：左边列表，右边上面预览、下面 json */
+#viewLoot { grid-template-columns: 460px minmax(0, 1fr); }
 
 .col {
     min-height: 0;
@@ -256,7 +258,8 @@ input[type="number"] { width: 64px; }
 .panel.jsonPanel .warn,
 .panel.jsonPanel .actions,
 .panel.jsonPanel .hint,
-#recipePreview { flex: none; }
+#recipePreview,
+#lootPreview { flex: none; }
 
 .panel.jsonPanel pre.json {
     flex: 1 1 auto;
@@ -265,6 +268,27 @@ input[type="number"] { width: 64px; }
 }
 
 #recipePreview { max-height: 46%; overflow: auto; }
+
+/* 战利品表预览：一个池子一段，每条掉落一行（图标 + 名字 + 数量 + 概率） */
+#lootPreview { max-height: 52%; overflow: auto; }
+.loot-pool { margin-bottom: 10px; }
+.loot-pool .pv-title { color: #cfe0ee; }
+.loot-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 8px;
+    margin: 3px 0;
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    background: #191d26;
+}
+.loot-row[data-depth="1"] { margin-left: 18px; }
+.loot-row[data-depth="2"] { margin-left: 36px; }
+.loot-row[data-depth="3"] { margin-left: 54px; }
+.loot-row .loot-name { color: #dfe6ee; }
+.loot-row .loot-bits { color: var(--dim); font-size: 11px; }
+.loot-row .loot-pct { margin-left: auto; color: var(--accent); font-size: 11px; }
 
 .panel {
     background: var(--panel);
