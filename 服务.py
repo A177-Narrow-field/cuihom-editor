@@ -22,6 +22,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -679,20 +680,26 @@ def 设置退出钩子(函数):
     _退出钩子 = 函数
 
 
-def _延迟退出(秒=1.5):
-    """先让 HTTP 回应到达页面，再关窗口——不然按钮点了像没反应。"""
-    def 干活():
+def _延迟退出(秒=1.5, 强退=1.5):
+    """先让 HTTP 回应到达页面，再关窗口——不然按钮点了像没反应。
+
+    关窗口单独一个线程去做，强退再单独一个：关闭窗口那一步在某些情况下会卡住
+    （比如 WebView2 正忙），卡住也必须在 秒+强退 之后把进程干掉，卸载才能继续。
+    """
+    def 关窗口():
         time.sleep(秒)
         if _退出钩子 is not None:
             try:
                 _退出钩子()
             except Exception:
                 traceback.print_exc()
-        # 钩子没关掉也别让玩家干等：安装包已经跑起来了，直接结束进程
-        time.sleep(3)
+
+    def 强退进程():
+        time.sleep(秒 + 强退)
         os._exit(0)
 
-    threading.Thread(target=干活, name="editor-exit", daemon=True).start()
+    threading.Thread(target=关窗口, name="editor-exit", daemon=True).start()
+    threading.Thread(target=强退进程, name="editor-exit-hard", daemon=True).start()
 
 
 def _启动器路径():
@@ -1020,7 +1027,7 @@ class Handler(BaseHTTPRequestHandler):
             更新.卸载()
         except Exception as 错误:
             return self.send_json({"error": "启动卸载程序失败：%s" % 错误}, 500)
-        _延迟退出(1.0)
+        _延迟退出(0.2, 0.8)
         return self.send_json({"ok": True, "message": "正在卸载，编辑器马上关掉"})
 
     # ---- 写盘动作 ----
