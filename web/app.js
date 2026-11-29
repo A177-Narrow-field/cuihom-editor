@@ -649,8 +649,9 @@
                 return;  // 玩家点了取消
             }
             applyWorkspace(result.data.state);
-            // 选成了 .minecraft 时服务端会把它当游戏目录并留一句话
-            var asGame = what === 'game' || !!result.data.message;
+            // 只有服务端明确说“这是游戏目录”时才走游戏那套；其它情况（比如自动找到
+            // src/main/resources）照样按工作区加载
+            var asGame = result.data.kind === 'game';
             if (result.data.message) {
                 $('banner').textContent = result.data.message;
             }
