@@ -37,12 +37,16 @@ NAME_PATTERN = ("abcdefghijklmnopqrstuvwxyz0123456789_.-")
 
 
 class 工作区错误(Exception):
-    """工作区操作失败：status 是返回给前端的码，message 直接给玩家看。"""
+    """工作区操作失败：status 是返回给前端的码，message 直接给玩家看。
 
-    def __init__(self, status, message):
+    extra 会被塞进返回的 JSON（比如 409 时的 exists / rel，前端靠它弹"覆盖还是加数字"）。
+    """
+
+    def __init__(self, status, message, **extra):
         super().__init__(message)
         self.status = status
         self.message = message
+        self.extra = extra
 
 
 def _可能是命名空间(name):
@@ -240,7 +244,8 @@ class 工作区:
                 rel = self._往后编号(rel)
                 full = self._路径(rel)
             else:
-                raise 工作区错误(409, "文件已存在：%s" % rel)
+                raise 工作区错误(409, "文件已存在：%s" % rel,
+                                 exists=True, rel=rel, kind=种类)
 
         os.makedirs(os.path.dirname(full), exist_ok=True)
         # 原子写：先写同目录临时文件再换名，写一半崩掉也不会留下半个配方

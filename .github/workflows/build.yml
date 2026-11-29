@@ -47,6 +47,7 @@ jobs:
           python test_选文件夹.py
           python test_更新.py
           python test_战利品.py
+          python test_保存冲突.py
           node test_recipe.js
           node test_loot.js
 
