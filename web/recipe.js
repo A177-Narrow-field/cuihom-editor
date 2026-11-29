@@ -640,6 +640,78 @@
         return last;
     }
 
+    // 一串格子/材料行里有一项放了东西就算有内容
+    function hasContent(list) {
+        for (var i = 0; i < list.length; i++) {
+            if (!isEmptyCell(list[i])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // 换类型：能带过去的都带过去，格子 ↔ 材料行互转（无形状没有格子）
+    function switchMode(old, mode) {
+        var next = createState(mode);
+        next.name = old.name;
+        next.formula = old.formula;
+        next.formulaOn = old.formulaOn;
+        next.center = old.center;
+        next.outputs = old.outputs.slice();
+        next.shapeless = old.shapeless.slice();
+        next.cooking = old.cooking;
+        var oldLayout = layoutOf(old.mode);
+        var newLayout = layoutOf(mode);
+        var 旧中心 = isWorkbench(old.mode) ? centerIndex(old.mode) : -1;
+        var 新中心 = isWorkbench(mode) ? centerIndex(mode) : -1;
+        if (oldLayout === 'grid' && newLayout === 'grid') {
+            var oldSize = MODES[old.mode].size;
+            var size = MODES[mode].size;
+            var 边 = Math.min(oldSize, size);
+            for (var r = 0; r < 边; r++) {
+                for (var c = 0; c < 边; c++) {
+                    next.cells[r * size + c] = old.cells[r * oldSize + c] || null;
+                }
+            }
+        } else if (oldLayout === newLayout) {
+            // 烹饪之间、锻造之间切：布局一样，格子直接搬过去
+            for (var i = 0; i < Math.min(old.cells.length, next.cells.length); i++) {
+                next.cells[i] = old.cells[i] || null;
+            }
+        } else if (oldLayout === 'grid' && newLayout === 'shapeless') {
+            // 有形状 → 无形状：格子里的材料摊成一行一项，中心格另存
+            if (!hasContent(next.shapeless)) {
+                var 行 = [];
+                for (var g = 0; g < old.cells.length; g++) {
+                    if (g === 旧中心) {
+                        continue;
+                    }
+                    if (!isEmptyCell(old.cells[g])) {
+                        行.push(old.cells[g]);
+                    }
+                }
+                next.shapeless = 行;
+            }
+        } else if (oldLayout === 'shapeless' && newLayout === 'grid') {
+            // 无形状 → 有形状：材料行按顺序摆回格子，中心格留空
+            if (!hasContent(next.cells)) {
+                var 位 = 0;
+                for (var s = 0; s < old.shapeless.length && 位 < next.cells.length; s++) {
+                    if (isEmptyCell(old.shapeless[s])) {
+                        continue;
+                    }
+                    if (位 === 新中心) {
+                        位++;
+                    }
+                    next.cells[位] = old.shapeless[s];
+                    位++;
+                }
+            }
+        }
+        next.sel = { kind: newLayout === 'shapeless' ? 'shapeless' : 'cell', index: 0 };
+        return next;
+    }
+
     var api = {
         MODES: MODES,
         SMITHING_LABELS: SMITHING_LABELS,
@@ -647,6 +719,7 @@
         layoutOf: layoutOf,
         LETTERS: LETTERS,
         createState: createState,
+        switchMode: switchMode,
         makeCell: makeCell,
         cellItems: cellItems,
         isEmptyCell: isEmptyCell,
