@@ -1987,6 +1987,24 @@
 
     // ==================== 检查更新 ====================
 
+    // 版本号按数字段比大小，避免「最新 = 当前」还提示有新版
+    function 版本段(text) {
+        return String(text || '').replace(/^[vV]/, '').split('.').map(function (段) {
+            var 数字 = /^\d+/.exec(段);
+            return 数字 ? parseInt(数字[0], 10) : 0;
+        }).concat([0, 0, 0]).slice(0, 3);
+    }
+
+    function 比版本新(新, 旧) {
+        var 甲 = 版本段(新), 乙 = 版本段(旧);
+        for (var 序 = 0; 序 < 3; 序++) {
+            if (甲[序] !== 乙[序]) {
+                return 甲[序] > 乙[序];
+            }
+        }
+        return false;
+    }
+
     // 启动时问一次（服务端缓存 24 小时），手动点版本号则强制问
     function checkUpdate(force) {
         return getJson('/api/update' + (force ? '?force=1' : '')).then(function (info) {
@@ -1999,14 +2017,16 @@
                 }
                 return;
             }
-            if (info.有新版) {
+            if (info.有新版 && 比版本新(info.最新, info.当前)) {
                 state.updateUrl = info.下载地址 || '';
                 state.updateLatest = info.最新;
                 $('updateText').textContent = '有新版本 v' + info.最新 + '，当前 v' + info.当前;
                 $('updateBar').hidden = false;
-            } else if (force) {
+            } else {
                 $('updateBar').hidden = true;
-                $('banner').textContent = '已经是最新版 v' + info.当前;
+                if (force) {
+                    $('banner').textContent = '已经是最新版 v' + info.当前;
+                }
             }
         }).catch(function () {
             // 没网就当没这回事，不打扰
