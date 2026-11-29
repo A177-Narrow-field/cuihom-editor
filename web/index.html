@@ -105,13 +105,12 @@
                                        placeholder="留空就用左边格子，例如 cuihom:swords"></label>
                 <label>每份修复
                     <select id="repairMode">
-                        <option value="station">跟台子比例</option>
-                        <option value="ratio">按耐久上限比例</option>
+                        <option value="ratio">按耐久上限百分比</option>
                         <option value="batch">固定点数</option>
                     </select>
                 </label>
                 <label id="repairValueBox">数值 <input type="number" id="repairValue"
-                        step="0.05" min="0" style="width:80px"></label>
+                        step="5" min="1" style="width:80px"><span id="repairUnit">%</span></label>
                 <label>最低台子等级 <input type="number" id="repairTier" min="1" max="4"
                         style="width:70px" value="1"></label>
             </div>

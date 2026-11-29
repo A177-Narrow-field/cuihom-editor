@@ -356,8 +356,15 @@
     function renderRepair() {
         var repair = state.data.repair;
         $('repairMode').value = repair.mode;
-        $('repairValueBox').hidden = repair.mode === 'station';
-        $('repairValue').value = repair.mode === 'batch' ? repair.batch : repair.ratio;
+        // 比例用百分数给人看（25 就是 25%），json 里还是写 0.25
+        var 按比例 = repair.mode !== 'batch';
+        $('repairValueBox').hidden = false;
+        $('repairValue').step = 按比例 ? '5' : '1';
+        $('repairValue').max = 按比例 ? '100' : '9999';
+        $('repairValue').value = 按比例
+            ? Math.round((repair.ratio || 0.25) * 100)
+            : repair.batch;
+        $('repairUnit').textContent = 按比例 ? '%' : '点';
         $('repairTier').value = repair.minTier;
         $('repairXpKind').value = repair.xpKind;
         $('repairXp').value = repair.xp;
@@ -1062,7 +1069,7 @@
             } else if (json.ratio) {
                 repairBits.push('每份 ' + Math.round(json.ratio * 100) + '%');
             } else {
-                repairBits.push('每份跟台子比例');
+                repairBits.push('每份跟台子比例（默认 25%）');
             }
             if (json.min_tier) {
                 repairBits.push('要 ' + json.min_tier + ' 级台子');
@@ -1582,7 +1589,7 @@
             if (state.data.repair.mode === 'batch') {
                 state.data.repair.batch = Math.max(1, Math.round(value));
             } else {
-                state.data.repair.ratio = Math.min(1, Math.max(0.01, value));
+                state.data.repair.ratio = Math.min(1, Math.max(0.01, value / 100));
             }
             updateJson();
         });
