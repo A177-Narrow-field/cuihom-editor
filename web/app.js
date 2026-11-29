@@ -3003,8 +3003,8 @@
     // 删除文件也用这套：点一下弹框，按住 1 秒才动手
     var 按住 = { 按下: false, 定时: 0, 起: 0, 动作: null, 毫秒: 3000 };
 
-    // 弹一个"按住才算数"的框；动作在按满 毫秒 后执行
-    function 按住确认(标题, 文本, 毫秒, 动作) {
+    // 弹一个"按住才算数"的框；动作在按满 毫秒 后执行。按钮上的字也按秒数写，别写死了
+    function 按住确认(标题, 文本, 毫秒, 动作, 按钮字) {
         停表();
         按住.动作 = 动作;
         按住.毫秒 = Math.max(200, parseInt(毫秒, 10) || 1000);
@@ -3013,6 +3013,8 @@
         $('quitYes').hidden = true;
         $('quitNo').hidden = false;
         $('quitNo').textContent = '取消';
+        $('holdLabel').textContent = 按钮字 ||
+            ('按住 ' + Math.round(按住.毫秒 / 100) / 10 + ' 秒删除');
         $('holdBox').hidden = false;
         $('holdFill').style.width = '0%';
         $('quitModal').hidden = false;
@@ -3036,6 +3038,7 @@
         $('quitText').textContent = '按住下面的按钮 3 秒，中途松手就取消。';
         $('quitYes').hidden = true;
         $('quitNo').textContent = '取消';
+        $('holdLabel').textContent = '按住 3 秒卸载';
         $('holdBox').hidden = false;
         按住.动作 = 执行卸载;
         按住.毫秒 = 3000;
