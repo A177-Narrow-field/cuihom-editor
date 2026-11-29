@@ -491,7 +491,8 @@
         $('jarInfo').className = version ? 'ws-path ok' : 'ws-path';
         var parts = [];
         if (list.length) {
-            parts.push('扫到 ' + (info.count || 0) + ' 条配方');
+            parts.push('扫到 ' + (info.count || 0) + ' 条配方' +
+                (info.loot_count ? ' · ' + info.loot_count + ' 张战利品表' : ''));
             if (info.elapsed_ms) {
                 parts.push(info.elapsed_ms + ' ms');
             }
@@ -1228,14 +1229,30 @@
         $('tabEdit').addEventListener('click', function () {
             $('viewEdit').hidden = false;
             $('viewBrowse').hidden = true;
+            $('viewLoot').hidden = true;
             $('tabEdit').classList.add('primary');
             $('tabBrowse').classList.remove('primary');
+            $('tabLoot').classList.remove('primary');
         });
         $('tabBrowse').addEventListener('click', function () {
             $('viewEdit').hidden = true;
             $('viewBrowse').hidden = false;
+            $('viewLoot').hidden = true;
             $('tabBrowse').classList.add('primary');
             $('tabEdit').classList.remove('primary');
+            $('tabLoot').classList.remove('primary');
+        });
+        $('tabLoot').addEventListener('click', function () {
+            $('viewEdit').hidden = true;
+            $('viewBrowse').hidden = true;
+            $('viewLoot').hidden = false;
+            $('tabLoot').classList.add('primary');
+            $('tabEdit').classList.remove('primary');
+            $('tabBrowse').classList.remove('primary');
+            renderLootChips();
+            if (!loot.loaded) {
+                loadLoot(false);
+            }
         });
         $('reload').addEventListener('click', function () {
             $('stats').textContent = '正在重新读物品表…';
@@ -1337,6 +1354,160 @@
             copyText(state.browse.jsonText);
         });
 
+        // ---- 战利品表 ----
+        $('lsearch').addEventListener('input', function () {
+            loot.query = this.value;
+            renderLootList();
+        });
+        $('lchips').addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-kind]');
+            if (!button) {
+                return;
+            }
+            loot.kind = button.getAttribute('data-kind');
+            renderLootChips();
+            renderLootList();
+        });
+        $('lootList').addEventListener('click', function (event) {
+            var row = event.target.closest('.recipe-row');
+            if (row) {
+                openLoot({
+                    src: row.getAttribute('data-src'),
+                    id: row.getAttribute('data-id'),
+                    rel: row.getAttribute('data-rel'),
+                    root: row.getAttribute('data-root')
+                });
+            }
+        });
+        $('lootAddPool').addEventListener('click', function () {
+            if (!loot.model) {
+                return;
+            }
+            loot.model.pools.push({
+                rolls: { mode: 'fixed', min: 1, max: 1 },
+                bonus: { mode: 'fixed', min: 0, max: 0 },
+                entries: [], raw: {}
+            });
+            renderLootEditor();
+            更新战利品Json();
+        });
+        $('lootSave').addEventListener('click', 保存战利品);
+        $('lootSaveAs').addEventListener('click', function () {
+            if (!loot.model) {
+                return;
+            }
+            var name = window.prompt('存成哪个文件？（只用小写字母、数字、下划线、点、减号）',
+                loot.name || 'loot_table');
+            if (!name) {
+                return;
+            }
+            loot.name = String(name).trim();
+            loot.rel = '';
+            loot.ns = 'cuihom';
+            $('lootPath').textContent = 战利品位置();
+            保存战利品();
+        });
+        $('lootPools').addEventListener('click', function (event) {
+            if (!loot.model) {
+                return;
+            }
+            var poolNode = event.target.closest('.loot-pool');
+            if (!poolNode) {
+                return;
+            }
+            var poolIndex = parseInt(poolNode.getAttribute('data-pool'), 10);
+            var pool = loot.model.pools[poolIndex];
+            if (!pool) {
+                return;
+            }
+            var action = event.target.closest('[data-action]');
+            if (action) {
+                var kind = action.getAttribute('data-action');
+                var rowIndex = parseInt(action.getAttribute('data-entry'), 10);
+                if (kind === 'add-entry') {
+                    pool.entries.push({
+                        kind: 'minecraft:item', name: '', weight: 1,
+                        countMode: 'fixed', countMin: 1, countMax: 1, raw: {}
+                    });
+                } else if (kind === 'del-pool') {
+                    loot.model.pools.splice(poolIndex, 1);
+                } else if (kind === 'del-entry') {
+                    pool.entries.splice(rowIndex, 1);
+                } else if (kind === 'pick') {
+                    var entry = pool.entries[rowIndex];
+                    开选物品(action, function (id) {
+                        entry.kind = 'minecraft:item';
+                        entry.name = id;
+                        renderLootEditor();
+                        更新战利品Json();
+                    });
+                    return;
+                } else {
+                    return;
+                }
+                renderLootEditor();
+                更新战利品Json();
+            }
+        });
+        $('lootPools').addEventListener('input', function (event) {
+            var field = event.target.getAttribute('data-field');
+            if (!field || !loot.model) {
+                return;
+            }
+            var poolNode = event.target.closest('.loot-pool');
+            var pool = loot.model.pools[parseInt(poolNode.getAttribute('data-pool'), 10)];
+            if (!pool) {
+                return;
+            }
+            var value = Math.max(0, parseInt(event.target.value, 10) || 0);
+            var rowNode = event.target.closest('.loot-row');
+            if (field === 'rollsMin') {
+                pool.rolls.min = value;
+                pool.rolls.mode = pool.rolls.min === pool.rolls.max ? 'fixed' : 'range';
+            } else if (field === 'rollsMax') {
+                pool.rolls.max = Math.max(pool.rolls.min, value);
+                pool.rolls.mode = pool.rolls.min === pool.rolls.max ? 'fixed' : 'range';
+            } else if (field === 'bonusMin') {
+                pool.bonus.min = value;
+                pool.bonus.max = value;
+                pool.bonus.mode = 'fixed';
+            } else if (rowNode) {
+                var entry = pool.entries[parseInt(rowNode.getAttribute('data-entry'), 10)];
+                if (!entry) {
+                    return;
+                }
+                if (field === 'weight') {
+                    entry.weight = Math.max(1, value);
+                } else if (field === 'countMin') {
+                    entry.countMin = Math.max(1, value);
+                    entry.countMax = Math.max(entry.countMin, entry.countMax);
+                } else if (field === 'countMax') {
+                    entry.countMax = Math.max(entry.countMin, Math.max(1, value));
+                }
+            }
+            更新战利品Json();
+        });
+        $('pickSearch').addEventListener('input', function () {
+            render选物品(this.value);
+        });
+        $('pickList').addEventListener('click', function (event) {
+            var row = event.target.closest('.item');
+            if (!row || !选物品回调) {
+                return;
+            }
+            选物品回调(row.getAttribute('data-id'));
+            关选物品();
+        });
+        document.addEventListener('click', function (event) {
+            if ($('pickPop').hidden) {
+                return;
+            }
+            if (!$('pickPop').contains(event.target) &&
+                !event.target.closest('[data-action="pick"]')) {
+                关选物品();
+            }
+        });
+
         $('save').addEventListener('click', function () {
             doSave(savePayload(''));
         });
@@ -1390,6 +1561,281 @@
         $('updateLater').addEventListener('click', function () {
             $('updateBar').hidden = true;
         });
+    }
+
+    // ==================== 战利品表 ====================
+
+    var loot = {
+        list: [], query: '', kind: 'all', model: null,
+        rel: '', root: '', src: '', ns: 'cuihom', folder: '', name: '', title: '', loaded: false
+    };
+
+    function lootKindOf(type) {
+        var text = String(type || '');
+        var index = text.indexOf(':');
+        return index >= 0 ? text.slice(index + 1) : text;
+    }
+
+    function loadLoot(refresh) {
+        $('lootList').innerHTML = '<div class="more">正在读战利品表…</div>';
+        return getJson('/api/recipes?kind=loot' + (refresh ? '&refresh=1' : '')).then(function (data) {
+            loot.list = data.recipes || [];
+            loot.loaded = true;
+            renderLootList();
+        }).catch(function (error) {
+            $('lootList').innerHTML = '<div class="more">读不出来：' + esc(error.message) + '</div>';
+        });
+    }
+
+    function renderLootChips() {
+        var chips = [
+            ['all', '全部'], ['archaeology', '考古'], ['block', '方块'], ['chest', '箱子'],
+            ['entity', '实体'], ['project', '工作区'], ['vanilla', '原版']
+        ];
+        $('lchips').innerHTML = chips.map(function (pair) {
+            return '<button data-kind="' + pair[0] + '"' +
+                (loot.kind === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
+        }).join('');
+    }
+
+    function renderLootList() {
+        var text = loot.query.trim().toLowerCase();
+        var kind = loot.kind;
+        var list = loot.list.filter(function (row) {
+            var type = lootKindOf(row.type);
+            if (kind === 'project' && row.src !== 'project') {
+                return false;
+            }
+            if (kind === 'vanilla' && row.src !== 'vanilla') {
+                return false;
+            }
+            if (kind !== 'all' && kind !== 'project' && kind !== 'vanilla' && type !== kind) {
+                return false;
+            }
+            if (!text) {
+                return true;
+            }
+            return row.id.toLowerCase().indexOf(text) >= 0 ||
+                (row.result || '').toLowerCase().indexOf(text) >= 0 ||
+                (row.result_item || '').toLowerCase().indexOf(text) >= 0;
+        });
+        if (!list.length) {
+            $('lootList').innerHTML = '<div class="more">没有符合条件的战利品表</div>';
+            return;
+        }
+        var html = list.slice(0, 800).map(function (row) {
+            var icon = row.result_item && lookup(row.result_item) && iconUrl(lookup(row.result_item))
+                ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
+                : '<span class="rico tagmark">◇</span>';
+            return '<div class="recipe-row" data-id="' + esc(row.id) +
+                '" data-src="' + esc(row.src) + '" data-rel="' + esc(row.rel || '') +
+                '" data-root="' + esc(row.root || '') + '">' + icon +
+                '<span class="rname">' + esc(row.id) + '</span>' +
+                '<span class="rres">' + esc(row.result || '') + '</span>' +
+                '<span class="rtag">' + esc(lootKindOf(row.type)) + '</span></div>';
+        }).join('');
+        if (list.length > 800) {
+            html += '<div class="more">还有 ' + (list.length - 800) + ' 条，输点字缩小范围</div>';
+        }
+        $('lootList').innerHTML = html;
+    }
+
+    // data/<ns>/loot_tables/<子目录>/<名字>.json 拆出四段
+    // 注意 rel 有两种写法：原版表带 data/ 前缀，工作区里的相对"数据根"（没有 data/）
+    function 拆战利品路径(rel) {
+        var parts = String(rel || '').split('/');
+        var ns = 'minecraft';
+        var folder = '';
+        var name = '';
+        var index = -1;
+        var start = 0;
+        if (parts[0] === 'data' && parts.length > 1) {
+            ns = parts[1];
+            start = 2;
+        } else if (parts.length > 1) {
+            ns = parts[0];
+            start = 1;
+        }
+        for (var i = start; i < parts.length; i++) {
+            if (parts[i] === 'loot_tables') {
+                index = i;
+            }
+        }
+        if (index >= 0) {
+            var rest = parts.slice(index + 1);
+            name = rest.pop() || '';
+            folder = rest.join('/');
+        }
+        if (name.indexOf('.json') > 0) {
+            name = name.slice(0, -5);
+        }
+        return { ns: ns, folder: folder, name: name };
+    }
+
+    function openLoot(row) {
+        var url = '/api/recipe?kind=loot&src=' + encodeURIComponent(row.src) +
+            '&rel=' + encodeURIComponent(row.rel || '') +
+            '&root=' + encodeURIComponent(row.root || '');
+        $('lootTitle').textContent = row.id;
+        $('lootMeta').textContent = '正在读…';
+        return getJson(url).then(function (detail) {
+            var info = 拆战利品路径(detail.rel || row.rel || ('data/minecraft/loot_tables/' + row.id + '.json'));
+            loot.model = LootCore.解析(detail.json || {});
+            loot.rel = detail.src === 'project' ? (detail.rel || '') : '';
+            loot.root = row.root || '';
+            loot.src = detail.src || row.src;
+            // 原版表另存时落到工作区，命名空间用本模组
+            loot.ns = loot.rel ? info.ns : 'cuihom';
+            loot.folder = info.folder;
+            loot.name = info.name || 'loot_table';
+            loot.title = row.id;
+            $('lootTitle').textContent = row.id;
+            $('lootMeta').textContent = (loot.model.type || '?') +
+                (detail.readonly ? ' · 原版只读，保存会写进工作区' : '');
+            $('lootSave').disabled = false;
+            $('lootSaveAs').disabled = false;
+            renderLootEditor();
+            $('lootJson').textContent = JSON.stringify(LootCore.拼(loot.model), null, 2);
+        }).catch(function (error) {
+            $('lootMeta').textContent = '读不出来：' + error.message;
+        });
+    }
+
+    function renderLootEditor() {
+        var model = loot.model;
+        if (!model) {
+            $('lootPools').innerHTML = '<div class="hint">左边选一张表</div>';
+            return;
+        }
+        if (!model.pools.length) {
+            $('lootPools').innerHTML = '<div class="hint">这张表没有池子，点「加池子」。</div>';
+            return;
+        }
+        $('lootPools').innerHTML = model.pools.map(function (pool, index) {
+            var rows = pool.entries.map(function (entry, j) {
+                return 战利品行(entry, index, j);
+            }).join('');
+            return '<div class="loot-pool" data-pool="' + index + '">' +
+                '<div class="loot-pool-head"><b>池 ' + (index + 1) + '</b>' +
+                '<label>抽取 <input type="number" step="1" data-field="rollsMin" value="' +
+                pool.rolls.min + '"></label>' +
+                '<label class="x">~ <input type="number" step="1" data-field="rollsMax" value="' +
+                pool.rolls.max + '"></label>' +
+                '<label>额外 <input type="number" step="1" data-field="bonusMin" value="' +
+                pool.bonus.min + '"></label>' +
+                '<span class="spacer" style="flex:1"></span>' +
+                '<button data-action="del-pool" class="danger">删池</button></div>' +
+                (rows || '<div class="hint">这个池子还没有掉落</div>') +
+                '<button data-action="add-entry" style="margin-top:6px">加掉落</button>' +
+                '</div>';
+        }).join('');
+    }
+
+    function 战利品行(entry, poolIndex, rowIndex) {
+        var isItem = entry.kind === 'minecraft:item' || entry.kind === 'minecraft:tag';
+        var isTable = entry.kind === 'minecraft:loot_table';
+        var name = entry.name || '';
+        var label = isItem && name ? displayName(name) : (isTable ? '引用 ' + name : '');
+        var icon = isItem && name && iconUrl(lookup(name))
+            ? '<img src="' + esc(iconUrl(lookup(name))) + '" alt="">'
+            : '<span class="tagmark">' + (isTable ? '↪' : '·') + '</span>';
+        var head = name
+            ? '<button class="loot-item" data-action="pick" data-entry="' + rowIndex + '">' +
+              icon + '<span class="nm">' + esc(label) + '</span>' +
+              '<span class="id">' + esc(name) + '</span></button>'
+            : '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
+              '" style="cursor:pointer">空（不掉东西）· 点这里选物品</span>';
+        return '<div class="loot-row" data-entry="' + rowIndex + '">' + head +
+            '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
+            entry.weight + '"></label>' +
+            '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
+            entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
+            entry.countMax + '"></label>' +
+            '<button data-action="del-entry" title="删掉这条">×</button></div>';
+    }
+
+    function 更新战利品Json() {
+        if (!loot.model) {
+            return;
+        }
+        var json = LootCore.拼(loot.model);
+        $('lootJson').textContent = JSON.stringify(json, null, 2);
+        return json;
+    }
+
+    function 战利品位置() {
+        var folder = String(loot.folder || '').split('/').filter(Boolean).join('/');
+        return 'data/' + loot.ns + '/loot_tables/' + (folder ? folder + '/' : '') +
+            String(loot.name || 'loot_table') + '.json';
+    }
+
+    function 保存战利品() {
+        if (!loot.model) {
+            return;
+        }
+        var payload = {
+            kind: 'loot',
+            ns: loot.ns,
+            folder: loot.folder,
+            name: loot.name,
+            root: loot.root,
+            json: 更新战利品Json()
+        };
+        if (loot.rel) {
+            payload.rel = loot.rel;
+            payload.overwrite = true;
+        }
+        postJson('/api/save', payload).then(function (result) {
+            if (result.status === 200 && result.data.ok) {
+                $('banner').textContent = '已保存：' + result.data.rel;
+                loot.rel = result.data.rel;
+                loot.root = result.data.root || loot.root;
+                $('lootPath').textContent = result.data.rel;
+                return loadLoot(false);
+            }
+            $('banner').textContent = '保存失败：' + (result.data.error || result.status);
+        }).catch(function (error) {
+            $('banner').textContent = '保存失败：' + error.message;
+        });
+    }
+
+    // 选物品的小浮层：战利品表里直接点条目的物品就能换
+    var 选物品回调 = null;
+
+    function 开选物品(anchor, callback) {
+        var box = $('pickPop');
+        var rect = anchor.getBoundingClientRect();
+        选物品回调 = callback;
+        box.hidden = false;
+        box.style.left = Math.min(rect.left, window.innerWidth - 400) + 'px';
+        box.style.top = Math.min(rect.bottom + 4, window.innerHeight - 300) + 'px';
+        $('pickSearch').value = '';
+        render选物品('');
+        $('pickSearch').focus();
+    }
+
+    function render选物品(text) {
+        var query = String(text || '').trim().toLowerCase();
+        var list = state.items.filter(function (item) {
+            if (!query) {
+                return true;
+            }
+            return item.name.toLowerCase().indexOf(query) >= 0 ||
+                item.id.toLowerCase().indexOf(query) >= 0;
+        }).slice(0, 80);
+        $('pickList').innerHTML = list.map(function (item) {
+            var icon = iconUrl(item)
+                ? '<img src="' + esc(iconUrl(item)) + '" alt="">'
+                : '<span class="tagmark">?</span>';
+            return '<div class="item" data-id="' + esc(item.id) + '">' + icon +
+                '<span class="nm">' + esc(item.name) + '</span>' +
+                '<span class="id">' + esc(item.id) + '</span></div>';
+        }).join('') || '<div class="more">没搜到</div>';
+    }
+
+    function 关选物品() {
+        $('pickPop').hidden = true;
+        选物品回调 = null;
     }
 
     // ==================== 检查更新 ====================
@@ -1556,6 +2002,23 @@
             }
             return;
         }
+        // #loot 打开战利品表页；#loot=vanilla:minecraft:archaeology/desert_pyramid 直接看某一张
+        if (hash.indexOf('loot') === 0) {
+            $('tabLoot').click();
+            var want = /^loot=(vanilla|project):(.+)$/.exec(hash);
+            if (!want) {
+                return;
+            }
+            loadLoot(false).then(function () {
+                var row = loot.list.filter(function (item) {
+                    return item.src === want[1] && item.id === want[2];
+                })[0];
+                if (row) {
+                    openLoot(row);
+                }
+            });
+            return;
+        }
         var match = /^open=(vanilla|project):(.+)$/.exec(hash);
         if (!match) {
             return;
@@ -1598,6 +2061,7 @@
         renderModeSelect();
         renderChips();
         renderRecipeChips();
+        renderLootChips();
         renderTools();
         bindEvents();
         renderAll();

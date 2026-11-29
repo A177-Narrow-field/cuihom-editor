@@ -37,6 +37,7 @@ jobs:
         run: |
           node --check web/app.js
           node --check web/recipe.js
+          node --check web/loot.js
 
       - name: 跑测试
         run: |
@@ -45,7 +46,9 @@ jobs:
           python test_服务.py
           python test_选文件夹.py
           python test_更新.py
+          python test_战利品.py
           node test_recipe.js
+          node test_loot.js
 
       - name: 打包 exe
         run: python 打包exe.py

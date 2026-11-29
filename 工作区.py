@@ -31,6 +31,10 @@ MAX_BYTES = 1024 * 1024
 # 配方 id 的命名空间部分允许的字符，和原版资源路径规则一致
 NAME_PATTERN = ("abcdefghijklmnopqrstuvwxyz0123456789_.-")
 
+# 认两种 json：目录名 -> 种类。战利品表（掉落表）跟配方一样，都是 data/<ns>/<目录>/**.json
+种类目录 = {"recipes": "recipe", "loot_tables": "loot"}
+目录种类 = {"recipe": "recipes", "loot": "loot_tables"}
+
 
 class 工作区错误(Exception):
     """工作区操作失败：status 是返回给前端的码，message 直接给玩家看。"""
@@ -98,9 +102,9 @@ class 工作区:
                 except OSError:
                     skipped += 1
                     continue
-                # 只认 .../recipes/... 下面的 json：数据包里其它 json（标签、战利品表）不是配方
+                # 只认 .../recipes/... 和 .../loot_tables/... 下面的 json，标签之类的不管
                 rel = os.path.relpath(entry.path, base).replace(os.sep, "/")
-                if not self._在配方目录下(rel):
+                if not self._种类(rel):
                     continue
                 if files >= MAX_FILES:
                     truncated = True
@@ -124,11 +128,15 @@ class 工作区:
         return self.状态()
 
     def 状态(self):
+        配方 = [item for item in self.清单 if item.get("kind") != "loot"]
+        战利品 = [item for item in self.清单 if item.get("kind") == "loot"]
         return {
             "root": self.root,
             "base": self._数据根(),
-            "recipes": self.清单,
-            "count": self.文件数,
+            "recipes": 配方,
+            "loot": 战利品,
+            "count": len(配方),
+            "loot_count": len(战利品),
             "skipped": self.跳过数,
             "truncated": self.截断,
             "scanned_at": self.扫描时刻,
@@ -137,23 +145,35 @@ class 工作区:
 
     @staticmethod
     def _在配方目录下(rel):
-        parts = rel.split("/")
-        return "recipes" in parts[:-1]
+        return bool(工作区._种类(rel))
+
+    @staticmethod
+    def _种类(rel):
+        """相对路径属于哪种 json：recipes 是配方，loot_tables 是战利品表；都不是返回空串。"""
+        parts = rel.split("/")[:-1]
+        for 目录, 种类 in 种类目录.items():
+            if 目录 in parts:
+                return 种类
+        return ""
 
     @staticmethod
     def _拆分(rel):
-        """相对路径 -> (命名空间, 配方名)；不是配方路径就返回 None。"""
+        """相对路径 -> (命名空间, 名字, 种类)；不是认识的路径就返回 None。"""
         parts = rel.split("/")
         if parts and parts[0] == "data":
             parts = parts[1:]
-        if len(parts) < 3 or "recipes" not in parts[:-1]:
+        种类 = 工作区._种类(rel)
+        if not 种类 or len(parts) < 3:
             return None
-        index = parts.index("recipes")
+        目录 = 目录种类[种类]
+        if 目录 not in parts[:-1]:
+            return None
+        index = parts.index(目录)
         ns = parts[0]
         name = "/".join(parts[index + 1:])
         if not _可能是命名空间(ns) or not name.endswith(".json") or len(name) <= 5:
             return None
-        return ns, name[:-5]
+        return ns, name[:-5], 种类
 
     def _摘要(self, full, rel):
         """读一个配方文件，压成列表要用的摘要；读不动就返回 None。"""
@@ -170,7 +190,7 @@ class 工作区:
             return None
         if not isinstance(data, dict):
             return None
-        summary = 工作区.概括(ids[0], ids[1], data)
+        summary = 工作区.概括(ids[0], ids[1], data, ids[2])
         summary["rel"] = rel
         summary["size"] = stat.st_size
         summary["mtime"] = int(stat.st_mtime)
@@ -195,20 +215,24 @@ class 工作区:
         ids = self._拆分(rel)
         return {
             "rel": rel,
-            "id": "%s:%s" % ids if ids else "",
+            "id": "%s:%s" % (ids[0], ids[1]) if ids else "",
+            "kind": ids[2] if ids else "recipe",
             "json": data,
         }
 
     def 保存(self, payload, overwrite=False, auto_suffix=False):
-        """写一条配方；rel 为空就按 ns/folder/name 新建一个。"""
+        """写一条配方或战利品表；rel 为空就按 ns/folder/name 新建一个。"""
         raw = payload.get("json")
         if not isinstance(raw, dict):
-            raise 工作区错误(400, "配方内容不是 JSON 对象")
+            raise 工作区错误(400, "内容不是 JSON 对象")
+        种类 = str(payload.get("kind") or "recipe")
+        if 种类 not in 目录种类:
+            种类 = "recipe"
         rel = str(payload.get("rel") or "").replace("\\", "/").strip("/")
         if rel:
             rel = self._检查相对路径(rel)
         else:
-            rel = self._新路径(payload)
+            rel = self._新路径(payload, 种类)
 
         full = self._路径(rel)
         if os.path.exists(full) and not overwrite:
@@ -229,13 +253,14 @@ class 工作区:
         # 只更新这一条，不重扫整个工作区
         self._更新一条(rel, full, raw)
         ids = self._拆分(rel)
-        return {"ok": True, "rel": rel, "id": "%s:%s" % ids if ids else ""}
+        return {"ok": True, "rel": rel, "id": "%s:%s" % (ids[0], ids[1]) if ids else "",
+                "kind": ids[2] if ids else "recipe"}
 
     def _更新一条(self, rel, full, data):
         ids = self._拆分(rel)
         if ids is None:
             return
-        summary = 工作区.概括(ids[0], ids[1], data)
+        summary = 工作区.概括(ids[0], ids[1], data, ids[2])
         summary["rel"] = rel
         try:
             stat = os.stat(full)
@@ -274,14 +299,14 @@ class 工作区:
         parts = rel.split("/")
         if parts and parts[0] == "data":
             parts = parts[1:]
-        if "recipes" not in parts:
-            raise 工作区错误(400, "只能写 recipes 目录下面的文件")
+        if not any(目录 in parts for 目录 in 种类目录):
+            raise 工作区错误(400, "只能写 recipes 或 loot_tables 目录下面的文件")
         if self._拆分(rel) is None:
-            raise 工作区错误(400, "路径不像一条配方：%s" % rel)
+            raise 工作区错误(400, "路径不像配方或战利品表：%s" % rel)
         self._路径(rel)  # 顺便做越界检查
         return rel
 
-    def _新路径(self, payload):
+    def _新路径(self, payload, 种类="recipe"):
         ns = str(payload.get("ns") or "cuihom").strip()
         folder = str(payload.get("folder") or "").replace("\\", "/").strip("/")
         name = str(payload.get("name") or "").strip()
@@ -299,7 +324,7 @@ class 工作区:
         parts = [base]
         if os.path.basename(base) != "data":
             parts.append("data")
-        parts.extend([ns, "recipes"])
+        parts.extend([ns, 目录种类.get(种类, "recipes")])
         parts.extend(part for part in folder.split("/") if part)
         parts.append(name + ".json")
         full = os.path.normpath(os.path.join(*parts))
@@ -319,8 +344,10 @@ class 工作区:
     # ==================== 摘要 ====================
 
     @staticmethod
-    def 概括(ns, name, data):
-        """配方 JSON -> 列表用的摘要（和旧版服务端返回的字段保持一致）。"""
+    def 概括(ns, name, data, kind="recipe"):
+        """JSON -> 列表用的摘要；战利品表走另一套，别混着算。"""
+        if kind == "loot":
+            return 工作区.概括战利品(ns, name, data)
         recipe_type = data.get("type") or ""
         result = ""
         # 列表里要显示产物图标，所以除了给人看的文案，还单独留一个物品 id
@@ -349,6 +376,7 @@ class 工作区:
         formula = data.get("formula")
         return {
             "src": "project",
+            "kind": "recipe",
             "ns": ns,
             "name": name,
             "id": "%s:%s" % (ns, name),
@@ -356,4 +384,41 @@ class 工作区:
             "result": result,
             "result_item": result_item,
             "formula": formula if isinstance(formula, str) else "",
+        }
+
+    @staticmethod
+    def 概括战利品(ns, name, data):
+        """战利品表 -> 摘要：几条池子、几条掉落、代表物品（列表里要显示图标）。"""
+        pools = data.get("pools")
+        pools = pools if isinstance(pools, list) else []
+        条目 = 0
+        物品 = []
+        for pool in pools:
+            if not isinstance(pool, dict):
+                continue
+            for entry in pool.get("entries") or []:
+                if not isinstance(entry, dict):
+                    continue
+                条目 += 1
+                名字 = entry.get("name") or entry.get("value") or ""
+                if isinstance(名字, str) and 名字 and len(物品) < 3:
+                    物品.append(名字)
+        # 考古表里常是「每条一个物品」，列表里显示第一条就够了
+        代表 = ""
+        for 名字 in 物品:
+            if ":" in 名字:
+                代表 = 名字
+                break
+        return {
+            "src": "project",
+            "kind": "loot",
+            "ns": ns,
+            "name": name,
+            "id": "%s:%s" % (ns, name),
+            "type": str(data.get("type") or ""),
+            "result": "%d 池 · %d 条" % (len(pools), 条目),
+            "result_item": 代表,
+            "pools": len(pools),
+            "entries": 条目,
+            "formula": "",
         }
