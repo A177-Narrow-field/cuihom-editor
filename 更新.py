@@ -189,13 +189,17 @@ def 卸载器():
 
 
 def 卸载(路径=""):
-    """静默跑卸载程序：程序文件、配置、启动日志一起清掉，然后由调用方关掉自己。"""
+    """静默跑卸载程序：程序文件、配置、启动日志一起清掉，然后由调用方关掉自己。
+
+    卸载要等 2 秒再动手（cmd 里 timeout），让编辑器先退干净：不然 exe 和 _internal
+    里的 dll 还占着，卸载程序只能跳过它们，卸载完目录里剩一堆文件。
+    """
     路径 = 路径 or 卸载器()
     if not 路径 or not os.path.isfile(路径):
         raise ValueError("没找到卸载程序（这个版本不是安装出来的？）")
-    参数 = [路径, "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/SUPPRESSMSGBOXES"]
+    命令 = 'timeout /t 2 /nobreak >nul & "%s" /SILENT /NORESTART /SUPPRESSMSGBOXES' % 路径
     选项 = 0
     if sys.platform == "win32":
         选项 = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen(参数, close_fds=True, creationflags=选项)
+    subprocess.Popen(["cmd", "/c", 命令], close_fds=True, creationflags=选项)
     return 路径

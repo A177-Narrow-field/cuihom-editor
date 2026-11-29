@@ -239,6 +239,9 @@ input[type="number"] { width: 64px; }
     overflow: auto;
 }
 
+/* 列里放满了要让列自己滚，别把面板压扁——压扁的后果是里面按钮被裁掉一截 */
+.col > * { flex: 0 0 auto; }
+
 #jsonCol, #detailCol { overflow: hidden; }
 
 .panel.jsonPanel {

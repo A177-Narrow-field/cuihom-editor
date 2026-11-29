@@ -974,6 +974,43 @@
                 (json.center.count || 1) + '</div>' +
                 slotNode({ items: centerIds, count: json.center.count || 1 }, { cls: 'center' });
         }
+        // 修理台：没有产物，画目标 + 材料 + 每份修多少
+        if (json.type === 'cuihom:repair') {
+            var targets = core.ingredientIds(json.target);
+            html += '<div class="hint" style="margin:6px 0 4px">目标</div>' +
+                slotNode({ items: targets, count: 1 }, {});
+            html += '<div class="shapeless-list" style="margin-top:8px">';
+            (json.materials || []).forEach(function (entry) {
+                var ids = core.ingredientIds(entry.ingredient || entry);
+                html += '<div class="shapeless-row">' +
+                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, {}) : '') +
+                    '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
+                    '<span class="hint">×' + (entry.count || 1) + '</span></div>';
+            });
+            html += '</div>';
+            var repairBits = [];
+            if (json.batch) {
+                repairBits.push('每份 ' + json.batch + ' 点');
+            } else if (json.ratio) {
+                repairBits.push('每份 ' + Math.round(json.ratio * 100) + '%');
+            } else {
+                repairBits.push('每份跟台子比例');
+            }
+            if (json.min_tier) {
+                repairBits.push('要 ' + json.min_tier + ' 级台子');
+            }
+            if (json.experience) {
+                repairBits.push('经验 ' + json.experience + ' 点');
+            }
+            if (json.experience_levels) {
+                repairBits.push('经验 ' + json.experience_levels + ' 级');
+            }
+            if (json.priority) {
+                repairBits.push('优先级 ' + json.priority);
+            }
+            html += '<div class="hint" style="margin-top:6px">' + esc(repairBits.join(' · ')) + '</div>';
+            return html;
+        }
         var outputs = core.outputsOf(json);
         if (outputs.length) {
             html += '<div class="hint" style="margin:8px 0 4px">产物</div><div class="outputs">';
