@@ -10,9 +10,9 @@
 import json
 import os
 
-APP_NAME = "Cuihom工匠编辑器"
-# 改名前（1.4.1 及更早）的目录名，第一次启动时整个搬过来，工作区列表不会丢
-OLD_APP_NAME = "Cuihom配方编辑器"
+APP_NAME = "工匠编辑器"
+# 历次改名留下的目录名，第一次启动时按顺序整个搬过来，工作区列表不会丢
+OLD_APP_NAMES = ("Cuihom工匠编辑器", "Cuihom配方编辑器")
 CONFIG_NAME = "config.json"
 # 最近打开的工作区最多记这么多条，多了顶掉最老的
 MAX_RECENT = 8
@@ -20,15 +20,19 @@ MAX_RECENT = 8
 
 def _migrate_old_dir(base):
     """旧配置目录还在、新目录还没有：整个改名搬过来（同一块盘上就是一次 rename）。"""
-    old = os.path.join(base, OLD_APP_NAME)
     new = os.path.join(base, APP_NAME)
-    if not os.path.isdir(old) or os.path.exists(new):
+    if os.path.exists(new):
         return
-    try:
-        os.replace(old, new)
-    except OSError:
-        # 搬不动就算了，让玩家重新选一次工作区，别为了这个起不来
-        pass
+    for 旧名 in OLD_APP_NAMES:
+        old = os.path.join(base, 旧名)
+        if not os.path.isdir(old):
+            continue
+        try:
+            os.replace(old, new)
+            return
+        except OSError:
+            # 搬不动就算了，让玩家重新选一次工作区，别为了这个起不来
+            return
 
 
 def app_dir():

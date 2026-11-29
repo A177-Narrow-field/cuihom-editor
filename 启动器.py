@@ -40,14 +40,15 @@ def _标题():
 def _日志路径():
     """只用标准库算日志路径：连配置模块都没导进来的时候也能记下案发现场。"""
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    旧 = os.path.join(base, "Cuihom配方编辑器")
-    新 = os.path.join(base, "Cuihom工匠编辑器")
+    新 = os.path.join(base, "工匠编辑器")
     # 改名前的配置目录先搬过来，免得玩家的工作区列表和日志丢了
-    if os.path.isdir(旧) and not os.path.exists(新):
-        try:
-            os.replace(旧, 新)
-        except OSError:
-            pass
+    for 旧名 in ("Cuihom工匠编辑器", "Cuihom配方编辑器"):
+        旧 = os.path.join(base, 旧名)
+        if os.path.isdir(旧) and not os.path.exists(新):
+            try:
+                os.replace(旧, 新)
+            except OSError:
+                pass
     return os.path.join(新, "启动日志.txt")
 
 
