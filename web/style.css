@@ -221,13 +221,23 @@ input:focus, select:focus, textarea:focus {
 
 input[type="number"] { width: 64px; }
 
-#banner:empty { display: none; }
+/* 提示条一直占一行高度：出来/消失都别让下面的内容跳，不然点偏、拖歪全来了 */
 #banner {
-    padding: 6px 14px;
+    height: 27px;
+    box-sizing: border-box;
+    padding: 5px 14px;
     background: #3a2c17;
     border-bottom: 1px solid #6b5224;
     color: var(--warn);
     font-size: 12px;
+    line-height: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#banner:empty {
+    background: transparent;
+    border-bottom-color: transparent;
 }
 
 .view {
@@ -783,6 +793,18 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 5px;
 }
 .item[draggable="true"] { cursor: grab; }
+
+/* 「已选：xxx」挤在备选模式/画笔那行里，高度不能变，长了就省略号 */
+#pickTools { flex-wrap: nowrap; }
+#brushHint {
+    min-width: 0;
+    flex: 1 1 auto;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+/* 最近用过的物品那一行：第一次放东西后会出现，先把高度占着，别让列表往下跳 */
+#recentChips { min-height: 26px; }
 
 .help { margin: 0; padding-left: 16px; color: var(--dim); line-height: 1.8; }
 .help li { margin: 0; }

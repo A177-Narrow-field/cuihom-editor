@@ -1,4 +1,4 @@
-﻿/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
+/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
 (function () {
     'use strict';
 
@@ -1001,22 +1001,15 @@
         $('altMode').className = state.altMode ? 'on' : '';
         $('brushMode').className = state.brushMode ? 'on' : '';
         var hint = '';
-        if (state.brushMode) {
+        // 「已选」挤在原来那行提示里：不多占一行，列表高度不会跳，手感稳定
+        if (state.选品) {
+            hint = '已选：' + displayName(state.选品) + '　点左边的格子放进去（Esc 取消）';
+        } else if (state.brushMode) {
             hint = state.brush ? '画笔：' + displayName(state.brush) : '先点一个物品当画笔';
         } else if (state.brush) {
             hint = '画笔：' + displayName(state.brush);
         }
         $('brushHint').textContent = hint;
-        // 「已选：xxx」那条：选完物品才有，点左边的格子或拖过去才真放进去
-        var 条 = $('pickBar');
-        if (!条) {
-            return;
-        }
-        条.hidden = !state.选品;
-        if (state.选品) {
-            $('pickBarText').textContent = '已选：' + displayName(state.选品) +
-                '　点左边的空位就放进去（拖过去也行）';
-        }
     }
 
     // 中键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
@@ -1145,7 +1138,8 @@
             if (解析(event.target)) {
                 event.preventDefault();
                 if (event.dataTransfer) {
-                    event.dataTransfer.dropEffect = 'copy';
+                    // effectAllowed 是 move 时这里写 copy 会被浏览器判成"不许放"，drag 白拖
+                    event.dataTransfer.dropEffect = state.搬 ? 'move' : 'copy';
                 }
             }
         });
@@ -2400,10 +2394,18 @@
                 清选品();
             }
         });
-        $('pickClear').addEventListener('click', 清选品);
+
+        // 提示条固定一行高，长了会被省略号截掉：把整句挂 title 上，鼠标停上去能看全
+        if (window.MutationObserver) {
+            var 提示条 = $('banner');
+            new MutationObserver(function () {
+                提示条.title = 提示条.textContent;
+            }).observe(提示条, {childList: true, characterData: true, subtree: true});
+        }
 
         // 从右边物品直接拖到左边：拖到哪个格子/材料行/掉落就放到哪儿
-        开拖动放置('grid', function (el) {            var slot = el.closest('.slot');
+        开拖动放置('grid', function (el) {
+            var slot = el.closest('.slot');
             if (!slot) {
                 return null;
             }
