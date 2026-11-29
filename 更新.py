@@ -22,7 +22,7 @@ import urllib.request
 import 配置
 import 版本
 
-仓库 = "A177-Narrow-field/cuihom-recipe-editor"
+仓库 = "A177-Narrow-field/cuihom-editor"
 接口 = "https://api.github.com/repos/%s/releases/latest" % 仓库
 # Release 里的安装包文件名不带版本号，所以下载地址永远固定
 资产名 = "Cuihom-Editor-Setup.exe"

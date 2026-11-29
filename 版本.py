@@ -7,11 +7,11 @@
 安装包脚本读它填 AppVersion，所以别改格式。
 """
 
-版本 = "1.4.2"
+版本 = "1.4.3"
 名称 = "工匠编辑器"
 英文名 = "Cuihom Recipe Editor"
 作者 = "A177-Narrow-field"
-仓库 = "https://github.com/A177-Narrow-field/cuihom-recipe-editor"
+仓库 = "https://github.com/A177-Narrow-field/cuihom-editor"
 许可证 = "MIT"
 游戏版本 = "1.20.1"
 

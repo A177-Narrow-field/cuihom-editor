@@ -2,11 +2,11 @@
 
 Minecraft 1.20.1 萃纮模组的配方编辑器：5×5 格子摆好，右边实时出 json，直接写回数据包。
 
-[![下载](https://img.shields.io/badge/下载-Windows%20安装包-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases/latest/download/Cuihom-Editor-Setup.exe)
+[![下载](https://img.shields.io/badge/下载-Windows%20安装包-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/cuihom-editor/releases/latest/download/Cuihom-Editor-Setup.exe)
 
-[![release](https://img.shields.io/github/v/release/A177-Narrow-field/cuihom-recipe-editor?label=release)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases)
-[![downloads](https://img.shields.io/github/downloads/A177-Narrow-field/cuihom-recipe-editor/total?label=downloads)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases)
-[![license](https://img.shields.io/github/license/A177-Narrow-field/cuihom-recipe-editor)](LICENSE)
+[![release](https://img.shields.io/github/v/release/A177-Narrow-field/cuihom-editor?label=release)](https://github.com/A177-Narrow-field/cuihom-editor/releases)
+[![downloads](https://img.shields.io/github/downloads/A177-Narrow-field/cuihom-editor/total?label=downloads)](https://github.com/A177-Narrow-field/cuihom-editor/releases)
+[![license](https://img.shields.io/github/license/A177-Narrow-field/cuihom-editor)](LICENSE)
 ![platform](https://img.shields.io/badge/platform-Windows%2010%2B-blue)
 
 Windows 10 以上，装完直接能用，不用装 Python。安装位置可以改，开始菜单有快捷方式，卸载不留残留。
