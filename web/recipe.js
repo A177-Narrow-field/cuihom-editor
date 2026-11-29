@@ -101,10 +101,10 @@
             // 烹饪的两个数字：经验、时间（tick）
             cooking: { experience: 0.35, time: 200 },
             // 修理台：每份修多少（ratio 按耐久上限百分比 / batch 固定点数）、
-            // 最低台子等级、每份经验、同物品多条规则的优先级
+            // 最低台子等级、每份经验；一件物品只写一条规则
             repair: {
                 mode: 'ratio', ratio: 0.25, batch: 80,
-                minTier: 1, xpKind: 'points', xp: 0, priority: 0, tag: ''
+                minTier: 1, xpKind: 'points', xp: 0, tag: ''
             },
             // 网格、烹饪、锻造都是点格子；只有无形状用材料行
             sel: { kind: layoutOf(mode) === 'shapeless' ? 'shapeless' : 'cell', index: 0 }
@@ -400,10 +400,6 @@
                 json.experience = xp;
             }
         }
-        var priority = Math.round(Number(repair.priority) || 0);
-        if (priority !== 0) {
-            json.priority = priority;
-        }
         return { json: json, warnings: warnings };
     }
 
@@ -443,9 +439,6 @@
         } else if (json.experience > 0) {
             state.repair.xpKind = 'points';
             state.repair.xp = json.experience;
-        }
-        if (json.priority) {
-            state.repair.priority = json.priority;
         }
         return state;
     }

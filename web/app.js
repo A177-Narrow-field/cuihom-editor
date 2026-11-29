@@ -368,7 +368,6 @@
         $('repairTier').value = repair.minTier;
         $('repairXpKind').value = repair.xpKind;
         $('repairXp').value = repair.xp;
-        $('repairPriority').value = repair.priority;
         $('repairTag').value = repair.tag || '';
     }
 
@@ -1080,9 +1079,6 @@
             if (json.experience_levels) {
                 repairBits.push('经验 ' + json.experience_levels + ' 级');
             }
-            if (json.priority) {
-                repairBits.push('优先级 ' + json.priority);
-            }
             html += '<div class="hint" style="margin-top:6px">' + esc(repairBits.join(' · ')) + '</div>';
             return html;
         }
@@ -1603,10 +1599,6 @@
         });
         $('repairXp').addEventListener('input', function () {
             state.data.repair.xp = Math.max(0, Math.round(Number(this.value) || 0));
-            updateJson();
-        });
-        $('repairPriority').addEventListener('input', function () {
-            state.data.repair.priority = Math.round(Number(this.value) || 0);
             updateJson();
         });
         // 工作区 chip 上的 ×：只是从列表里摘掉，不动磁盘
