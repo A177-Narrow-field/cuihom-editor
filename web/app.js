@@ -992,6 +992,10 @@
             var key = json.key || {};
             html += '<div class="preview-grid" style="grid-template-columns:repeat(' + size +
                 ',38px)">';
+            // 工匠台的中心格单独写在 center 里，图样那一格是空的；预览得把它画回中心，
+            // 不然看着像中间缺了一块
+            var mid = (json.center && size % 2 === 1) ? Math.floor(size / 2) : -1;
+            var centerInGrid = false;
             for (var r = 0; r < size; r++) {
                 for (var c = 0; c < size; c++) {
                     var line = rows[r] || '';
@@ -1001,6 +1005,15 @@
                         var ids = core.ingredientIds(key[symbol].ingredient || key[symbol]);
                         if (ids.length) {
                             cell = { items: ids, count: key[symbol].count || 1 };
+                        }
+                    }
+                    if (!cell && r === mid && c === mid) {
+                        var midIds = core.ingredientIds(json.center.ingredient || json.center);
+                        if (midIds.length) {
+                            centerInGrid = true;
+                            html += slotNode({ items: midIds, count: json.center.count || 1 },
+                                { cls: 'center' });
+                            continue;
                         }
                     }
                     html += slotNode(cell, {});
@@ -1040,12 +1053,25 @@
         }
         if (json.center) {
             var centerIds = core.ingredientIds(json.center.ingredient || json.center);
-            html += '<div class="hint" style="margin:6px 0 4px">中心格' +
-                (json.center.inherit ? '（继承）' : '') +
-                (json.center.consume === false ? '（不消耗）' : '') + ' ×' +
-                (json.center.count || 1) + '</div>' +
-                slotNode({ items: centerIds, count: json.center.count || 1 },
-                    { cls: 'center', strip: true });
+            var centerBits = [];
+            if (json.center.inherit) {
+                centerBits.push('继承到产物');
+            }
+            if (json.center.consume === false) {
+                centerBits.push('不消耗');
+            }
+            if ((json.center.count || 1) > 1) {
+                centerBits.push('×' + json.center.count);
+            }
+            if (centerIds.length) {
+                html += '<div class="hint" style="margin:6px 0 4px">中心格' +
+                    (centerBits.length ? '：' + esc(centerBits.join(' · ')) : '') + '</div>';
+                if (!centerInGrid) {
+                    // 没有图样（或者图样是偶数格）时，中心格还是单独画一块
+                    html += slotNode({ items: centerIds, count: json.center.count || 1 },
+                        { cls: 'center', strip: true });
+                }
+            }
         }
         // 修理台：没有产物，画目标 + 材料 + 每份修多少
         if (json.type === 'cuihom:repair') {
@@ -2482,6 +2508,18 @@
                 }
                 return openLootPreview(row).then(loadLootIntoEditor);
             });
+            return;
+        }
+        // #preview=... 直接跳到配方库看这条配方的预览
+        var preview = /^preview=(vanilla|project):(.+)$/.exec(hash);
+        if (preview) {
+            $('viewEdit').hidden = true;
+            $('viewBrowse').hidden = false;
+            $('viewLoot').hidden = true;
+            $('tabBrowse').classList.add('primary');
+            $('tabEdit').classList.remove('primary');
+            $('tabLoot').classList.remove('primary');
+            openRecipe(preview[1], preview[2]);
             return;
         }
         var match = /^open=(vanilla|project):(.+)$/.exec(hash);
