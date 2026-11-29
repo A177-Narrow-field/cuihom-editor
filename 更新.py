@@ -174,3 +174,28 @@ def 安装(路径):
         选项 = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
     subprocess.Popen(参数, close_fds=True, creationflags=选项)
     return True
+
+
+def 卸载器():
+    """装出来的版本才有卸载程序（Inno 的 unins000.exe）；源码运行找不到，返回空串。"""
+    if not getattr(sys, "frozen", False):
+        return ""
+    目录 = os.path.dirname(os.path.abspath(sys.executable))
+    for 名字 in ("unins000.exe", "unins001.exe"):
+        路径 = os.path.join(目录, 名字)
+        if os.path.isfile(路径):
+            return 路径
+    return ""
+
+
+def 卸载(路径=""):
+    """静默跑卸载程序：程序文件、配置、启动日志一起清掉，然后由调用方关掉自己。"""
+    路径 = 路径 or 卸载器()
+    if not 路径 or not os.path.isfile(路径):
+        raise ValueError("没找到卸载程序（这个版本不是安装出来的？）")
+    参数 = [路径, "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/SUPPRESSMSGBOXES"]
+    选项 = 0
+    if sys.platform == "win32":
+        选项 = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(参数, close_fds=True, creationflags=选项)
+    return 路径

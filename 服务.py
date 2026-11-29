@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""工匠台配方编辑器：本地服务，只用 Python 标准库。
+"""工匠编辑器：本地服务，只用 Python 标准库。
 
 两种跑法：
     python 启动器.py            玩家用的窗口（打包成 exe 后双击即可）
@@ -433,6 +433,7 @@ class Editor:
             return {
                 "version": 版本.版本,
                 "game_version": 版本.游戏版本,
+                "installed": bool(更新.卸载器()),
                 "workspaces": spaces,
                 "workspace": spaces[0]["root"] if spaces else "",
                 "base": spaces[0]["base"] if spaces else "",
@@ -943,6 +944,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._下载更新(body)
             if route == "/api/update/install":
                 return self._安装更新(body)
+            if route == "/api/uninstall":
+                return self._卸载()
             if route == "/api/pick-folder":
                 return self._选文件夹(body)
             if route == "/api/pick-file":
@@ -1007,6 +1010,18 @@ class Handler(BaseHTTPRequestHandler):
         _延迟退出()
         return self.send_json({"ok": True,
                                "message": "安装程序已启动，编辑器马上关掉"})
+
+    # ---- 卸载 ----
+
+    def _卸载(self):
+        if not 更新.卸载器():
+            return self.send_json({"error": "这个版本不是安装出来的，没有卸载程序"}, 400)
+        try:
+            更新.卸载()
+        except Exception as 错误:
+            return self.send_json({"error": "启动卸载程序失败：%s" % 错误}, 500)
+        _延迟退出(1.0)
+        return self.send_json({"ok": True, "message": "正在卸载，编辑器马上关掉"})
 
     # ---- 写盘动作 ----
 

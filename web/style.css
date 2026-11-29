@@ -52,6 +52,9 @@ header .stats {
 
 header .spacer { flex: 1; }
 
+/* 顶栏按钮不换行、不被挤扁：窗口窄的时候宁可让提示文字先缩 */
+header button { white-space: nowrap; flex: none; }
+
 /* 版本号：小、暗，只用来收反馈时对账号，不抢视线 */
 header .ver {
     color: var(--dim);
@@ -550,6 +553,39 @@ pre.json { min-height: 120px; flex: 1; }
     margin: 0 0 12px;
     white-space: pre-wrap;
     color: var(--text);
+}
+
+/* 卸载的长按按钮：按住 3 秒，进度从左往右填满 */
+.holdbtn {
+    position: relative;
+    width: 100%;
+    padding: 12px 14px;
+    margin: 2px 0 12px;
+    border: 1px solid #6b3030;
+    border-radius: 8px;
+    background: #241a1a;
+    color: #f0b8b8;
+    font-size: 14px;
+    cursor: pointer;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+}
+
+.holdbtn .holdfill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: #a03030;
+    opacity: .55;
+    pointer-events: none;
+}
+
+.holdbtn .holdlabel {
+    position: relative;
+    pointer-events: none;
 }
 
 .item .taghint { color: var(--warn); font-size: 11px; white-space: nowrap; }

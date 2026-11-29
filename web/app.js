@@ -537,10 +537,12 @@
         $('gamePath').title = info.game_dir || '';
         $('ver').textContent = info.version ? ('v' + info.version) : '';
         $('ver').title = info.version
-            ? ('工匠台配方编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
+            ? ('工匠编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
             : '';
         $('ver').dataset.clickable = info.version ? '1' : '';
         $('checkUpdate').hidden = !info.version;
+        // 只有装出来的版本才有卸载程序（unins000.exe），源码运行不显示
+        $('uninstall').hidden = !info.installed;
         var version = info.vanilla_version || '';
         $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
         $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
@@ -1719,6 +1721,16 @@
         $('updateLater').addEventListener('click', function () {
             $('updateBar').hidden = true;
         });
+        // 卸载：确认一次 → 按住 3 秒
+        $('uninstall').addEventListener('click', 打开卸载);
+        $('quitYes').addEventListener('click', 进入按住);
+        $('quitNo').addEventListener('click', function () {
+            停表();
+            $('quitModal').hidden = true;
+        });
+        $('holdButton').addEventListener('pointerdown', 按住开始);
+        window.addEventListener('pointerup', 按住结束);
+        window.addEventListener('pointercancel', 按住结束);
     }
 
     // ==================== 战利品表 ====================
@@ -2035,6 +2047,85 @@
             rel: lootEdit.rel || '',
             json: 战利品json()
         };
+    }
+
+    // ==================== 卸载 ====================
+
+    // 两步：先点“继续”确认一次，再按住按钮 3 秒才算真的卸载（防手滑）
+    var 按住 = { 按下: false, 定时: 0, 起: 0 };
+    var 按住毫秒 = 3000;
+
+    function 打开卸载() {
+        $('quitTitle').textContent = '卸载工匠编辑器';
+        $('quitText').textContent = '程序文件、配置和工作区列表都会删掉，配方文件不动；' +
+            '以后想用重新下安装包再装一次就行。';
+        $('quitYes').hidden = false;
+        $('quitYes').textContent = '继续';
+        $('quitNo').hidden = false;
+        $('quitNo').textContent = '取消';
+        $('holdBox').hidden = true;
+        $('holdFill').style.width = '0%';
+        $('quitModal').hidden = false;
+    }
+
+    function 进入按住() {
+        $('quitTitle').textContent = '再确认一次';
+        $('quitText').textContent = '按住下面的按钮 3 秒，中途松手就取消。';
+        $('quitYes').hidden = true;
+        $('quitNo').textContent = '取消';
+        $('holdBox').hidden = false;
+    }
+
+    function 停表() {
+        if (按住.定时) {
+            clearInterval(按住.定时);
+            按住.定时 = 0;
+        }
+        按住.按下 = false;
+    }
+
+    function 按住开始(event) {
+        if (event) {
+            event.preventDefault();
+        }
+        if (按住.按下) {
+            return;
+        }
+        按住.按下 = true;
+        按住.起 = Date.now();
+        按住.定时 = setInterval(function () {
+            var 比例 = Math.min(1, (Date.now() - 按住.起) / 按住毫秒);
+            $('holdFill').style.width = Math.round(比例 * 100) + '%';
+            if (比例 >= 1) {
+                停表();
+                执行卸载();
+            }
+        }, 40);
+    }
+
+    function 按住结束() {
+        if (!按住.按下) {
+            return;
+        }
+        停表();
+        $('holdFill').style.width = '0%';
+    }
+
+    function 执行卸载() {
+        $('quitText').textContent = '正在卸载…';
+        $('holdBox').hidden = true;
+        postJson('/api/uninstall', {}).then(function (result) {
+            if (result.status === 200 && result.data.ok) {
+                $('banner').textContent = result.data.message || '正在卸载，编辑器马上关掉';
+                return;
+            }
+            $('quitText').textContent = '卸载失败：' +
+                ((result.data && result.data.error) || result.status);
+            $('holdFill').style.width = '0%';
+            $('holdBox').hidden = false;
+        }).catch(function (error) {
+            $('quitText').textContent = '卸载失败：' + error.message;
+        });
     }
 
     // ==================== 检查更新 ====================
