@@ -53,11 +53,67 @@ def _可能是命名空间(name):
     return bool(name) and all(ch in NAME_PATTERN for ch in name)
 
 
+def 推测资源根(root):
+    """玩家可能直接选模组项目根目录（有 build.gradle 那层）或者 src，
+    这里帮着往下找真正装 data / assets 的那层；找不到就原样返回。"""
+    root = os.path.normpath(os.path.abspath(root))
+    if not os.path.isdir(root):
+        return root
+
+    def 像资源根(path):
+        """resources 根：有 assets，或者 data/<命名空间>/recipes（loot_tables）。"""
+        if os.path.isdir(os.path.join(path, "assets")):
+            return True
+        data = os.path.join(path, "data")
+        if not os.path.isdir(data):
+            return False
+        try:
+            for entry in os.scandir(data):
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+                if (os.path.isdir(os.path.join(entry.path, "recipes"))
+                        or os.path.isdir(os.path.join(entry.path, "loot_tables"))):
+                    return True
+        except OSError:
+            return False
+        return False
+
+    # Gradle 模组仓库最常见的样子，先看这个（项目根有时还带着 datagen 的 data 目录，
+    # 不能光凭“有 data 就算资源根”把它认成工作区）
+    path = os.path.join(root, "src", "main", "resources")
+    if os.path.isdir(path):
+        return os.path.normpath(path)
+    if 像资源根(root):
+        return root
+    # 多模块或者选到更上层：往下找名字叫 resources 的目录（最多四层）
+    stack = [(root, 0)]
+    while stack:
+        folder, depth = stack.pop()
+        if depth > 3:
+            continue
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            continue
+        for entry in entries:
+            try:
+                if not entry.is_dir(follow_symlinks=False):
+                    continue
+            except OSError:
+                continue
+            if entry.name in SKIP_DIRS:
+                continue
+            if entry.name == "resources" and 像资源根(entry.path):
+                return os.path.normpath(entry.path)
+            stack.append((entry.path, depth + 1))
+    return root
+
+
 class 工作区:
     """一个选中的文件夹 + 它的一次扫描摘要。"""
 
     def __init__(self, root):
-        root = os.path.normpath(os.path.abspath(root))
+        root = 推测资源根(root)
         if not os.path.isdir(root):
             raise 工作区错误(400, "这个文件夹不存在：%s" % root)
         self.root = root

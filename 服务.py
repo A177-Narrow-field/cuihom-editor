@@ -1083,25 +1083,34 @@ class Handler(BaseHTTPRequestHandler):
     def _选文件夹(self, body):
         what = body.get("what") or "workspace"
         current = (EDITOR.工作区.root if EDITOR.工作区 else "") or EDITOR.配置.get("game_dir") or ""
-        chosen = _在子进程里选文件夹("选择工作区文件夹" if what == "workspace" else "选择 .minecraft 文件夹",
-                                current)
+        chosen = _在子进程里选文件夹(
+            "选择模组项目根目录（或 src/main/resources / 数据包根）" if what == "workspace"
+            else "选择 .minecraft 文件夹",
+            current)
         if not chosen:
             return self.send_json({"ok": False, "canceled": True})
         message = ""
+        kind = ""
         if what == "game":
             EDITOR.设置游戏目录(chosen)
             配置.save(EDITOR.配置)
+            kind = "game"
         elif self._像游戏目录(chosen):
             # 玩家很容易把 .minecraft 当工作区选进来，那样一条配方都扫不到；
             # 与其让他对着空列表发愣，不如直接当游戏目录用，再让他选数据包
             EDITOR.设置游戏目录(chosen)
             配置.save(EDITOR.配置)
+            kind = "game"
             message = "这个文件夹看起来是游戏目录（.minecraft），已经设为「游戏目录」。请再选一次要编辑的数据包文件夹。"
         else:
-            EDITOR.添加工作区(chosen)
-            配置.remember_workspace(EDITOR.配置, chosen)
+            space = EDITOR.添加工作区(chosen)
+            # 玩家可能选的是模组项目根目录（有 build.gradle 那层），
+            # 工作区会自己往下找到 src/main/resources，这里存找到的那个
+            配置.remember_workspace(EDITOR.配置, space.root if space else chosen)
+            if space and os.path.normpath(space.root) != os.path.normpath(chosen):
+                message = "选的是项目根目录，已经自动用里面的 %s 当工作区。" % space.root
         return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
-                               "message": message})
+                               "message": message, "kind": kind})
 
 
 def 构建编辑器(workspace="", game_dir=""):
