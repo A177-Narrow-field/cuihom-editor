@@ -144,6 +144,15 @@
         };
     }
 
+    // 没选物品的条目跳过：写进 json 游戏会报 "name" 缺省，和配方里空格子一样不写
+    function 有物品(entry) {
+        var kind = entry.kind || 'minecraft:item';
+        if (kind === 'minecraft:item' || kind === 'minecraft:tag' || kind === 'minecraft:loot_table') {
+            return !!String(entry.name || '').trim();
+        }
+        return true;
+    }
+
     function 拼(model) {
         var out = 克隆(model.raw);
         out.type = model.type || 'minecraft:chest';
@@ -162,7 +171,7 @@
             } else {
                 built.bonus_rolls = bonus;
             }
-            built.entries = (pool.entries || []).map(拼条目);
+            built.entries = (pool.entries || []).filter(有物品).map(拼条目);
             return built;
         });
         return out;
