@@ -24,7 +24,13 @@
         pendingSave: null,
         pendingRel: '',
         updateUrl: '',
-        updateLatest: ''
+        updateLatest: '',
+        // 编辑页签里现在编的是战利品表还是配方；战利品表不动 state.data，
+        // 切回去配方内容还在
+        lootActive: false,
+        lootMode: '',
+        lootSel: null,
+        lootPreview: null
     };
 
     // ==================== 小工具 ====================
@@ -172,7 +178,7 @@
         }).join('');
         select.innerHTML = recipe +
             '<optgroup label="战利品表（掉落表）">' + loot + '</optgroup>';
-        select.value = state.data.mode;
+        select.value = state.lootActive ? (state.lootMode || 'loot:archaeology') : state.data.mode;
     }
 
     function renderGrid() {
@@ -1011,9 +1017,10 @@
     // ==================== 事件 ====================
 
     function changeMode(mode) {
-        if (isLootMode(mode)) {
-            // 切到战利品表：配方内容留着不动，切回来还在
-            state.data.mode = mode;
+        if (String(mode).indexOf('loot:') === 0) {
+            // 切到战利品表：只换右侧编辑面板，配方内容原封不动留着
+            state.lootActive = true;
+            state.lootMode = mode;
             state.lootSel = null;
             准备战利品模型(mode);
             $('name').value = lootEdit.name;
@@ -1021,8 +1028,14 @@
             renderAll();
             return;
         }
+        state.lootActive = false;
+        state.lootMode = '';
         delete $('name').dataset.loot;
         $('name').value = state.data.name;
+        if (state.data.mode === mode) {
+            renderAll();
+            return;
+        }
         var old = state.data;
         var next = core.createState(mode);
         next.name = old.name;
@@ -1654,7 +1667,10 @@
     };
 
     function isLootMode(mode) {
-        return String(mode || state.data.mode).indexOf('loot:') === 0;
+        if (mode) {
+            return String(mode).indexOf('loot:') === 0;
+        }
+        return !!state.lootActive;
     }
 
     // 「战利品表」页签的浏览列表
@@ -1782,11 +1798,13 @@
         lootEdit.name = info.name || 'loot_table';
         $('lootFolder').value = info.folder || '';
         var mode = 模式从类型(model.type);
-        state.data.mode = mode;
-        $('mode').value = mode;
+        state.lootActive = true;
+        state.lootMode = mode;
+        state.lootSel = null;
         $('name').value = lootEdit.name;
         $('name').dataset.loot = '1';
         goEditTab();
+        renderModeSelect();
         renderAll();
     }
 
@@ -2087,6 +2105,9 @@
         parsed.name = core.nameFromId(id);
         parsed.sel = { kind: core.MODES[parsed.mode].shaped ? 'cell' : 'shapeless', index: 0 };
         state.data = parsed;
+        state.lootActive = false;
+        state.lootMode = '';
+        state.lootSel = null;
         // 原版配方只读：rel 留空，保存时会当成新建写到工作区里
         state.source = { src: src || 'project', id: id, rel: rel || '', root: root || '' };
         state.nameAuto = false;
@@ -2094,8 +2115,10 @@
         renderAll();
         $('viewEdit').hidden = false;
         $('viewBrowse').hidden = true;
+        $('viewLoot').hidden = true;
         $('tabEdit').classList.add('primary');
         $('tabBrowse').classList.remove('primary');
+        $('tabLoot').classList.remove('primary');
     }
 
     // 地址栏快捷入口：#browse 打开配方库，#browse=project:xxx 直接看某条，
