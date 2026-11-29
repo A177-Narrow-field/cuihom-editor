@@ -135,7 +135,7 @@
                 <span class="hint" id="lootWhere"></span>
             </div>
             <div id="lootPools" class="loot-pools"></div>
-            <div class="hint">点某条掉落的物品名选中它，再点右边物品换掉；Ctrl+点 = 只清掉物品，这条还在（权重、数量不变）；点 × 才是删掉这一条</div>
+            <div class="hint">右边选好物品再点某条掉落就填进去（直接拖过来也行）；Ctrl+点 = 只清掉物品，这条还在（权重、数量不变）；点 × 才是删掉这一条</div>
         </div>
 
         <div class="panel" id="shapelessPanel" hidden>
@@ -150,20 +150,44 @@
         <div class="panel helpPanel">
             <button id="helpToggle" class="helpToggle" type="button">▸ 怎么用？</button>
             <ul class="help" id="helpList" hidden>
-                <li>点格子选中，再点右边物品放进去；点“清空”清掉这一格</li>
+                <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 或点「取消选中」放弃</li>
                 <li>右键点左边已经有的物品 = 直接拿它当画笔，之后点格子就能连着放同一个；右键空白处取消，或者按住 Ctrl 点一下（左右键都行）也能直接关掉画笔。战利品表里也一样：右键某条掉落拿它当画笔，再点别的掉落就填进去</li>
                 <li>无形状不用格子：材料一行一项，工匠台的中心格在右边</li>
                 <li>「修理台 · 修复规则」：目标格子放要修的东西（或填目标标签），材料在「材料」里一行一项；下面几个数字定每份修多少、几级台子、每份经验</li>
-                <li>修理台目标：点那个「+」小框，再点右边物品就多添一种；Ctrl + 点某一格单独删掉它；鼠标停上去看名字</li>
+                <li>修理台目标：右边选好物品再点那个「+」就多添一种；Ctrl + 点某一格单独删掉它；鼠标停上去看名字</li>
                 <li>Ctrl + 点格子/产物/材料行 = 直接清掉那一个，不用先选中；战利品表里 Ctrl + 点某条掉落只清掉它的物品，这一条还留着</li>
                 <li>滚轮或 −1 / +1 按钮调数量，−10 / +10 一次跳十</li>
-                <li>点“备选模式”再点物品，给同一格加“其中任意一种”的材料</li>
+                <li>开着“备选模式”时，选中物品再点格子，是给这一格再加一种“其中任意一种”材料</li>
                 <li>点“画笔”再点物品，之后点格子连续填同一个物品，再点“画笔”关掉</li>
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
                 <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
                 <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制/下载不写工作区</li>
             </ul>
+        </div>
+    </div>
+
+    <div class="col picker">
+        <div class="panel picker" style="flex:1;min-height:0;display:flex;flex-direction:column">
+            <div class="head">
+                <input id="search" placeholder="搜名字或 id，比如 铁锭 / iron_ingot">
+                <div class="chips" id="chips"></div>
+                <div class="chips" id="pickTools">
+                    <button id="altMode" title="开着的时候，选中物品再点格子，是给这一格再加一种“任意一种”材料">
+                        备选模式
+                    </button>
+                    <button id="brushMode" title="点物品当画笔，再点格子连续填同一个物品">
+                        画笔
+                    </button>
+                    <span id="brushHint" class="hint"></span>
+                </div>
+                <div class="chips" id="pickBar" hidden>
+                    <span id="pickBarText" class="hint"></span>
+                    <button id="pickClear" title="Esc 也行">取消选中</button>
+                </div>
+                <div class="chips" id="recentChips"></div>
+            </div>
+            <div id="itemList" class="item-list"></div>
         </div>
     </div>
 
@@ -183,26 +207,6 @@
                 <button id="reset" class="danger">清空</button>
             </div>
             <div class="hint" id="fileHint" style="margin-top:6px"></div>
-        </div>
-    </div>
-
-    <div class="col picker">
-        <div class="panel picker" style="flex:1;min-height:0;display:flex;flex-direction:column">
-            <div class="head">
-                <input id="search" placeholder="搜名字或 id，比如 铁锭 / iron_ingot">
-                <div class="chips" id="chips"></div>
-                <div class="chips" id="pickTools">
-                    <button id="altMode" title="开着的时候，点物品是给选中格再加一种“任意一种”材料">
-                        备选模式
-                    </button>
-                    <button id="brushMode" title="点物品当画笔，再点格子连续填同一个物品">
-                        画笔
-                    </button>
-                    <span id="brushHint" class="hint"></span>
-                </div>
-                <div class="chips" id="recentChips"></div>
-            </div>
-            <div id="itemList" class="item-list"></div>
         </div>
     </div>
 </section>

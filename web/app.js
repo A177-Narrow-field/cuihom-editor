@@ -19,6 +19,9 @@
         brush: null,
         altMode: false,
         brushMode: false,
+        // 右侧列表里点中的物品：只"选上"，要再点左边的格子（或拖过去）才真放进去
+        选品: null,
+        拖拽: null,
         source: null,
         nameAuto: true,
         pendingSave: null,
@@ -84,7 +87,7 @@
         if (opts.strip && (items.length > 1 || opts.add)) {
             html = '<span class="strip">' +
                 items.map(function (id, index) { return 框(id, index, true); }).join('') +
-                (opts.add ? '<i class="add" data-alt="add" title="点这里再点右边的物品，多添一种">+</i>' : '') +
+                (opts.add ? '<i class="add" data-alt="add" title="点这里放右边选中的物品，多添一种">+</i>' : '') +
                 '</span>';
         } else if (items.length === 1) {
             html = iconMark(items[0]);
@@ -283,7 +286,7 @@
         slot.innerHTML = inner;
         slot.title = cell && cell.items.length
             ? cell.items.map(displayName).join(' / ') + ' ×' + (cell.count || 1)
-            : '点这里再点物品';
+            : '点这里放选中的物品';
         $('inherit').disabled = !workbench;
         $('consume').disabled = !workbench;
         $('centerCount').disabled = !workbench;
@@ -394,7 +397,7 @@
                 : '<span class="row-icons empty"></span>';
             var names = items.length
                 ? items.map(displayName).join(' / ')
-                : '空（点这里再点物品）';
+                : '空（点这里放选中的物品）';
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
                 '" data-kind="shapeless" data-index="' + index + '">' + icons +
                 '<span>' + esc(names) + '</span>' +
@@ -423,7 +426,7 @@
                       '<label class="dim">nbt <input id="outNbt" size="34" placeholder="可留空" value="' +
                       esc(out.nbt || '') + '"></label>' +
                       '<button data-action="clear-slot" class="danger">清空</button>'
-                    : '<span class="hint">空的，点右边的物品放进来</span>');
+                    : '<span class="hint">空的，右边选好物品再点这里</span>');
             return;
         } else if (sel.kind === 'shapeless') {
             where = '材料 ' + (sel.index + 1);
@@ -443,7 +446,7 @@
         var html = ['<span class="where">' + esc(where) + '</span>'];
         var items = cell && cell.items ? cell.items : [];
         if (!items.length) {
-            html.push('<span class="hint">空的，点右边的物品放进来</span>');
+            html.push('<span class="hint">空的，右边选好物品再点这里</span>');
             if (sel.kind !== 'center') {
                 html.push('<button data-action="clear-slot" class="danger">清空</button>');
             }
@@ -472,7 +475,7 @@
             }
             html.push('<button data-action="clear-slot" class="danger">清空</button>');
             html.push('<span class="hint">' + (一排框
-                ? '点目标里的「+」再点右边物品就多添一种；Ctrl+点某个物品单独删掉它'
+                ? '右边选好物品再点「+」就多添一种；Ctrl+点某个物品单独删掉它'
                 : '点“备选模式”可以给这格加“任意一种”材料') + '</span>');
         }
         bar.innerHTML = html.join('');
@@ -954,13 +957,16 @@
             var icon = isTag ? '<span class="tagmark">#</span>'
                 : (iconUrl(item) ? '<img src="' + esc(iconUrl(item)) + '" alt="" loading="lazy">'
                     : '<span class="tagmark">?</span>');
+            var 选中 = state.选品 === item.id ? ' on' : '';
             if (isTag) {
-                return '<div class="item" data-id="' + esc(item.id) + '">' + icon +
+                return '<div class="item' + 选中 + '" draggable="true" data-id="' +
+                    esc(item.id) + '">' + icon +
                     '<span class="nm">' + esc(item.label || item.id) + '</span>' +
                     (item.hint ? '<span class="taghint">' + esc(item.hint) + '</span>' : '') +
                     '<span class="id">' + esc(item.id) + '</span></div>';
             }
-            return '<div class="item" data-id="' + esc(item.id) + '">' + icon +
+            return '<div class="item' + 选中 + '" draggable="true" data-id="' +
+                esc(item.id) + '">' + icon +
                 '<span class="nm">' + esc(item.name) + '</span>' +
                 '<span class="id">' + esc(item.id) + '</span></div>';
         }).join('');
@@ -995,6 +1001,113 @@
             hint = '画笔：' + displayName(state.brush);
         }
         $('brushHint').textContent = hint;
+        // 「已选：xxx」那条：选完物品才有，点左边的格子或拖过去才真放进去
+        var 条 = $('pickBar');
+        if (!条) {
+            return;
+        }
+        条.hidden = !state.选品;
+        if (state.选品) {
+            $('pickBarText').textContent = '已选：' + displayName(state.选品) +
+                '　点左边的空位就放进去（拖过去也行）';
+        }
+    }
+
+    // 右键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
+    function 选物品(id) {
+        if (!id) {
+            return;
+        }
+        if (state.选品 === id) {
+            state.选品 = null;
+            $('banner').textContent = '取消选中';
+        } else {
+            state.选品 = id;
+            state.brush = null;
+            state.brushMode = false;
+            $('banner').textContent = '已选：' + displayName(id) + '，点左边的格子放进去';
+        }
+        renderPicker();
+        renderTools();
+    }
+
+    function 清选品() {
+        if (!state.选品) {
+            return;
+        }
+        state.选品 = null;
+        renderPicker();
+        renderTools();
+        $('banner').textContent = '取消选中';
+    }
+
+    // 点格子：有选中的物品就放进去（放完清掉选中，要连着放用画笔）
+    function 放置选品(kind, index, event) {
+        var id = state.选品;
+        if (!id) {
+            return false;
+        }
+        var alt = state.altMode || (event && event.shiftKey);
+        state.选品 = null;
+        selectTarget(kind, index);
+        assign(id, alt);
+        renderTools();
+        $('banner').textContent = '已放入：' + displayName(id);
+        return true;
+    }
+
+    // 点战利品条目：有选中的物品就填进这一条（拖动时把物品 id 直接传进来）
+    function 放置到掉落(poolIndex, rowIndex, 指定) {
+        var id = 指定 || state.选品;
+        if (!id) {
+            return false;
+        }
+        state.选品 = null;
+        state.lootSel = { pool: poolIndex, entry: rowIndex };
+        assign(id);
+        renderTools();
+        $('banner').textContent = '已放入：' + displayName(id);
+        return true;
+    }
+
+    // 拖放：从右边物品拖到格子上，等同于「选中它再点这个格子」
+    function 拖放(id, 命中) {
+        if (!id || !命中) {
+            return;
+        }
+        if (命中.pool !== undefined) {
+            放置到掉落(命中.pool, 命中.entry, id);
+            return;
+        }
+        selectTarget(命中.kind, 命中.index);
+        assign(id, state.altMode);
+        renderTools();
+        $('banner').textContent = '已放入：' + displayName(id);
+    }
+
+    function 开拖动放置(容器, 解析) {
+        var node = $(容器);
+        if (!node) {
+            return;
+        }
+        node.addEventListener('dragover', function (event) {
+            if (解析(event.target)) {
+                event.preventDefault();
+                if (event.dataTransfer) {
+                    event.dataTransfer.dropEffect = 'copy';
+                }
+            }
+        });
+        node.addEventListener('drop', function (event) {
+            var 命中 = 解析(event.target);
+            if (!命中) {
+                return;
+            }
+            var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
+            event.preventDefault();
+            state.拖拽 = null;
+            拖放(id, 命中);
+        });
     }
 
     function pushRecent(id) {
@@ -1056,7 +1169,7 @@
     function assign(id, asAlternative) {
         if (isLootMode()) {
             if (!state.lootSel) {
-                $('banner').textContent = '先在左边点一条掉落（或点「加掉落」），再点物品';
+                $('banner').textContent = '先在右边选好物品，再点一条掉落（或先点「加掉落」加一条）';
                 return;
             }
             var pool = lootEdit.model && lootEdit.model.pools[state.lootSel.pool];
@@ -1476,6 +1589,10 @@
                 renderTools();
                 return;
             }
+            // 右边选好了物品：点哪个格子就放到哪个格子
+            if (放置选品(kind, target, event)) {
+                return;
+            }
             // 目标那种一排小框：点「+」添一种，点某个小框选中它那一格
             if (box) {
                 selectTarget(kind, target);
@@ -1512,6 +1629,9 @@
                 renderAll();
                 return;
             }
+            if (放置选品('out', index, event)) {
+                return;
+            }
             selectTarget('out', index);
         });
         $('outputs').addEventListener('wheel', function (event) {
@@ -1527,6 +1647,9 @@
             if ((event.ctrlKey || event.metaKey) && cellFilled('center', 0)) {
                 clearTarget('center', 0);
                 renderAll();
+                return;
+            }
+            if (放置选品('center', 0, event)) {
                 return;
             }
             selectTarget('center', 0);
@@ -1547,6 +1670,9 @@
                 state.data.shapeless.splice(index, 1);
                 state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
                 renderAll();
+                return;
+            }
+            if (放置选品('shapeless', index, event)) {
                 return;
             }
             selectTarget('shapeless', index);
@@ -1699,7 +1825,19 @@
                 renderTools();
                 return;
             }
-            assign(id, state.altMode || event.shiftKey);
+            // 只选中，不塞进格子：再点左边的空位（或拖过去）才放进去
+            选物品(id);
+        });
+        // 从右边物品列表往左边拖：拖到哪个格子就放到哪个格子
+        $('itemList').addEventListener('dragstart', function (event) {
+            var row = event.target.closest('.item');
+            if (!row || !event.dataTransfer) {
+                return;
+            }
+            var id = row.getAttribute('data-id');
+            state.拖拽 = id;
+            event.dataTransfer.setData('text/plain', id);
+            event.dataTransfer.effectAllowed = 'copy';
         });
         $('recentChips').addEventListener('click', function (event) {
             var link = event.target.closest('a[data-id]');
@@ -1712,7 +1850,7 @@
                     renderTools();
                     return;
                 }
-                assign(id, state.altMode || event.shiftKey);
+                选物品(id);
             }
         });
         $('altMode').addEventListener('click', function () {
@@ -1986,6 +2124,11 @@
                 }
                 return;
             }
+            // 右边选好了物品：点哪一条掉落就填进哪一条
+            if (state.选品 && 点到的行 && !控件 &&
+                放置到掉落(poolIndex, parseInt(点到的行.getAttribute('data-entry'), 10))) {
+                return;
+            }
             // 画笔模式：点某条掉落就把画笔物品填进去（和配方里点格子一个手感）
             if (state.brushMode && state.brush && 点到的行 &&
                 !event.target.closest('input, select, button, label')) {
@@ -2152,6 +2295,8 @@
         });
         $('reset').addEventListener('click', function () {
             var mode = state.data.mode;
+            state.选品 = null;
+            renderTools();
             if (isLootMode()) {
                 lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
                 lootEdit.rel = '';
@@ -2191,6 +2336,60 @@
         $('holdButton').addEventListener('pointerdown', 按住开始);
         window.addEventListener('pointerup', 按住结束);
         window.addEventListener('pointercancel', 按住结束);
+
+        // Esc = 取消右边选中的物品
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && state.选品) {
+                清选品();
+            }
+        });
+        $('pickClear').addEventListener('click', 清选品);
+
+        // 从右边物品直接拖到左边：拖到哪个格子/材料行/掉落就放到哪儿
+        开拖动放置('grid', function (el) {
+            var slot = el.closest('.slot');
+            if (!slot) {
+                return null;
+            }
+            var kind = slot.getAttribute('data-kind');
+            var index = kind === 'center' ? 0 : parseInt(slot.getAttribute('data-index'), 10);
+            if (!kind || isNaN(index)) {
+                return null;
+            }
+            return { kind: kind, index: index };
+        });
+        开拖动放置('outputs', function (el) {
+            var slot = el.closest('.slot');
+            if (!slot) {
+                return null;
+            }
+            var index = parseInt(slot.getAttribute('data-index'), 10);
+            return isNaN(index) ? null : { kind: 'out', index: index };
+        });
+        开拖动放置('centerSlot', function (el) {
+            return el.closest('.slot') ? { kind: 'center', index: 0 } : null;
+        });
+        开拖动放置('shapelessList', function (el) {
+            var row = el.closest('.shapeless-row');
+            if (!row) {
+                return null;
+            }
+            var index = parseInt(row.getAttribute('data-index'), 10);
+            return isNaN(index) ? null : { kind: 'shapeless', index: index };
+        });
+        开拖动放置('lootPools', function (el) {
+            var row = el.closest('.loot-row');
+            var pool = el.closest('.loot-pool');
+            if (!row || !pool) {
+                return null;
+            }
+            var entry = parseInt(row.getAttribute('data-entry'), 10);
+            var poolIndex = parseInt(pool.getAttribute('data-pool'), 10);
+            if (isNaN(entry) || isNaN(poolIndex)) {
+                return null;
+            }
+            return { pool: poolIndex, entry: entry };
+        });
     }
 
     // ==================== 战利品表 ====================
@@ -2713,6 +2912,9 @@
     function 装入战利品(model, detail, row) {
         var info = 拆战利品路径(detail.rel || row.rel || '');
         // 原版表载入后当新建处理：写到工作区，别想着改原版 jar
+        state.选品 = null;
+        state.brush = null;
+        state.brushMode = false;
         lootEdit.model = model;
         lootEdit.rel = detail.src === 'project' ? (detail.rel || '') : '';
         lootEdit.root = row.root || '';
@@ -3007,8 +3209,8 @@
         } else {
             // 文字尽量短：这行里还要放权重、概率、数量、×，长了会把它们挤到下一行
             head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
-                '" title="点这里选中，再点右边的物品就能填进来；Ctrl+点是清空；' +
-                '这条空着不会写进 json" style="cursor:pointer">空位（点右边物品填）</span>';
+                '" title="先在右边选好物品，再点这里就填进来；Ctrl+点是清空；' +
+                '这条空着不会写进 json" style="cursor:pointer">空位</span>';
         }
         // alternatives / group 这种子条目没有数量、也不挂函数，别给没用的输入框
         var 可改 = isItem || isTable;
@@ -3341,6 +3543,9 @@
     function loadIntoEditor(json, id, rel, src, root) {
         var parsed = core.parse(json);
         parsed.name = core.nameFromId(id);
+        state.选品 = null;
+        state.brush = null;
+        state.brushMode = false;
         // 只有无形状才默认落在材料行；修理台的目标也是格子（cells[0]），别落到材料上
         parsed.sel = {
             kind: core.layoutOf(parsed.mode) === 'shapeless' ? 'shapeless' : 'cell',
@@ -3487,3 +3692,4 @@
         start();
     }
 })();
+
