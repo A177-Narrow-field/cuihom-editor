@@ -2,19 +2,20 @@
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
-    <title>工匠台配方编辑器</title>
+    <title>工匠编辑器</title>
     <link rel="icon" href="/favicon.ico">
     <link rel="stylesheet" href="/style.css">
 </head>
 <body>
 <header>
-    <h1>工匠台配方编辑器</h1>
+    <h1>工匠编辑器</h1>
     <span class="stats" id="stats">正在读物品表…</span>
     <span class="spacer"></span>
     <button id="tabEdit" class="primary">编辑</button>
     <button id="tabBrowse">配方库</button>
     <button id="tabLoot">战利品表</button>
     <button id="reload">重新扫描</button>
+    <button id="uninstall" class="danger" title="卸掉这个程序（会先确认，再按住 3 秒）" hidden>卸载</button>
     <span class="hint">平时只读；点“保存”才写工作区里的 recipes 和 loot_tables</span>
     <span class="verbox">
         <span class="ver" id="ver"></span>
@@ -266,6 +267,21 @@
             <button id="modalOverwrite" class="primary">覆盖</button>
             <button id="modalNumber">名字后面加数字</button>
             <button id="modalCancel">取消</button>
+        </div>
+    </div>
+</div>
+<div id="quitModal" class="modal" hidden>
+    <div class="panel modal-panel">
+        <h2 id="quitTitle">卸载工匠编辑器</h2>
+        <p id="quitText"></p>
+        <div id="holdBox" hidden>
+            <button id="holdButton" class="holdbtn">
+                <span id="holdFill" class="holdfill"></span>
+                <span class="holdlabel">按住 3 秒卸载</span>
+            </button>
+        </div>
+        <div class="actions">
+            <button id="quitNo">取消</button>
         </div>
     </div>
 </div>
