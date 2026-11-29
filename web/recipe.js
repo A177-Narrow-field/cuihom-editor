@@ -41,6 +41,11 @@
         'vanilla-smithing': {
             type: 'minecraft:smithing_transform', shaped: false, size: 1, folder: 'vanilla',
             layout: 'smithing', slots: 3, label: '原版 · 锻造台'
+        },
+        // 修理台：不是合成，是"这个物品拿什么修、每份修多少"，一个目标 + 一串材料
+        repair: {
+            type: 'cuihom:repair', shaped: false, size: 1, folder: 'repair',
+            layout: 'repair', label: '修理台 · 修复规则'
         }
     };
 
@@ -95,6 +100,12 @@
             outputs: [],
             // 烹饪的两个数字：经验、时间（tick）
             cooking: { experience: 0.35, time: 200 },
+            // 修理台：每份修多少（station 跟台子比例 / ratio 按比例 / batch 固定点数）、
+            // 最低台子等级、每份经验、同物品多条规则的优先级
+            repair: {
+                mode: 'station', ratio: 0.25, batch: 80,
+                minTier: 1, xpKind: 'points', xp: 0, priority: 0, tag: ''
+            },
             // 网格、烹饪、锻造都是点格子；只有无形状用材料行
             sel: { kind: layoutOf(mode) === 'shapeless' ? 'shapeless' : 'cell', index: 0 }
         };
@@ -329,6 +340,114 @@
         return { json: json, warnings: warnings };
     }
 
+    // ==================== 修理台 ====================
+
+    // 目标：格子里的物品优先；填了标签就用标签（#tag 写成字符串，模组那边两种都认）
+    function repairTargets(state) {
+        var tag = String((state.repair && state.repair.tag) || '').trim().replace(/^#/, '');
+        if (tag) {
+            return ['#' + tag];
+        }
+        return cellItems(state.cells[0]);
+    }
+
+    function buildRepair(state, warnings) {
+        var json = { type: 'cuihom:repair' };
+        var repair = state.repair || {};
+        var targets = repairTargets(state);
+        if (!targets.length) {
+            warnings.push('还没有选要修的东西：点「目标」格子放物品，或者在下面填目标标签');
+        } else {
+            json.target = targets.length === 1 ? targets[0] : targets;
+        }
+
+        var materials = [];
+        for (var i = 0; i < state.shapeless.length; i++) {
+            var cell = state.shapeless[i];
+            if (isEmptyCell(cell)) {
+                continue;
+            }
+            var items = cellItems(cell);
+            if (items.length > 1) {
+                warnings.push('第 ' + (i + 1) + ' 行材料写了多个物品，修理台只认第一个');
+            }
+            var first = items[0];
+            var count = Math.max(1, cell.count || 1);
+            materials.push(first.charAt(0) === '#'
+                ? { tag: first.slice(1), count: count }
+                : { item: first, count: count });
+        }
+        if (!materials.length) {
+            warnings.push('还没有加材料：点「加一项材料」，再点右边的物品');
+        }
+        json.materials = materials;
+
+        if (repair.mode === 'batch') {
+            json.batch = Math.max(1, Math.round(Number(repair.batch) || 80));
+        } else if (repair.mode === 'ratio') {
+            json.ratio = Math.min(1, Math.max(0.01, Number(repair.ratio) || 0.25));
+        }
+        var tier = Math.max(1, Math.round(Number(repair.minTier) || 1));
+        if (tier > 1) {
+            json.min_tier = tier;
+        }
+        var xp = Math.max(0, Math.round(Number(repair.xp) || 0));
+        if (xp > 0) {
+            if (repair.xpKind === 'levels') {
+                json.experience_levels = xp;
+            } else {
+                json.experience = xp;
+            }
+        }
+        var priority = Math.round(Number(repair.priority) || 0);
+        if (priority !== 0) {
+            json.priority = priority;
+        }
+        return { json: json, warnings: warnings };
+    }
+
+    function parseRepair(json) {
+        var state = createState('repair');
+        var targets = ingredientIds(json.target);
+        if (targets.length === 1 && targets[0].charAt(0) === '#') {
+            state.repair.tag = targets[0].slice(1);
+        } else if (targets.length) {
+            state.cells[0] = makeCell(targets, 1);
+        }
+        var materials = Array.isArray(json.materials) ? json.materials : [];
+        for (var i = 0; i < materials.length; i++) {
+            var entry = materials[i];
+            var items = ingredientIds(entry);
+            if (!items.length) {
+                continue;
+            }
+            var count = entry && !Array.isArray(entry) && typeof entry === 'object'
+                && entry.count > 0 ? entry.count : 1;
+            state.shapeless.push(makeCell(items, count));
+        }
+        if (json.batch > 0) {
+            state.repair.mode = 'batch';
+            state.repair.batch = json.batch;
+        } else if (json.ratio > 0) {
+            state.repair.mode = 'ratio';
+            state.repair.ratio = json.ratio;
+        }
+        if (json.min_tier > 0) {
+            state.repair.minTier = json.min_tier;
+        }
+        if (json.experience_levels > 0) {
+            state.repair.xpKind = 'levels';
+            state.repair.xp = json.experience_levels;
+        } else if (json.experience > 0) {
+            state.repair.xpKind = 'points';
+            state.repair.xp = json.experience;
+        }
+        if (json.priority) {
+            state.repair.priority = json.priority;
+        }
+        return state;
+    }
+
     function build(state) {
         var def = MODES[state.mode];
         var warnings = [];
@@ -337,6 +456,9 @@
         }
         if (def.layout === 'smithing') {
             return buildSmithing(state, warnings);
+        }
+        if (def.layout === 'repair') {
+            return buildRepair(state, warnings);
         }
         var json = { type: def.type };
         applyGate(state, json, warnings);
@@ -435,6 +557,9 @@
         var type = json && json.type;
         var mode;
         var def;
+        if (type === 'cuihom:repair') {
+            return parseRepair(json);
+        }
         if (type === 'cuihom:workbench') {
             var shaped = Array.isArray(json.pattern);
             mode = shaped ? 'workbench-shaped' : 'workbench-shapeless';
@@ -616,6 +741,16 @@
     // 别的命名空间加前缀，免得和本模组重名
     function fileNameFor(json) {
         var item = null;
+        // 修理台没有产物，文件名跟着目标物品走
+        if (json && json.type === 'cuihom:repair') {
+            var targets = ingredientIds(json.target);
+            for (var t = 0; t < targets.length; t++) {
+                if (targets[t].charAt(0) !== '#') {
+                    return fileNameFor({ result: { item: targets[t] } });
+                }
+            }
+            return '';
+        }
         if (json && Array.isArray(json.results) && json.results.length) {
             item = json.results[0] && json.results[0].item;
         } else if (json && json.result && json.result.item) {
@@ -660,6 +795,9 @@
         next.outputs = old.outputs.slice();
         next.shapeless = old.shapeless.slice();
         next.cooking = old.cooking;
+        if (old.repair) {
+            next.repair = old.repair;
+        }
         var oldLayout = layoutOf(old.mode);
         var newLayout = layoutOf(mode);
         var 旧中心 = isWorkbench(old.mode) ? centerIndex(old.mode) : -1;
@@ -705,6 +843,15 @@
                     }
                     next.cells[位] = old.shapeless[s];
                     位++;
+                }
+            }
+        } else if (newLayout === 'repair' && oldLayout !== 'repair') {
+            // 切到修理台：把第一份材料当目标，其余材料原样留在材料行里
+            var 来源 = oldLayout === 'grid' ? old.cells : old.shapeless;
+            for (var q = 0; q < 来源.length; q++) {
+                if (!isEmptyCell(来源[q])) {
+                    next.cells[0] = 来源[q];
+                    break;
                 }
             }
         }
