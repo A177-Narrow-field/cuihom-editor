@@ -504,6 +504,7 @@
             ? ('工匠台配方编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
             : '';
         $('ver').dataset.clickable = info.version ? '1' : '';
+        $('checkUpdate').hidden = !info.version;
         var version = info.vanilla_version || '';
         $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
         $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
@@ -1660,6 +1661,9 @@
             }
         });
         $('updateNow').addEventListener('click', runUpdate);
+        $('checkUpdate').addEventListener('click', function () {
+            checkUpdate(true);
+        });
         $('updateLater').addEventListener('click', function () {
             $('updateBar').hidden = true;
         });
