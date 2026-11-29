@@ -18,8 +18,6 @@
         browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
         brush: null,
         altMode: false,
-        // 点了「目标」里那个 + 框之后，下一次点物品是“添一种”，不是“换掉”
-        appendNext: false,
         brushMode: false,
         source: null,
         nameAuto: true,
@@ -457,12 +455,15 @@
                         '<button data-action="remove-alt" data-index="' + index + '">×</button></span>');
                 });
             }
-            html.push('<label class="dim">数量 <input type="number" id="cellCount" min="1" max="64" value="' +
-                (cell.count || 1) + '"></label>');
-            html.push('<button data-action="count" data-step="-10">−10</button>');
-            html.push('<button data-action="count" data-step="-1">−1</button>');
-            html.push('<button data-action="count" data-step="1">+1</button>');
-            html.push('<button data-action="count" data-step="10">+10</button>');
+            // 目标槽本来就只放一个（有耐久的还堆不起来），别给数量
+            if (!一排框) {
+                html.push('<label class="dim">数量 <input type="number" id="cellCount" min="1" max="64" value="' +
+                    (cell.count || 1) + '"></label>');
+                html.push('<button data-action="count" data-step="-10">−10</button>');
+                html.push('<button data-action="count" data-step="-1">−1</button>');
+                html.push('<button data-action="count" data-step="1">+1</button>');
+                html.push('<button data-action="count" data-step="10">+10</button>');
+            }
             html.push('<button data-action="clear-slot" class="danger">清空</button>');
             html.push('<span class="hint">' + (一排框
                 ? '点目标里的「+」再点右边物品就多添一种；Ctrl+点某个物品单独删掉它'
@@ -928,8 +929,8 @@
             return;
         }
         var sel = state.data.sel;
-        if (state.appendNext) {
-            state.appendNext = false;
+        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就 Ctrl+点
+        if (core.layoutOf(state.data.mode) === 'repair' && sel.kind === 'cell') {
             asAlternative = true;
         }
         if (sel.kind === 'out') {
@@ -1271,7 +1272,6 @@
                 var alt = box.getAttribute('data-alt');
                 if (alt === 'add') {
                     selectTarget(kind, target);
-                    state.appendNext = true;
                     $('banner').textContent = '点右边的物品，就能给目标再添一种';
                     return;
                 }
@@ -2337,6 +2337,10 @@
     function nudgeCount(kind, index, delta, step) {
         if (kind === 'center') {
             nudgeCenter(delta, step);
+            return;
+        }
+        // 修理台的目标只有一个，不讲数量，滚轮别去改它
+        if (core.layoutOf(state.data.mode) === 'repair' && kind === 'cell') {
             return;
         }
         var cell = cellAt(kind, index);
