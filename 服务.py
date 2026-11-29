@@ -595,6 +595,84 @@ class Editor:
             result["root"] = space.root
             return result
 
+    def 删除(self, payload):
+        """删掉工作区里那个已经存在的 json（界面上"删除"按钮长按 1 秒后走这里）。"""
+        with self.锁:
+            rel = str(payload.get("rel") or "").replace("\\", "/").strip("/")
+            if not rel:
+                raise 工作区模块.工作区错误(400, "没给要删的文件")
+            space = self.找工作区(str(payload.get("root") or ""))
+            if space is None:
+                hits = [item for item in self.工作区们
+                        if any(entry["rel"] == rel for entry in item.清单)]
+                space = hits[0] if hits else (self.工作区们[0] if self.工作区们 else None)
+            if space is None:
+                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            return space.删除(rel)
+
+    def 另存为(self, payload):
+        """弹系统「另存为」框，把当前 json 写到玩家选的位置。
+
+        选在工作区 data 下就当成那一条配方（存完能接着覆盖、列表里也更新）；
+        选在别处就是个普通 json 文件，工作区不动。取消返回 {"ok": False, "cancel": True}。
+        """
+        raw = payload.get("json")
+        if not isinstance(raw, dict):
+            raise 工作区模块.工作区错误(400, "内容不是 JSON 对象")
+        种类 = "loot" if payload.get("kind") == "loot" else "recipe"
+        with self.锁:
+            space = self.找工作区(str(payload.get("root") or ""))
+            if space is None and self.工作区们:
+                space = self.工作区们[0]
+            if space is None:
+                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            默认 = str(payload.get("rel") or "").replace("\\", "/").strip("/")
+            # 默认位置依次退：正在编辑的那个文件 → 按 ns/folder/名字算 → 干脆 new_recipe.json
+            # （名字里带中文之类不合法字符时，后两级保证还能打开对话框）
+            试法 = []
+            if 默认:
+                试法.append(lambda: space._检查相对路径(默认))
+            试法.append(lambda: space._新路径(payload, 种类))
+            试法.append(lambda: space._新路径(
+                dict(payload, ns="cuihom", folder="", name="new_" + 种类), 种类))
+            默认绝对 = ""
+            for 试 in 试法:
+                try:
+                    默认绝对 = space._路径(试())
+                    break
+                except 工作区模块.工作区错误:
+                    continue
+            if not 默认绝对:
+                raise 工作区模块.工作区错误(400, "算不出默认的保存位置")
+            基准 = os.path.realpath(space._数据根())
+        # 对话框在锁外面弹：万一玩家半天不选，别把整个编辑器卡住
+        选中 = _在子进程里选文件夹("保存 json 到…", os.path.dirname(默认绝对), "save",
+                                    os.path.basename(默认绝对))
+        if not 选中:
+            return {"ok": False, "cancel": True}
+        真 = os.path.realpath(选中)
+        if 真.startswith(基准 + os.sep):
+            rel = os.path.relpath(真, 基准).replace(os.sep, "/")
+            try:
+                rel = space._检查相对路径(rel)
+            except 工作区模块.工作区错误:
+                rel = ""
+            if rel:
+                with self.锁:
+                    result = space.保存({"json": raw, "rel": rel, "kind": 种类}, overwrite=True)
+                    result["root"] = space.root
+                result["path"] = 选中
+                result["inside"] = True
+                return result
+        # 工作区外面（或者不在 recipes / loot_tables 目录下）：就是个普通文件
+        os.makedirs(os.path.dirname(选中), exist_ok=True)
+        temp = 选中 + ".tmp"
+        with open(temp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(raw, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(temp, 选中)
+        return {"ok": True, "path": 选中, "rel": "", "inside": False}
+
     # ---- 物品 ----
 
     def items(self, refresh=False):
@@ -722,12 +800,13 @@ def 结束选文件夹():
     _选文件夹子进程.clear()
 
 
-def _在子进程里选文件夹(标题, 初始目录, 模式="folder"):
+def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):
     """在子进程里弹原生对话框，父进程只读结果。
 
     为什么要多开一个进程：IFileOpenDialog 走的是 ctypes + COM 虚表调用，
     万一某个系统上虚表对不上，崩的是那个子进程，编辑器和正在改的配方都还在。
     结果写到临时文件里读回来——打包成窗口程序后子进程没有 stdout。
+    模式：folder 选文件夹、file 选文件、save 另存为。
     """
     # 连点两下按钮不该弹出两个窗
     if not _选文件夹锁.acquire(blocking=False):
@@ -736,11 +815,13 @@ def _在子进程里选文件夹(标题, 初始目录, 模式="folder"):
     os.close(handle)
     proc = None
     try:
-        开关 = "--pick-file" if 模式 == "file" else "--pick-folder"
+        开关 = {"file": "--pick-file", "save": "--save-file"}.get(模式, "--pick-folder")
         if getattr(sys, "frozen", False):
             args = [sys.executable, 开关, result_path, 标题, 初始目录]
         else:
             args = [sys.executable, _启动器路径(), 开关, result_path, 标题, 初始目录]
+        if 模式 == "save":
+            args.append(默认名 or "")
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         proc = subprocess.Popen(args, creationflags=flags, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.DEVNULL)
@@ -972,6 +1053,10 @@ class Handler(BaseHTTPRequestHandler):
                                      overwrite=bool(body.get("overwrite")),
                                      auto_suffix=bool(body.get("auto_suffix")))
                 return self.send_json(result)
+            if route == "/api/save-as":
+                return self.send_json(EDITOR.另存为(body))
+            if route == "/api/delete":
+                return self.send_json(EDITOR.删除(body))
             return self.send_error(404, "没有这个地址：%s" % route)
         except 工作区模块.工作区错误 as error:
             return self.send_json(dict({"error": error.message}, **(error.extra if hasattr(error, "extra") else {})),

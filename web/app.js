@@ -706,6 +706,8 @@
     }
 
     function renderSaveButtons() {
+        var 有文件 = isLootMode() ? !!lootEdit.rel : !!(state.source && state.source.rel);
+        $('deleteFile').hidden = !有文件;
         if (isLootMode()) {
             $('overwrite').hidden = !lootEdit.rel;
             $('overwrite').textContent = lootEdit.rel
@@ -716,6 +718,92 @@
         $('overwrite').hidden = !(source && source.rel);
         $('overwrite').textContent = source && source.rel
             ? '覆盖 ' + source.rel.split('/').pop() : '覆盖原配方';
+    }
+
+    // 删除按钮要删的是哪个文件：编辑页里当前绑定在工作区上的那个
+    function 删除目标() {
+        if (isLootMode()) {
+            return { rel: lootEdit.rel || '', root: lootEdit.root || '', kind: 'loot' };
+        }
+        return {
+            rel: (state.source && state.source.rel) || '',
+            root: (state.source && state.source.root) || '',
+            kind: 'recipe'
+        };
+    }
+
+    function 执行删除(目标) {
+        $('quitText').textContent = '正在删除…';
+        $('holdBox').hidden = true;
+        postJson('/api/delete', 目标).then(function (result) {
+            $('quitModal').hidden = true;
+            if (result.status === 200 && result.data.ok) {
+                $('banner').textContent = '已删除文件：' + result.data.rel + '（连文件一起删了）';
+                if (isLootMode()) {
+                    lootEdit.rel = '';
+                    lootEdit.root = '';
+                    lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
+                    state.lootSel = null;
+                    loadLoot(false);
+                } else {
+                    state.source = null;
+                    state.data = core.createState(state.data.mode);
+                    state.nameAuto = true;
+                }
+                renderAll();
+                return;
+            }
+            $('banner').textContent = '删除失败：' +
+                ((result.data && result.data.error) || result.status);
+        }).catch(function (error) {
+            $('quitModal').hidden = true;
+            $('banner').textContent = '删除失败：' + error.message;
+        });
+    }
+
+    // 「保存」= 弹系统另存为框；默认位置就是工作区里算好的那个路径
+    function 另存为() {
+        var payload = savePayload('');
+        if (isLootMode()) {
+            payload.rel = lootEdit.rel || '';
+        } else {
+            payload.rel = (state.source && state.source.rel) || '';
+        }
+        postJson('/api/save-as', payload).then(function (result) {
+            var 数据 = result.data || {};
+            if (result.status === 200 && 数据.ok) {
+                $('banner').textContent = '已保存：' + (数据.rel || 数据.path);
+                if (数据.inside && 数据.rel) {
+                    if (isLootMode()) {
+                        lootEdit.rel = 数据.rel;
+                        lootEdit.root = 数据.root || lootEdit.root;
+                        var info = 拆战利品路径(数据.rel);
+                        lootEdit.name = info.name || lootEdit.name;
+                        $('name').value = lootEdit.name;
+                        if (info.folder) {
+                            $('lootFolder').value = info.folder;
+                        }
+                        $('lootWhere').textContent = '存到 ' + 数据.rel;
+                        loadLoot(false);
+                    } else {
+                        state.source = { src: 'project', rel: 数据.rel, id: 数据.id,
+                            root: 数据.root || '' };
+                        loadRecipes(false).then(function () {
+                            renderRecipeList();
+                        });
+                    }
+                }
+                renderSaveButtons();
+                return;
+            }
+            if (数据.cancel) {
+                $('banner').textContent = '没选位置，这次没存';
+                return;
+            }
+            $('banner').textContent = '保存失败：' + (数据.error || result.status);
+        }).catch(function (error) {
+            $('banner').textContent = '保存失败：' + error.message;
+        });
     }
 
     function doSave(payload) {
@@ -802,7 +890,7 @@
         $('cookingPanel').hidden = looty ? true : $('cookingPanel').hidden;
         $('repairPanel').hidden = looty ? true : $('repairPanel').hidden;
         if (looty) {
-            $('reset').textContent = '清空这张表';
+            $('reset').textContent = '清空';
             renderLootEdit();
             updateJson();
             renderSaveButtons();
@@ -2002,8 +2090,18 @@
             updateJson();
         });
 
-        $('save').addEventListener('click', function () {
-            doSave(savePayload(''));
+        // 保存 = 弹「另存为」，位置自己挑（默认落在工作区算好的那个路径，回车就是老习惯）
+        $('save').addEventListener('click', 另存为);
+        // 删除：点一下只弹确认，按住 1 秒才真的连同文件删掉
+        $('deleteFile').addEventListener('click', function () {
+            var 目标 = 删除目标();
+            if (!目标.rel) {
+                return;
+            }
+            按住确认('删除这个文件？',
+                '会把工作区里的 ' + 目标.rel + ' 删掉——文件一起没了，不是只从界面上移除。\n' +
+                '删掉以后想回来只能去 git 或回收站找。\n\n按住下面的按钮 1 秒才真删。',
+                1000, function () { 执行删除(目标); });
         });
         $('overwrite').addEventListener('click', function () {
             if (isLootMode()) {
@@ -2036,17 +2134,6 @@
 
         $('copy').addEventListener('click', function () {
             copyText($('jsonOut').textContent);
-        });
-        $('download').addEventListener('click', function () {
-            var name = (state.data.name || 'recipe').trim() || 'recipe';
-            var blob = new Blob([$('jsonOut').textContent + '\n'], { type: 'application/json' });
-            var link = document.createElement('a');
-            link.href = URL.createObjectURL(blob);
-            link.download = name + '.json';
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
-            setTimeout(function () { URL.revokeObjectURL(link.href); }, 2000);
         });
         $('reset').addEventListener('click', function () {
             var mode = state.data.mode;
@@ -2913,8 +3000,23 @@
     // ==================== 卸载 ====================
 
     // 两步：先点“继续”确认一次，再按住按钮 3 秒才算真的卸载（防手滑）
-    var 按住 = { 按下: false, 定时: 0, 起: 0 };
-    var 按住毫秒 = 3000;
+    // 删除文件也用这套：点一下弹框，按住 1 秒才动手
+    var 按住 = { 按下: false, 定时: 0, 起: 0, 动作: null, 毫秒: 3000 };
+
+    // 弹一个"按住才算数"的框；动作在按满 毫秒 后执行
+    function 按住确认(标题, 文本, 毫秒, 动作) {
+        停表();
+        按住.动作 = 动作;
+        按住.毫秒 = Math.max(200, parseInt(毫秒, 10) || 1000);
+        $('quitTitle').textContent = 标题;
+        $('quitText').textContent = 文本;
+        $('quitYes').hidden = true;
+        $('quitNo').hidden = false;
+        $('quitNo').textContent = '取消';
+        $('holdBox').hidden = false;
+        $('holdFill').style.width = '0%';
+        $('quitModal').hidden = false;
+    }
 
     function 打开卸载() {
         $('quitTitle').textContent = '卸载工匠编辑器';
@@ -2935,6 +3037,8 @@
         $('quitYes').hidden = true;
         $('quitNo').textContent = '取消';
         $('holdBox').hidden = false;
+        按住.动作 = 执行卸载;
+        按住.毫秒 = 3000;
     }
 
     function 停表() {
@@ -2955,11 +3059,15 @@
         按住.按下 = true;
         按住.起 = Date.now();
         按住.定时 = setInterval(function () {
-            var 比例 = Math.min(1, (Date.now() - 按住.起) / 按住毫秒);
+            var 比例 = Math.min(1, (Date.now() - 按住.起) / 按住.毫秒);
             $('holdFill').style.width = Math.round(比例 * 100) + '%';
             if (比例 >= 1) {
+                var 动作 = 按住.动作;
                 停表();
-                执行卸载();
+                按住.动作 = null;
+                if (动作) {
+                    动作();
+                }
             }
         }, 40);
     }

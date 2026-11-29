@@ -164,14 +164,14 @@ class 原版jar:
     整合包里的模组）都不满足。
     """
 
-    def __init__(self, 游戏目录, 显式路径="", 允许gradle兜底=True):
+    def __init__(self, 游戏目录, 显式路径="", 允许gradle兜底=True, 工作区目录=""):
         self.路径 = ""
         self.版本 = ""
         self._jar = None
         self._names = None
         self._lock = threading.RLock()
         explicit = (显式路径 or os.environ.get("CUIHOM_CLIENT_JAR", "")).strip()
-        for candidate in self._候选(游戏目录, explicit, 允许gradle兜底)[:12]:
+        for candidate in self._候选(游戏目录, explicit, 允许gradle兜底, 工作区目录)[:12]:
             if self._探测(candidate):
                 self.路径 = candidate
                 self.版本 = self._读版本(candidate)
@@ -196,33 +196,47 @@ class 原版jar:
         return match.group(0) if match else ""
 
     @staticmethod
-    def _候选(游戏目录, 显式路径, 允许gradle兜底=True):
+    def _版本目录候选(base):
+        """<base>/versions/<名字>/<任意>.jar 里挑客户端 jar 候选，按"像 1.20.1"和大小排。
+
+        大小只用来排序（原版 jar 二十多兆，Forge 补丁 jar 只有几十 K），
+        到底是不是客户端 jar 由 _探测 说了算。
+        """
+        versions = os.path.join(base, "versions") if base else ""
+        if not versions or not os.path.isdir(versions):
+            return []
+        found = []
+        try:
+            for name in os.listdir(versions):
+                folder = os.path.join(versions, name)
+                if not os.path.isdir(folder):
+                    continue
+                for jar_name in os.listdir(folder):
+                    if not jar_name.lower().endswith(".jar"):
+                        continue
+                    path = os.path.join(folder, jar_name)
+                    try:
+                        size = os.path.getsize(path)
+                    except OSError:
+                        continue
+                    found.append((0 if "1.20.1" in name else 1, -size, path))
+        except OSError:
+            return []
+        found.sort()
+        return [path for _a, _b, path in found]
+
+    @staticmethod
+    def _候选(游戏目录, 显式路径, 允许gradle兜底=True, 工作区目录=""):
         out = []
         if 显式路径 and os.path.isfile(显式路径):
             out.append(显式路径)
-        versions = os.path.join(游戏目录, "versions") if 游戏目录 else ""
-        if versions and os.path.isdir(versions):
-            found = []
-            try:
-                for name in os.listdir(versions):
-                    folder = os.path.join(versions, name)
-                    if not os.path.isdir(folder):
-                        continue
-                    for jar_name in os.listdir(folder):
-                        if not jar_name.lower().endswith(".jar"):
-                            continue
-                        path = os.path.join(folder, jar_name)
-                        try:
-                            size = os.path.getsize(path)
-                        except OSError:
-                            continue
-                        # 大小只用来排序（原版 jar 二十多兆，Forge 补丁 jar 只有几十 K），
-                        # 到底是不是客户端 jar 由 _探测 说了算
-                        found.append((0 if "1.20.1" in name else 1, -size, path))
-            except OSError:
-                found = []
-            found.sort()
-            out.extend(path for _a, _b, path in found)
+        out.extend(原版jar._版本目录候选(游戏目录))
+        # 工作区本身如果就是一份 .minecraft（或者里面摊着 versions/），也顺手当游戏目录用：
+        # 玩家常把整合包 / .minecraft 当工作区挂进来，就不用再去指定 jar 了
+        for base in (工作区目录, os.path.join(工作区目录, ".minecraft") if 工作区目录 else ""):
+            for path in 原版jar._版本目录候选(base):
+                if path not in out:
+                    out.append(path)
         # 开发机兜底：gradle 缓存里的 client.jar（玩家机器上没有这个目录，等于没这一路）
         if 允许gradle兜底:
             out.extend(原版jar._gradle候选())
@@ -489,7 +503,7 @@ class 资源来源:
         self.游戏目录 = (游戏目录 or "").strip()
         self.工作区目录 = (工作区目录 or "").strip()
         self.原版索引 = 原版索引(self.游戏目录, 允许gradle兜底)
-        self.原版jar = 原版jar(self.游戏目录, 客户端jar, 允许gradle兜底)
+        self.原版jar = 原版jar(self.游戏目录, 客户端jar, 允许gradle兜底, self.工作区目录)
         self.模组 = 模组资源(os.path.join(self.游戏目录, "mods") if self.游戏目录 else "")
         self.缓存 = 限量缓存()
         self.语言表 = {}

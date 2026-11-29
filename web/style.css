@@ -271,6 +271,20 @@ input[type="number"] { width: 64px; }
 #recipePreview,
 #lootPreview { flex: none; }
 
+/* 标题栏里的小按钮：复制 json 挪到「生成的 json」旁边了 */
+.panel h2 button.mini {
+    font-size: 11px;
+    padding: 1px 8px;
+    margin-left: 8px;
+    vertical-align: middle;
+    background: #232a38;
+    border: 1px solid #3a4356;
+    color: var(--text);
+    border-radius: 6px;
+    cursor: pointer;
+}
+.panel h2 button.mini:hover { background: #2d3648; }
+
 .panel.jsonPanel pre.json {
     flex: 1 1 auto;
     min-height: 60px;
