@@ -238,7 +238,8 @@ input[type="number"] { width: 64px; }
     padding: 10px;
 }
 
-#viewEdit { grid-template-columns: 560px 420px minmax(320px, 1fr); }
+/* 编辑页：左边工作台，中间物品列表（离得近，拖过去顺手），右边生成的 json */
+#viewEdit { grid-template-columns: 560px minmax(320px, 1fr) 400px; }
 #viewBrowse { grid-template-columns: 460px minmax(0, 1fr); }
 /* 战利品表跟配方库一个排法：左边列表，右边上面预览、下面 json */
 #viewLoot { grid-template-columns: 460px minmax(0, 1fr); }
@@ -703,12 +704,14 @@ pre.json { min-height: 120px; flex: 1; }
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 3px 6px;
+    /* 行高放宽一点，免得手一抖点到隔壁那行 */
+    min-height: 38px;
+    padding: 6px 8px;
     border-radius: 6px;
     cursor: pointer;
 }
 .item:hover { background: var(--panel-2); }
-.item img { width: 24px; height: 24px; image-rendering: pixelated; flex: none; }
+.item img { width: 26px; height: 26px; image-rendering: pixelated; flex: none; }
 .item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .id { color: var(--dim); font-size: 11px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .tagmark { width: 24px; text-align: center; color: var(--center); font-weight: 700; }
@@ -772,6 +775,14 @@ pre.json { min-height: 120px; flex: 1; }
 }
 
 .item .taghint { color: var(--warn); font-size: 11px; white-space: nowrap; }
+
+/* 右边列表里选中的物品：等你去点左边的格子 */
+.item.on {
+    outline: 1px solid var(--accent);
+    background: #24304a;
+    border-radius: 5px;
+}
+.item[draggable="true"] { cursor: grab; }
 
 .help { margin: 0; padding-left: 16px; color: var(--dim); line-height: 1.8; }
 .help li { margin: 0; }
