@@ -7,7 +7,7 @@
 安装包脚本读它填 AppVersion，所以别改格式。
 """
 
-版本 = "1.2.0"
+版本 = "1.2.1"
 名称 = "工匠台配方编辑器"
 英文名 = "Cuihom Recipe Editor"
 作者 = "A177-Narrow-field"
