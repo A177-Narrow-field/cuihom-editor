@@ -2,7 +2,7 @@
 
 Minecraft 1.20.1 萃纮模组的配方编辑器：5×5 格子摆好，右边实时出 json，直接写回数据包。
 
-[![下载](https://img.shields.io/badge/下载-Windows%20安装包-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases/latest/download/Cuihom-RecipeEditor-Setup.exe)
+[![下载](https://img.shields.io/badge/下载-Windows%20安装包-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases/latest/download/Cuihom-Editor-Setup.exe)
 
 [![release](https://img.shields.io/github/v/release/A177-Narrow-field/cuihom-recipe-editor?label=release)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases)
 [![downloads](https://img.shields.io/github/downloads/A177-Narrow-field/cuihom-recipe-editor/total?label=downloads)](https://github.com/A177-Narrow-field/cuihom-recipe-editor/releases)
@@ -30,7 +30,7 @@ pip install -r requirements.txt
 python 启动器.py
 ```
 
-仓库里只有程序本身；打包、测试、生成图标、安装包脚本在仓库外的 `配方编辑器开发工具\`，
+仓库里只有程序本身；打包、测试、生成图标、安装包脚本在仓库外的 `工匠编辑器开发工具\`，
 发版跑那里的 `发布.py`（打包 + 推 tag + 传 Release 一条龙）。
 
 ## 许可证

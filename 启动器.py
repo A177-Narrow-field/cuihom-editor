@@ -40,7 +40,15 @@ def _标题():
 def _日志路径():
     """只用标准库算日志路径：连配置模块都没导进来的时候也能记下案发现场。"""
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
-    return os.path.join(base, "Cuihom配方编辑器", "启动日志.txt")
+    旧 = os.path.join(base, "Cuihom配方编辑器")
+    新 = os.path.join(base, "Cuihom工匠编辑器")
+    # 改名前的配置目录先搬过来，免得玩家的工作区列表和日志丢了
+    if os.path.isdir(旧) and not os.path.exists(新):
+        try:
+            os.replace(旧, 新)
+        except OSError:
+            pass
+    return os.path.join(新, "启动日志.txt")
 
 
 def _写盘(文本, 模式):
@@ -189,6 +197,14 @@ def _跑():
     return 0
 
 
+def _卸载助手模式(argv):
+    """更新.卸载() 会起一个同程序的助手进程，等主进程退干净后再调卸载器。"""
+    import 更新
+    if len(argv) > 2 and argv[1] == 更新.卸载助手参数:
+        return 0 if 更新.执行卸载助手(argv[2], argv[3] if len(argv) > 3 else 6) else 1
+    return None
+
+
 def main():
     try:
         return _跑()
@@ -207,5 +223,8 @@ def main():
 
 
 if __name__ == "__main__":
+    _卸载 = _卸载助手模式(sys.argv)
+    if _卸载 is not None:
+        sys.exit(_卸载)
     _模式 = _选文件夹模式(sys.argv)
     sys.exit(main() if _模式 is None else _模式)
