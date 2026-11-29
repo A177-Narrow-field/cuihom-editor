@@ -790,6 +790,23 @@ pre.json { min-height: 120px; flex: 1; }
 .helpToggle:hover { color: #fff; }
 .helpPanel .help { margin: 8px 0 0; }
 
+/* 列表头上那种「▸ 筛选」「▸ 怎么用？」的折叠小标题 */
+.foldHead {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--dim);
+    font-family: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+}
+.foldHead:hover { color: #fff; }
+
+/* 收在「筛选」下面的那坨按钮：hidden 必须真的不显示（别用行内 display 盖掉） */
+#lootFilterBox { display: flex; flex-direction: column; gap: 6px; }
+#lootFilterBox[hidden] { display: none; }
+
 /* 预览里的小按钮，比如配方纸那行的「复制指令」 */
 .cmdCopy {
     margin-left: 6px;
