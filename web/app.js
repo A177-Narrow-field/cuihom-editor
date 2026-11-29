@@ -67,9 +67,11 @@
         return url ? '<img src="' + esc(url) + '" alt="">' : '<span class="tagmark">?</span>';
     }
 
-    // 一格里的图标：一种就画大的；好几种“任意一种”就全部排出来（最多 9 个），
-    // 不再只画第一个再挂个 +N
-    function slotInner(cell) {
+    // 一格里的图标：一种就画大的；好几种“任意一种”就一个物品一个框摆开。
+    // 扁平槽（目标/原料/中心格/预览）地方够，全部摆成一排；格子里的位置固定，
+    // 只放前 4 个（2×2），剩下的用 +N 标，选中的时候操作栏里能看到全部。
+    function slotInner(cell, opts) {
+        opts = opts || {};
         var items = cell && cell.items ? cell.items : [];
         if (!items.length) {
             return '';
@@ -77,8 +79,13 @@
         var html;
         if (items.length === 1) {
             html = iconMark(items[0]);
+        } else if (opts.strip) {
+            html = '<span class="strip">' +
+                items.map(function (id) {
+                    return '<i>' + iconMark(id) + '</i>';
+                }).join('') + '</span>';
         } else {
-            var shown = items.slice(0, 9);
+            var shown = items.slice(0, 4);
             html = '<span class="mini n' + shown.length + '">' +
                 shown.map(function (id) {
                     return '<i>' + iconMark(id) + '</i>';
@@ -130,9 +137,9 @@
         if (!first) {
             classes.push('empty');
         } else {
-            inner = slotInner(cell);
+            inner = slotInner(cell, { strip: !!opts.strip });
             if (items.length > 1) {
-                classes.push('multi');
+                classes.push(opts.strip ? 'multi wide' : 'multi');
             }
         }
         var attrs = [];
@@ -261,9 +268,9 @@
         }
         var inner = '';
         if (cell && cell.items.length) {
-            inner = slotInner(cell);
+            inner = slotInner(cell, { strip: true });
             if (cell.items.length > 1) {
-                classes.push('multi');
+                classes.push('multi', 'wide');
             }
         }
         slot.className = classes.join(' ');
@@ -310,7 +317,7 @@
         for (var i = 0; i < core.slotCount(mode); i++) {
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
             var box = slotNode(state.data.cells[i], {
-                kind: 'cell', index: i, selected: chosen
+                kind: 'cell', index: i, selected: chosen, strip: true
             });
             html += layout === 'repair' ? box
                 : '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
@@ -978,7 +985,7 @@
             json.ingredients.forEach(function (entry) {
                 var ids = core.ingredientIds(entry.ingredient || entry);
                 html += '<div class="shapeless-row">' +
-                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, {}) : '') +
+                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, { strip: true }) : '') +
                     '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
                     '<span class="hint">×' + (entry.count || 1) + '</span></div>';
             });
@@ -988,7 +995,7 @@
         if (json.ingredient && !Array.isArray(json.ingredients)) {
             var cookIds = core.ingredientIds(json.ingredient);
             html += '<div class="hint" style="margin:6px 0 4px">原料</div>' +
-                slotNode({ items: cookIds, count: 1 }, {}) + cookMeta(json);
+                slotNode({ items: cookIds, count: 1 }, { strip: true }) + cookMeta(json);
         }
         // 锻造台：模板 / 基座 / 附加
         if (json.template || json.base || json.addition) {
@@ -999,7 +1006,7 @@
             smithSlots.forEach(function (pair) {
                 var ids = core.ingredientIds(pair[1]);
                 html += '<div class="slot-box"><div class="slot-label">' + pair[0] +
-                    '</div>' + (ids.length ? slotNode({ items: ids, count: 1 }, {}) : '') +
+                    '</div>' + (ids.length ? slotNode({ items: ids, count: 1 }, { strip: true }) : '') +
                     '</div>';
             });
             html += '</div>';
@@ -1010,19 +1017,20 @@
                 (json.center.inherit ? '（继承）' : '') +
                 (json.center.consume === false ? '（不消耗）' : '') + ' ×' +
                 (json.center.count || 1) + '</div>' +
-                slotNode({ items: centerIds, count: json.center.count || 1 }, { cls: 'center' });
+                slotNode({ items: centerIds, count: json.center.count || 1 },
+                    { cls: 'center', strip: true });
         }
         // 修理台：没有产物，画目标 + 材料 + 每份修多少
         if (json.type === 'cuihom:repair') {
             var targets = core.ingredientIds(json.target);
             html += '<div class="pv-block"><div class="pv-title">目标 · 要修的东西</div>' +
-                slotNode({ items: targets, count: 1 }, {}) + '</div>';
+                slotNode({ items: targets, count: 1 }, { strip: true }) + '</div>';
             html += '<div class="pv-block"><div class="pv-title">材料 · 一份消耗多少</div>' +
                 '<div class="shapeless-list">';
             (json.materials || []).forEach(function (entry) {
                 var ids = core.ingredientIds(entry.ingredient || entry);
                 html += '<div class="shapeless-row">' +
-                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, {}) : '') +
+                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, { strip: true }) : '') +
                     '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
                     '<span class="hint">×' + (entry.count || 1) + '</span></div>';
             });
