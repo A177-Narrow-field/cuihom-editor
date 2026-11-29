@@ -83,7 +83,7 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     line-height: 1;
     color: var(--dim);
     text-decoration: underline;
-    text-decoration-style: dotted;
+    text-underline-offset: 2px;
     cursor: pointer;
 }
 
