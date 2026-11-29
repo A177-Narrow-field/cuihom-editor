@@ -595,6 +595,20 @@ pre.json { min-height: 120px; flex: 1; }
 
 .help { margin: 0; padding-left: 16px; color: var(--dim); line-height: 1.8; }
 .help li { margin: 0; }
+
+/* 「怎么用」平时收成一行小字，点开才展开 */
+.helpPanel { padding: 8px 12px; }
+.helpToggle {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--dim);
+    font-family: inherit;
+    font-size: 12px;
+    cursor: pointer;
+}
+.helpToggle:hover { color: #fff; }
+.helpPanel .help { margin: 8px 0 0; }
 .err { color: var(--bad); }
 .ok { color: var(--ok); }
 

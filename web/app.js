@@ -914,6 +914,33 @@
         })).slice(0, 20);
     }
 
+    // 右键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
+    function 右键取物(holder, event) {
+        var kind = holder.getAttribute('data-kind');
+        var raw = holder.getAttribute('data-index');
+        var index = kind === 'center' ? 0 : (parseInt(raw, 10) || 0);
+        var id = null;
+        if (kind === 'out') {
+            var out = state.data.outputs[index];
+            id = out && out.id;
+        } else {
+            var cell = cellAt(kind, index);
+            var items = cell && cell.items ? cell.items : [];
+            var box = event.target.closest('i[data-alt]');
+            var alt = box ? box.getAttribute('data-alt') : '';
+            id = alt && alt !== 'add' ? items[parseInt(alt, 10)] : items[0];
+        }
+        if (!id) {
+            return;
+        }
+        state.brush = id;
+        state.brushMode = true;
+        pushRecent(id);
+        renderTools();
+        renderPicker();
+        $('banner').textContent = '画笔：' + displayName(id) + '，点格子就填它；再点一次「画笔」关掉';
+    }
+
     function assign(id, asAlternative) {
         if (isLootMode()) {
             if (!state.lootSel) {
@@ -1468,6 +1495,21 @@
             state.data.shapeless.push(null);
             state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
             renderAll();
+        });
+
+        $('helpToggle').addEventListener('click', function () {
+            var list = $('helpList');
+            list.hidden = !list.hidden;
+            this.textContent = list.hidden ? '怎么用？' : '怎么用？（收起）';
+        });
+        // 右键点左边已经放好的物品：直接拿它当画笔，省得去右边列表里翻
+        document.addEventListener('contextmenu', function (event) {
+            var holder = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
+            if (!holder) {
+                return;
+            }
+            event.preventDefault();
+            右键取物(holder, event);
         });
 
         $('search').addEventListener('input', function () {
