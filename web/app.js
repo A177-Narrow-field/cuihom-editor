@@ -18,6 +18,8 @@
         browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
         brush: null,
         altMode: false,
+        // 点了「目标」里那个 + 框之后，下一次点物品是“添一种”，不是“换掉”
+        appendNext: false,
         brushMode: false,
         source: null,
         nameAuto: true,
@@ -68,28 +70,30 @@
     }
 
     // 一格里的图标：一种就画大的；好几种“任意一种”就一个物品一个框摆开。
-    // 扁平槽（目标/原料/中心格/预览）地方够，全部摆成一排；格子里的位置固定，
-    // 只放前 4 个（2×2），剩下的用 +N 标，选中的时候操作栏里能看到全部。
+    // 扁平槽（目标/原料/中心格/预览）地方够，全部摆成一排，图标上带名字，好单独认出每一个；
+    // 格子里的位置固定，只放前 4 个（2×2），剩下的用 +N 标
     function slotInner(cell, opts) {
         opts = opts || {};
         var items = cell && cell.items ? cell.items : [];
         if (!items.length) {
             return '';
         }
+        function 框(id, index, clickable) {
+            return '<i' + (clickable ? ' data-alt="' + index + '"' : '') +
+                ' title="' + esc(displayName(id)) + '">' + iconMark(id) + '</i>';
+        }
         var html;
-        if (items.length === 1) {
-            html = iconMark(items[0]);
-        } else if (opts.strip) {
+        if (opts.strip && (items.length > 1 || opts.add)) {
             html = '<span class="strip">' +
-                items.map(function (id) {
-                    return '<i>' + iconMark(id) + '</i>';
-                }).join('') + '</span>';
+                items.map(function (id, index) { return 框(id, index, true); }).join('') +
+                (opts.add ? '<i class="add" data-alt="add" title="点这里再点右边的物品，多添一种">+</i>' : '') +
+                '</span>';
+        } else if (items.length === 1) {
+            html = iconMark(items[0]);
         } else {
             var shown = items.slice(0, 4);
             html = '<span class="mini n' + shown.length + '">' +
-                shown.map(function (id) {
-                    return '<i>' + iconMark(id) + '</i>';
-                }).join('') + '</span>';
+                shown.map(function (id) { return 框(id, 0, false); }).join('') + '</span>';
             if (items.length > shown.length) {
                 html += '<span class="alt">+' + (items.length - shown.length) + '</span>';
             }
@@ -137,9 +141,12 @@
         if (!first) {
             classes.push('empty');
         } else {
-            inner = slotInner(cell, { strip: !!opts.strip });
-            if (items.length > 1) {
-                classes.push(opts.strip ? 'multi wide' : 'multi');
+            inner = slotInner(cell, { strip: !!opts.strip, add: !!opts.add });
+            if (items.length > 1 || (opts.strip && opts.add)) {
+                classes.push('multi');
+                if (opts.strip) {
+                    classes.push('wide');
+                }
             }
         }
         var attrs = [];
@@ -316,8 +323,10 @@
         var html = '';
         for (var i = 0; i < core.slotCount(mode); i++) {
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
+            // 修理台的目标可以有很多种“任意一种”，给个 + 框，点一下再点物品就能添
             var box = slotNode(state.data.cells[i], {
-                kind: 'cell', index: i, selected: chosen, strip: true
+                kind: 'cell', index: i, selected: chosen, strip: true,
+                add: layout === 'repair'
             });
             html += layout === 'repair' ? box
                 : '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
@@ -435,14 +444,19 @@
                 html.push('<button data-action="clear-slot" class="danger">清空</button>');
             }
         } else {
-            html.push('<span class="name">' + esc(displayName(items[0])) + '</span>');
-            items.forEach(function (id, index) {
-                if (index === 0) {
-                    return;
-                }
-                html.push('<span class="chip">' + esc(displayName(id)) +
-                    '<button data-action="remove-alt" data-index="' + index + '">×</button></span>');
-            });
+            // 修理台的目标已经一个物品一个框摆在上面了，操作栏别再列一遍
+            var 一排框 = core.layoutOf(state.data.mode) === 'repair' && sel.kind === 'cell';
+            html.push('<span class="name">' + esc(displayName(items[0])) +
+                (items.length > 1 && 一排框 ? ' 等 ' + items.length + ' 种' : '') + '</span>');
+            if (!一排框) {
+                items.forEach(function (id, index) {
+                    if (index === 0) {
+                        return;
+                    }
+                    html.push('<span class="chip">' + esc(displayName(id)) +
+                        '<button data-action="remove-alt" data-index="' + index + '">×</button></span>');
+                });
+            }
             html.push('<label class="dim">数量 <input type="number" id="cellCount" min="1" max="64" value="' +
                 (cell.count || 1) + '"></label>');
             html.push('<button data-action="count" data-step="-10">−10</button>');
@@ -450,7 +464,9 @@
             html.push('<button data-action="count" data-step="1">+1</button>');
             html.push('<button data-action="count" data-step="10">+10</button>');
             html.push('<button data-action="clear-slot" class="danger">清空</button>');
-            html.push('<span class="hint">点“备选模式”可以给这格加“任意一种”材料</span>');
+            html.push('<span class="hint">' + (一排框
+                ? '点目标里的「+」再点右边物品就多添一种；Ctrl+点某个物品单独删掉它'
+                : '点“备选模式”可以给这格加“任意一种”材料') + '</span>');
         }
         bar.innerHTML = html.join('');
     }
@@ -912,6 +928,10 @@
             return;
         }
         var sel = state.data.sel;
+        if (state.appendNext) {
+            state.appendNext = false;
+            asAlternative = true;
+        }
         if (sel.kind === 'out') {
             var old = state.data.outputs[sel.index] || { count: 1, nbt: '' };
             state.data.outputs[sel.index] = {
@@ -1245,6 +1265,29 @@
             var kind = slot.getAttribute('data-kind');
             var index = slot.getAttribute('data-index');
             var target = kind === 'center' ? 0 : parseInt(index, 10);
+            // 目标那种一排小框：点「+」添一种，Ctrl+点某个小框单独删掉它
+            var box = event.target.closest('.strip i[data-alt]');
+            if (box) {
+                var alt = box.getAttribute('data-alt');
+                if (alt === 'add') {
+                    selectTarget(kind, target);
+                    state.appendNext = true;
+                    $('banner').textContent = '点右边的物品，就能给目标再添一种';
+                    return;
+                }
+                var stripCell = cellAt(kind, target);
+                if ((event.ctrlKey || event.metaKey) && stripCell) {
+                    stripCell.items.splice(parseInt(alt, 10), 1);
+                    if (!stripCell.items.length) {
+                        setCellAt(kind, target, null);
+                    }
+                    renderAll();
+                    updateJson();
+                    return;
+                }
+                selectTarget(kind, target);
+                return;
+            }
             if ((event.ctrlKey || event.metaKey) && cellFilled(kind, target)) {
                 // Ctrl+点直接清空这一格，不用先选中再点“清空”
                 clearTarget(kind, target);
