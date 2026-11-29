@@ -3323,6 +3323,14 @@
             ? '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
               entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
               entry.countMax + '"></label>' : '';
+        // 里面的东西也列出来，不然载入一张"其中一种"的表看着像空的
+        var 子条目 = Array.isArray(entry.raw && entry.raw.children) ? entry.raw.children : [];
+        var 子html = '';
+        if (子条目.length && !可改) {
+            子html = '<div class="loot-kids">里面给：' +
+                子条目.map(子条目说明).join('　') +
+                '<span class="hint">（这一层的物品在 json 里改）</span></div>';
+        }
         return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
             '" data-pool="' + poolIndex + '">' + head +
             '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
@@ -3330,7 +3338,34 @@
             '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' + 概率文本(entry, 总权重) +
             '</span>' + 数量框 +
             '<button data-action="del-entry" data-entry="' + rowIndex + '" title="删掉这条">×</button>' +
-            (可改 ? 附加条(entry, rowIndex) : '') + '</div>';
+            (可改 ? 附加条(entry, rowIndex) : '') + 子html + '</div>';
+    }
+
+    // 子条目（alternatives / group 里的东西）说成一句短的：图标 + 名字 ×数量
+    function 子条目说明(raw) {
+        var 条 = LootCore.解析条目(raw || {});
+        var 名 = '';
+        var 图标 = '';
+        if (条.kind === 'minecraft:item') {
+            名 = displayName(条.name);
+            图标 = iconMark(条.name);
+        } else if (条.kind === 'minecraft:tag') {
+            名 = displayName('#' + 条.name);
+            图标 = iconMark('#' + 条.name);
+        } else if (条.kind === 'minecraft:loot_table') {
+            名 = '引用 ' + 条.name;
+            图标 = '<span class="tagmark">↪</span>';
+        } else if (条.kind === 'minecraft:empty') {
+            名 = '空（不掉东西）';
+        } else {
+            名 = (条.kind || '').replace('minecraft:', '');
+        }
+        var 数 = '';
+        if (条.countMin !== 1 || 条.countMax !== 1) {
+            数 = ' ×' + 条.countMin + (条.countMax !== 条.countMin ? '~' + 条.countMax : '');
+        }
+        return '<span class="loot-kid" title="' + esc(条.name || '') + '">' + 图标 +
+            esc(名 + 数) + '</span>';
     }
 
     // 池子里按权重算单次抽中的概率

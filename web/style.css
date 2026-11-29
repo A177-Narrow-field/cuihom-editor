@@ -385,6 +385,26 @@ input[type="number"] { width: 64px; }
     cursor: pointer;
 }
 .loot-fn-add:hover { color: #fff; }
+
+/* 「其中一种 / 全都给」里面装的东西：单独一行列出来（这一层只能去 json 里改） */
+.loot-kids {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 4px;
+    padding-left: 28px;
+    color: var(--dim);
+    font-size: 11px;
+}
+.loot-kid {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: #cfd8e6;
+}
+.loot-kid img { width: 18px; height: 18px; image-rendering: pixelated; }
 .loot-kind {
     padding-left: 4px;
     color: var(--dim);
@@ -396,8 +416,7 @@ input[type="number"] { width: 64px; }
     text-overflow: ellipsis;
 }
 
-/* 条件和附加函数的人话说明，缩在掉落行下面 */
-.loot-detail {
+/* 条件和附加函数的人话说明，缩在掉落行下面 */.loot-detail {
     margin: -1px 0 5px;
     padding-left: 42px;
     color: var(--dim);
