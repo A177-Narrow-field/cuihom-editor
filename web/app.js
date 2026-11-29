@@ -933,6 +933,15 @@
         if (!id) {
             return;
         }
+        // 再右键同一个物品 = 把画笔关掉（等于再点一次「画笔」按钮）
+        if (state.brushMode && state.brush === id) {
+            state.brush = null;
+            state.brushMode = false;
+            renderTools();
+            renderPicker();
+            $('banner').textContent = '画笔关掉了';
+            return;
+        }
         state.brush = id;
         state.brushMode = true;
         pushRecent(id);
@@ -2191,7 +2200,11 @@
     }
 
     function 百分比(value) {
-        return (typeof value === 'number' ? Math.round(value * 100) : '?') + '%';
+        if (typeof value !== 'number') {
+            return '?%';
+        }
+        var pct = value * 100;
+        return (Math.abs(pct - Math.round(pct)) < 0.05 ? String(Math.round(pct)) : pct.toFixed(1)) + '%';
     }
 
     // 掉落附加函数说成人话；认不出来的就把 id 写出来（去掉 minecraft:）
@@ -2220,7 +2233,7 @@
         'minecraft:looting_enchant': function (fn) {
             return '掠夺每级多 ' + 数值(fn.count) + ' 个';
         },
-        'minecraft:furnace_smelt': function () { return '先熔炼再给'; },
+        'minecraft:furnace_smelt': function () { return '按熔炉烧一遍再掉（生肉→熟肉、马铃薯→烤马铃薯这种）'; },
         'minecraft:explosion_decay': function () { return '被爆炸会损耗'; },
         'minecraft:limit_count': function (fn) {
             return '最多 ' + 数值(fn.limit && fn.limit.max !== undefined ? fn.limit.max : fn.limit);
@@ -2246,11 +2259,25 @@
         'minecraft:match_tool': function () { return '手上工具要匹配'; },
         'minecraft:random_chance': function (cond) { return '随机 ' + 百分比(cond.chance); },
         'minecraft:random_chance_with_looting': function (cond) {
-            return '随机 ' + 百分比(cond.chance) + '（掠夺会加）';
+            var 每级 = cond.looting_multiplier ? Math.round(cond.looting_multiplier * 100) + '%' : '';
+            return '随机 ' + 百分比(cond.chance) + (每级 ? '（掠夺每级 +' + 每级 + '）' : '（掠夺会加）');
         },
         'minecraft:killed_by_player': function () { return '玩家击杀'; },
         'minecraft:entity_properties': function (cond) {
-            return '实体要满足 ' + String(cond.predicate && cond.predicate.type || '').replace('minecraft:', '');
+            var pred = cond.predicate || {};
+            var bits = [];
+            if (pred.flags) {
+                if (pred.flags.is_on_fire) {
+                    bits.push('尸体着火');
+                }
+                if (pred.flags.is_baby) {
+                    bits.push('幼年');
+                }
+            }
+            if (pred.type) {
+                bits.push(String(pred.type).replace('minecraft:', ''));
+            }
+            return '实体要满足' + (bits.length ? '：' + bits.join('、') : '');
         },
         'minecraft:block_state_property': function (cond) {
             return '方块状态 ' + String(cond.properties ? JSON.stringify(cond.properties) : '');
@@ -2281,6 +2308,11 @@
             }
             var 说 = 说法表[id];
             var 文 = 说 ? 说(one) : id.replace('minecraft:', '');
+            // 函数自己也可能挂条件（比如“只有尸体着火才烧熟”），跟在括号里
+            var 自身条件 = 说明条(one.conditions, 条件说法);
+            if (自身条件.length) {
+                文 += '（' + 自身条件.join('、') + '）';
+            }
             if (out.indexOf(文) < 0) {
                 out.push(文);
             }
@@ -2369,6 +2401,12 @@
             html += '<div class="loot-pool' + (label ? ' trade' : '') + '"><div class="pv-title">' +
                 (label ? label : '') + '池 ' + (index + 1) +
                 ' · 掷 ' + 次数(pool.rolls) + ' 次' + extra + '</div>';
+            // 池子自己也可能挂条件（比如“玩家击杀 + 2.5% 概率才抽”）
+            var 池条件 = 说明条(pool.raw && pool.raw.conditions, 条件说法);
+            if (池条件.length) {
+                html += '<div class="loot-detail">池条件：' + esc(池条件.join('、')) +
+                    (pool.bonus && (pool.bonus.min || pool.bonus.max) ? '' : '') + '</div>';
+            }
             var total = pool.entries.reduce(function (sum, entry) {
                 return sum + Math.max(1, entry.weight || 1);
             }, 0);
@@ -2481,8 +2519,11 @@
             return;
         }
         pools.innerHTML = model.pools.map(function (pool, index) {
+            var 总权重 = (pool.entries || []).reduce(function (sum, entry) {
+                return sum + Math.max(1, entry.weight || 1);
+            }, 0);
             var rows = pool.entries.map(function (entry, j) {
-                return 战利品行(entry, index, j);
+                return 战利品行(entry, index, j, 总权重);
             }).join('');
             return '<div class="loot-pool" data-pool="' + index + '">' +
                 '<div class="loot-pool-head"><b>池 ' + (index + 1) + '</b>' +
@@ -2500,7 +2541,7 @@
         }).join('');
     }
 
-    function 战利品行(entry, poolIndex, rowIndex) {
+    function 战利品行(entry, poolIndex, rowIndex, 总权重) {
         var isItem = entry.kind === 'minecraft:item' || entry.kind === 'minecraft:tag';
         var isTable = entry.kind === 'minecraft:loot_table';
         var name = entry.name || '';
@@ -2520,10 +2561,21 @@
             '" data-pool="' + poolIndex + '">' + head +
             '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
             entry.weight + '"></label>' +
+            '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' + 概率文本(entry, 总权重) +
+            '</span>' +
             '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
             entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
             entry.countMax + '"></label>' +
             '<button data-action="del-entry" title="删掉这条">×</button></div>';
+    }
+
+    // 池子里按权重算单次抽中的概率
+    function 概率文本(entry, 总权重) {
+        if (!总权重) {
+            return '';
+        }
+        var pct = Math.max(1, entry.weight || 1) / 总权重 * 100;
+        return (pct === Math.round(pct) ? String(pct) : pct.toFixed(1)) + '%';
     }
 
     function 战利品位置() {
