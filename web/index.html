@@ -169,14 +169,17 @@
 
     <div class="col" id="jsonCol">
         <div class="panel jsonPanel">
-            <h2>生成的 json</h2>
+            <h2>生成的 json
+                <button id="copy" class="mini" title="把整段 json 复制到剪贴板">复制</button>
+            </h2>
             <div id="warnings" class="warn"></div>
             <pre id="jsonOut" class="json"></pre>
             <div class="actions" style="margin-top:8px">
-                <button id="copy" class="primary">复制 json</button>
-                <button id="download">下载 .json</button>
-                <button id="save">保存</button>
+                <button id="save" class="primary" title="弹系统另存为框，位置自己挑；默认就是工作区里算好的那个路径">保存到…</button>
                 <button id="overwrite" hidden>覆盖原配方</button>
+                <button id="deleteFile" class="danger" hidden title="连同工作区里的文件一起删掉，要按住 1 秒">
+                    删除文件
+                </button>
                 <button id="reset" class="danger">清空</button>
             </div>
             <div class="hint" id="fileHint" style="margin-top:6px"></div>

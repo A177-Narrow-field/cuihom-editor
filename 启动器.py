@@ -90,20 +90,27 @@ def _选文件夹模式(argv):
     """由服务端以子进程方式调用：--pick-folder <结果文件> <标题> <初始目录>。
 
     打包成窗口程序后子进程也没有 stdout，所以结果写文件，父进程读回去。
+    --save-file 多一个参数：默认文件名（另存为框里预填的名字）。
     """
-    模式 = "--pick-folder" if "--pick-folder" in argv else (
-        "--pick-file" if "--pick-file" in argv else None)
+    模式 = None
+    for 候选 in ("--pick-folder", "--pick-file", "--save-file"):
+        if 候选 in argv:
+            模式 = 候选
+            break
     if 模式 is None:
         return None
     index = argv.index(模式)
     result_path = argv[index + 1] if len(argv) > index + 1 else ""
     标题 = argv[index + 2] if len(argv) > index + 2 else "选择文件夹"
     初始目录 = argv[index + 3] if len(argv) > index + 3 else ""
+    默认名 = argv[index + 4] if len(argv) > index + 4 else ""
     chosen = ""
     try:
         import 选文件夹
         if 模式 == "--pick-file":
             chosen = 选文件夹.选择文件(标题, 初始目录) or ""
+        elif 模式 == "--save-file":
+            chosen = 选文件夹.保存文件(标题, 初始目录, 默认名) or ""
         else:
             chosen = 选文件夹.选择文件夹(标题, 初始目录) or ""
     except BaseException:

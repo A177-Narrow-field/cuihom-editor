@@ -317,6 +317,20 @@ class 工作区:
         return {"ok": True, "rel": rel, "id": "%s:%s" % (ids[0], ids[1]) if ids else "",
                 "kind": ids[2] if ids else "recipe"}
 
+    def 删除(self, rel):
+        """删掉一个已经存在的配方 / 战利品表文件（只删这个 .json，目录和别的文件不碰）。"""
+        rel = self._检查相对路径(str(rel or "").replace("\\", "/").strip("/"))
+        full = self._路径(rel)
+        if not os.path.isfile(full):
+            raise 工作区错误(404, "这个文件不在了：%s" % rel)
+        try:
+            os.remove(full)
+        except OSError as error:
+            raise 工作区错误(500, "删不掉这个文件：%s" % error)
+        self.清单 = [item for item in self.清单 if item["rel"] != rel]
+        self.文件数 = len(self.清单)
+        return {"ok": True, "rel": rel}
+
     def _更新一条(self, rel, full, data):
         ids = self._拆分(rel)
         if ids is None:
