@@ -58,6 +58,41 @@
             '&path=' + encodeURIComponent(entry.icon.path);
     }
 
+    // 一个物品的图标；标签用 # 占位，认不出来的用 ?
+    function iconMark(id) {
+        if (id.charAt(0) === '#') {
+            return '<span class="tagmark">#</span>';
+        }
+        var url = iconUrl(lookup(id));
+        return url ? '<img src="' + esc(url) + '" alt="">' : '<span class="tagmark">?</span>';
+    }
+
+    // 一格里的图标：一种就画大的；好几种“任意一种”就全部排出来（最多 9 个），
+    // 不再只画第一个再挂个 +N
+    function slotInner(cell) {
+        var items = cell && cell.items ? cell.items : [];
+        if (!items.length) {
+            return '';
+        }
+        var html;
+        if (items.length === 1) {
+            html = iconMark(items[0]);
+        } else {
+            var shown = items.slice(0, 9);
+            html = '<span class="mini n' + shown.length + '">' +
+                shown.map(function (id) {
+                    return '<i>' + iconMark(id) + '</i>';
+                }).join('') + '</span>';
+            if (items.length > shown.length) {
+                html += '<span class="alt">+' + (items.length - shown.length) + '</span>';
+            }
+        }
+        if (cell.count > 1) {
+            html += '<span class="count">' + cell.count + '</span>';
+        }
+        return html;
+    }
+
     function lookup(id) {
         if (!id) {
             return null;
@@ -95,19 +130,9 @@
         if (!first) {
             classes.push('empty');
         } else {
-            var entry = lookup(first);
-            if (first.charAt(0) === '#') {
-                inner = '<span class="tagmark">#</span>';
-            } else if (iconUrl(entry)) {
-                inner = '<img src="' + esc(iconUrl(entry)) + '" alt="">';
-            } else {
-                inner = '<span class="tagmark">?</span>';
-            }
+            inner = slotInner(cell);
             if (items.length > 1) {
-                inner += '<span class="alt">+' + (items.length - 1) + '</span>';
-            }
-            if (cell.count > 1) {
-                inner += '<span class="count">' + cell.count + '</span>';
+                classes.push('multi');
             }
         }
         var attrs = [];
@@ -236,19 +261,17 @@
         }
         var inner = '';
         if (cell && cell.items.length) {
-            var first = cell.items[0];
-            var entry = lookup(first);
-            inner = first.charAt(0) === '#' ? '<span class="tagmark">#</span>'
-                : (iconUrl(entry) ? '<img src="' + esc(iconUrl(entry)) + '" alt="">'
-                    : '<span class="tagmark">?</span>');
-            if (cell.count > 1) {
-                inner += '<span class="count">' + cell.count + '</span>';
+            inner = slotInner(cell);
+            if (cell.items.length > 1) {
+                classes.push('multi');
             }
         }
         slot.className = classes.join(' ');
         slot.setAttribute('data-kind', 'center');
         slot.innerHTML = inner;
-        slot.title = cell && cell.items.length ? displayName(cell.items[0]) : '点这里再点物品';
+        slot.title = cell && cell.items.length
+            ? cell.items.map(displayName).join(' / ') + ' ×' + (cell.count || 1)
+            : '点这里再点物品';
         $('inherit').disabled = !workbench;
         $('consume').disabled = !workbench;
         $('centerCount').disabled = !workbench;
@@ -286,14 +309,24 @@
         var html = '';
         for (var i = 0; i < core.slotCount(mode); i++) {
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
-            html += '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
-                '</div>' + slotNode(state.data.cells[i], {
-                    kind: 'cell', index: i, selected: chosen
-                }) + '</div>';
+            var box = slotNode(state.data.cells[i], {
+                kind: 'cell', index: i, selected: chosen
+            });
+            html += layout === 'repair' ? box
+                : '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
+                  '</div>' + box + '</div>';
         }
-        grid.className = 'grid flat';
         grid.hidden = false;
-        grid.innerHTML = '<div class="slot-row">' + html + '</div>';
+        if (layout === 'repair') {
+            // 目标单独成块，跟下面的材料隔开，别看着像一堆材料
+            grid.className = 'grid flat target-grid';
+            grid.innerHTML = '<div class="flat-sec">' +
+                '<div class="sec-title">目标 · 要修的东西</div>' +
+                '<div class="slot-row">' + html + '</div></div>';
+        } else {
+            grid.className = 'grid flat';
+            grid.innerHTML = '<div class="slot-row">' + html + '</div>';
+        }
         $('cookingPanel').hidden = layout !== 'cooking';
         $('repairPanel').hidden = layout !== 'repair';
         if (layout === 'cooking') {
@@ -326,19 +359,24 @@
         if (!rows_needed) {
             return;
         }
+        var title = $('shapelessTitle');
+        if (title) {
+            title.textContent = layout === 'repair' ? '材料 · 一份消耗多少' : '材料';
+        }
         var rows = state.data.shapeless.map(function (cell, index) {
             var chosen = state.data.sel.kind === 'shapeless' && state.data.sel.index === index;
-            var first = cell && cell.items ? cell.items[0] : null;
-            var entry = first ? lookup(first) : null;
-            var icon = first && first.charAt(0) !== '#' && iconUrl(entry)
-                ? '<img src="' + esc(iconUrl(entry)) + '" alt="">'
-                : '<span class="tagmark" style="width:26px;text-align:center">' +
-                    (first ? '#' : '?') + '</span>';
-            var names = cell && cell.items.length
-                ? cell.items.map(displayName).join(' / ')
+            var items = cell && cell.items ? cell.items : [];
+            // 一行里好几种“任意一种”时把图标都摆出来，光看名字对不上号
+            var icons = items.length
+                ? '<span class="row-icons">' + items.slice(0, 6).map(function (id) {
+                    return '<i>' + iconMark(id) + '</i>';
+                }).join('') + '</span>'
+                : '<span class="row-icons empty"></span>';
+            var names = items.length
+                ? items.map(displayName).join(' / ')
                 : '空（点这里再点物品）';
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
-                '" data-kind="shapeless" data-index="' + index + '">' + icon +
+                '" data-kind="shapeless" data-index="' + index + '">' + icons +
                 '<span>' + esc(names) + '</span>' +
                 '<span class="hint">×' + (cell ? cell.count : 1) + '</span></div>';
         }).join('');
@@ -977,9 +1015,10 @@
         // 修理台：没有产物，画目标 + 材料 + 每份修多少
         if (json.type === 'cuihom:repair') {
             var targets = core.ingredientIds(json.target);
-            html += '<div class="hint" style="margin:6px 0 4px">目标</div>' +
-                slotNode({ items: targets, count: 1 }, {});
-            html += '<div class="shapeless-list" style="margin-top:8px">';
+            html += '<div class="pv-block"><div class="pv-title">目标 · 要修的东西</div>' +
+                slotNode({ items: targets, count: 1 }, {}) + '</div>';
+            html += '<div class="pv-block"><div class="pv-title">材料 · 一份消耗多少</div>' +
+                '<div class="shapeless-list">';
             (json.materials || []).forEach(function (entry) {
                 var ids = core.ingredientIds(entry.ingredient || entry);
                 html += '<div class="shapeless-row">' +
@@ -987,7 +1026,7 @@
                     '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
                     '<span class="hint">×' + (entry.count || 1) + '</span></div>';
             });
-            html += '</div>';
+            html += '</div></div>';
             var repairBits = [];
             if (json.batch) {
                 repairBits.push('每份 ' + json.batch + ' 点');
