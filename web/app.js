@@ -1899,7 +1899,14 @@
         });
         $('lootHideSelf').addEventListener('change', function () {
             loot.hideSelfDrops = this.checked;
+            renderLootChips();
             renderLootList();
+        });
+        // 筛选那一坨平时收着：列表里有分组了，这些按钮不常动
+        $('lootFilterToggle').addEventListener('click', function () {
+            var 框 = $('lootFilterBox');
+            框.hidden = !框.hidden;
+            renderLootChips();
         });
         $('lchips').addEventListener('click', function (event) {
             var button = event.target.closest('button[data-kind]');
@@ -2277,6 +2284,17 @@
             return '<button data-kind="' + pair[0] + '"' +
                 (loot.kind === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
         }).join('');
+        // 收起来的时候也要看得出当前筛的是什么，不然等于不知道列表为什么这么短
+        var 当前 = '';
+        chips.forEach(function (pair) {
+            if (pair[0] === loot.kind) {
+                当前 = pair[1];
+            }
+        });
+        var 展开 = !$('lootFilterBox').hidden;
+        $('lootFilterToggle').textContent = (展开 ? '▾' : '▸') + ' 筛选' +
+            (当前 && 当前 !== '全部' ? ' · ' + 当前 : '') +
+            (loot.hideSelfDrops ? '' : ' · 显示自掉');
     }
 
     // 方块掉自己：1 个池子、1 条掉落、掉的物品就是方块自己（木头掉木头那种），
