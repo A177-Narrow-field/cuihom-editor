@@ -1029,6 +1029,9 @@
             if (kind === 'workbench' && recipe.type !== 'cuihom:workbench') {
                 return false;
             }
+            if (kind === 'repair' && recipe.type !== 'cuihom:repair') {
+                return false;
+            }
             if (kind === 'gated' && !recipe.formula) {
                 return false;
             }
@@ -1281,7 +1284,10 @@
                 var cell = cellAt(sel.kind, sel.index);
                 if (cell) {
                     cell.count = Math.max(1, Math.min(64, parseInt(event.target.value, 10) || 1));
+                    // 数量变了，格子上/材料列表里的 ×N 也得跟着变，别只刷一边
                     renderGrid();
+                    renderCenter();
+                    renderShapeless();
                     renderOutputs();
                     updateJson();
                 }
@@ -2305,7 +2311,7 @@
 
     function renderRecipeChips() {
         var chips = [
-            ['all', '全部'], ['workbench', '工匠台'], ['gated', '要配方纸'],
+            ['all', '全部'], ['workbench', '工匠台'], ['repair', '修理台'], ['gated', '要配方纸'],
             ['project', '工作区'], ['vanilla', '原版']
         ];
         $('rchips').innerHTML = chips.map(function (pair) {
