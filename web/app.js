@@ -1746,6 +1746,10 @@
             loot.query = this.value;
             renderLootList();
         });
+        $('lootHideSelf').addEventListener('change', function () {
+            loot.hideSelfDrops = this.checked;
+            renderLootList();
+        });
         $('lchips').addEventListener('click', function (event) {
             var button = event.target.closest('button[data-kind]');
             if (!button) {
@@ -1976,7 +1980,8 @@
     }
 
     // 「战利品表」页签的浏览列表
-    var loot = { list: [], query: '', kind: 'all', loaded: false };
+    // hideSelfDrops：方块掉自己那种表（1 池 1 条、掉的还是方块本身）默认藏起来
+    var loot = { list: [], query: '', kind: 'all', loaded: false, hideSelfDrops: true };
 
     function lootKindOf(type) {
         var text = String(type || '');
@@ -2006,9 +2011,22 @@
         }).join('');
     }
 
+    // 方块掉自己：1 个池子、1 条掉落、掉的物品就是方块自己（木头掉木头那种），
+    // 这种表没什么可看的，默认不列出来
+    function 是自掉表(row) {
+        if (row.pools !== 1 || row.entries !== 1 || !row.result_item) {
+            return false;
+        }
+        var 表 = String(row.id || '').replace(/^[^:]+:/, '');
+        var 物 = String(row.result_item).replace(/^[^:]+:/, '');
+        var 短 = 表.replace(/^blocks\//, '');
+        return 物 === 短 || 物 === 表;
+    }
+
     function renderLootList() {
         var text = loot.query.trim().toLowerCase();
         var kind = loot.kind;
+        var 藏了 = 0;
         var list = loot.list.filter(function (row) {
             var type = lootKindOf(row.type);
             if (kind === 'project' && row.src !== 'project') {
@@ -2021,14 +2039,26 @@
                 return false;
             }
             if (!text) {
+                if (loot.hideSelfDrops && 是自掉表(row)) {
+                    藏了++;
+                    return false;
+                }
                 return true;
             }
-            return row.id.toLowerCase().indexOf(text) >= 0 ||
-                (row.result || '').toLowerCase().indexOf(text) >= 0 ||
-                (row.result_item || '').toLowerCase().indexOf(text) >= 0;
+            if (row.id.toLowerCase().indexOf(text) < 0 &&
+                (row.result || '').toLowerCase().indexOf(text) < 0 &&
+                (row.result_item || '').toLowerCase().indexOf(text) < 0) {
+                return false;
+            }
+            if (loot.hideSelfDrops && 是自掉表(row)) {
+                藏了++;
+                return false;
+            }
+            return true;
         });
         if (!list.length) {
-            $('lootList').innerHTML = '<div class="more">没有符合条件的战利品表</div>';
+            $('lootList').innerHTML = '<div class="more">没有符合条件的战利品表' +
+                (藏了 ? '（另有 ' + 藏了 + ' 张方块自掉表被藏起来了）' : '') + '</div>';
             return;
         }
         var html = list.slice(0, 800).map(function (row) {
@@ -2044,6 +2074,9 @@
         }).join('');
         if (list.length > 800) {
             html += '<div class="more">还有 ' + (list.length - 800) + ' 条，输点字缩小范围</div>';
+        }
+        if (藏了) {
+            html += '<div class="more">已藏起 ' + 藏了 + ' 张方块自掉的表（上面那个开关可以放出来）</div>';
         }
         $('lootList').innerHTML = html;
     }
@@ -2093,6 +2126,127 @@
         return box.min === box.max ? String(box.min) : box.min + '~' + box.max;
     }
 
+    // 数字或区间写成 "1" / "1~3" / "20%" 这样
+    function 数值(value, 单位) {
+        var 尾 = 单位 || '';
+        if (typeof value === 'number') {
+            return value + 尾;
+        }
+        if (value && typeof value === 'object') {
+            if (value.type === 'minecraft:uniform' || ('min' in value && 'max' in value)) {
+                return (value.min) + '~' + (value.max) + 尾;
+            }
+            if (value.type === 'minecraft:constant') {
+                return value.value + 尾;
+            }
+            if (typeof value.type === 'string') {
+                return value.type.replace('minecraft:', '').replace(/_/g, ' ') + 尾;
+            }
+        }
+        if (value === undefined || value === null) {
+            return '?' + 尾;
+        }
+        return String(value) + 尾;
+    }
+
+    function 百分比(value) {
+        return (typeof value === 'number' ? Math.round(value * 100) : '?') + '%';
+    }
+
+    // 掉落附加函数说成人话；认不出来的就把 id 写出来（去掉 minecraft:）
+    var 函数说法 = {
+        'minecraft:set_count': function (fn) {
+            return (fn.add ? '在对数量上再加 ' : '数量 ') + 数值(fn.count);
+        },
+        'minecraft:set_damage': function (fn) {
+            return '耐久剩 ' + 百分比(fn.damage) + (fn.add ? '（叠加）' : '');
+        },
+        'minecraft:set_nbt': function () { return '写入 NBT'; },
+        'minecraft:set_name': function () { return '改名字'; },
+        'minecraft:set_lore': function () { return '加说明文字'; },
+        'minecraft:set_attributes': function () { return '改属性'; },
+        'minecraft:set_enchantments': function () { return '固定附魔'; },
+        'minecraft:enchant_randomly': function (fn) {
+            return '随机附魔' + (Array.isArray(fn.enchantments) ? '（' + fn.enchantments.length + ' 种候选）' : '');
+        },
+        'minecraft:enchant_with_levels': function (fn) {
+            return '按 ' + 数值(fn.levels) + ' 级附魔';
+        },
+        'minecraft:apply_bonus': function (fn) {
+            return '幸运/时运加成（' + String(fn.formula || '').replace('minecraft:', '') +
+                '，基数 ' + 数值(fn.parameters && fn.parameters.extra) + '）';
+        },
+        'minecraft:looting_enchant': function (fn) {
+            return '掠夺每级多 ' + 数值(fn.count) + ' 个';
+        },
+        'minecraft:furnace_smelt': function () { return '先熔炼再给'; },
+        'minecraft:explosion_decay': function () { return '被爆炸会损耗'; },
+        'minecraft:limit_count': function (fn) {
+            return '最多 ' + 数值(fn.limit && fn.limit.max !== undefined ? fn.limit.max : fn.limit);
+        },
+        'minecraft:set_stew_effect': function () { return '设置迷之炖菜效果'; },
+        'minecraft:set_potion': function () { return '设置药水类型'; },
+        'minecraft:set_instrument': function () { return '设置乐器'; },
+        'minecraft:set_loot_table': function () { return '指向另一张战利品表'; },
+        'minecraft:copy_name': function () { return '抄来源的名字'; },
+        'minecraft:copy_nbt': function () { return '抄来源的 NBT'; },
+        'minecraft:set_contents': function () { return '装进容器里'; },
+        'minecraft:set_banner_pattern': function () { return '设置旗帜图案'; },
+        'minecraft:set_fireworks': function () { return '设置烟花'; },
+        'minecraft:set_firework_explosion': function () { return '设置烟花爆炸'; },
+        'minecraft:set_book_cover': function () { return '设置成书封面'; },
+        'minecraft:set_written_book_pages': function () { return '写成书页'; },
+        'minecraft:set_custom_model_data': function () { return '自定义模型数据'; },
+        'minecraft:reference': function (fn) { return '引用别的函数 ' + (fn.name || ''); }
+    };
+
+    var 条件说法 = {
+        'minecraft:survives_explosion': function () { return '被炸后还在'; },
+        'minecraft:match_tool': function () { return '手上工具要匹配'; },
+        'minecraft:random_chance': function (cond) { return '随机 ' + 百分比(cond.chance); },
+        'minecraft:random_chance_with_looting': function (cond) {
+            return '随机 ' + 百分比(cond.chance) + '（掠夺会加）';
+        },
+        'minecraft:killed_by_player': function () { return '玩家击杀'; },
+        'minecraft:entity_properties': function (cond) {
+            return '实体要满足 ' + String(cond.predicate && cond.predicate.type || '').replace('minecraft:', '');
+        },
+        'minecraft:block_state_property': function (cond) {
+            return '方块状态 ' + String(cond.properties ? JSON.stringify(cond.properties) : '');
+        },
+        'minecraft:table_bonus': function () { return '按附魔等级查表'; },
+        'minecraft:value_check': function () { return '数值判定'; },
+        'minecraft:weather_check': function (cond) {
+            return '天气：' + (cond.raining ? '下雨' : (cond.thundering ? '打雷' : '晴'));
+        },
+        'minecraft:location_check': function () { return '位置要满足'; },
+        'minecraft:time_check': function () { return '时间要满足'; },
+        'minecraft:inverted': function () { return '条件反过来'; },
+        'minecraft:alternative': function () { return '任一条件满足'; },
+        'minecraft:damage_source_properties': function () { return '伤害来源要满足'; },
+        'minecraft:reference': function (cond) { return '引用条件 ' + (cond.name || ''); },
+        'minecraft:tool_check': function () { return '工具要满足'; }
+    };
+
+    function 说明条(list, 说法表) {
+        var out = [];
+        (list || []).forEach(function (one) {
+            if (!one || typeof one !== 'object') {
+                return;
+            }
+            var id = String(one.function || one.condition || '');
+            if (!id) {
+                return;
+            }
+            var 说 = 说法表[id];
+            var 文 = 说 ? 说(one) : id.replace('minecraft:', '');
+            if (out.indexOf(文) < 0) {
+                out.push(文);
+            }
+        });
+        return out;
+    }
+
     // 一条掉落画成一行：图标 + 名字 + 数量 + 这一层里的概率；alternatives/group 里的还往下展开
     function 掉落行(entry, total, depth) {
         var raw = entry.raw || {};
@@ -2122,17 +2276,9 @@
             name = '按顺序给';
         }
         var 数量 = 次数({ min: entry.countMin, max: entry.countMax }, '1');
-        var 条件 = Array.isArray(raw.conditions) ? raw.conditions.length : 0;
-        var 函数 = Array.isArray(raw.functions) ? raw.functions.length : 0;
         var bits = [];
         if (数量 !== '1') {
             bits.push('×' + 数量);
-        }
-        if (条件) {
-            bits.push('条件 ' + 条件);
-        }
-        if (函数) {
-            bits.push('附加 ' + 函数);
         }
         var pct = total > 0 ? (entry.weight || 1) / total * 100 : 0;
         // 8 条平分是 12.5%，别四舍五入成 13% 让人以为总和对不上
@@ -2141,6 +2287,22 @@
             '<span class="loot-name">' + esc(name) + '</span>' +
             (bits.length ? '<span class="loot-bits">' + esc(bits.join(' · ')) + '</span>' : '') +
             '<span class="loot-pct">' + pctText + '</span></div>';
+        // 条件和附加函数说成人话，写在下一行小字里
+        var 条件们 = 说明条(raw.conditions, 条件说法);
+        var 附加们 = 说明条(raw.functions, 函数说法).filter(function (文) {
+            return 文.indexOf('数量 ') !== 0 && 文.indexOf('在对数量上') !== 0;
+        });
+        if (条件们.length || 附加们.length) {
+            var 细节 = [];
+            if (条件们.length) {
+                细节.push('条件：' + 条件们.join('、'));
+            }
+            if (附加们.length) {
+                细节.push('附加：' + 附加们.join('、'));
+            }
+            html += '<div class="loot-detail" data-depth="' + (depth || 0) + '">' +
+                esc(细节.join('　')) + '</div>';
+        }
         var children = Array.isArray(raw.children) ? raw.children : [];
         if (children.length) {
             var kids = children.map(function (child) { return LootCore.解析条目(child); });
