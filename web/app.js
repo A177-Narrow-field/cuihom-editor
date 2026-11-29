@@ -1833,6 +1833,13 @@
             } else if (kind === 'del-entry') {
                 pool.entries.splice(rowIndex, 1);
                 state.lootSel = null;
+            } else if (kind === 'del-fn') {
+                var fnIndex = parseInt(action.getAttribute('data-fn'), 10);
+                var 目标条 = pool.entries[rowIndex];
+                var 函数表 = 目标条 && 目标条.raw && 目标条.raw.functions;
+                if (Array.isArray(函数表) && 函数表[fnIndex]) {
+                    函数表.splice(fnIndex, 1);
+                }
             } else if (kind === 'pick') {
                 // 选中这一条，然后点右边的物品填进来（和配方里点格子一个手感）
                 state.lootSel = { pool: poolIndex, entry: rowIndex };
@@ -1841,6 +1848,29 @@
             } else {
                 return;
             }
+            renderLootEdit();
+            updateJson();
+        });
+        $('lootPools').addEventListener('change', function (event) {
+            var 加 = event.target.getAttribute('data-add-fn');
+            if (加 === null || !isLootMode() || !lootEdit.model) {
+                return;
+            }
+            var id = event.target.value;
+            var poolNode = event.target.closest('.loot-pool');
+            var rowNode = event.target.closest('.loot-row');
+            var pool = lootEdit.model.pools[parseInt(poolNode.getAttribute('data-pool'), 10)];
+            var entry = pool && rowNode
+                ? pool.entries[parseInt(rowNode.getAttribute('data-entry'), 10)] : null;
+            if (!entry || !id || !可加附加[id]) {
+                event.target.value = '';
+                return;
+            }
+            entry.raw = entry.raw || {};
+            if (!Array.isArray(entry.raw.functions)) {
+                entry.raw.functions = [];
+            }
+            entry.raw.functions.push(可加附加[id]());
             renderLootEdit();
             updateJson();
         });
@@ -1878,6 +1908,13 @@
                     entry.countMax = Math.max(entry.countMin, entry.countMax);
                 } else if (field === 'countMax') {
                     entry.countMax = Math.max(entry.countMin, Math.max(1, value));
+                } else if (field === 'fnCount') {
+                    var fnIndex = parseInt(event.target.getAttribute('data-fn'), 10);
+                    var 函数表 = entry.raw && entry.raw.functions;
+                    var fn = Array.isArray(函数表) ? 函数表[fnIndex] : null;
+                    if (fn && fn.function === 'minecraft:looting_enchant') {
+                        fn.count = { type: 'minecraft:uniform', min: 0, max: value };
+                    }
                 }
             }
             updateJson();
@@ -2227,8 +2264,9 @@
             return '按 ' + 数值(fn.levels) + ' 级附魔';
         },
         'minecraft:apply_bonus': function (fn) {
+            var 基数 = fn.parameters && fn.parameters.extra;
             return '幸运/时运加成（' + String(fn.formula || '').replace('minecraft:', '') +
-                '，基数 ' + 数值(fn.parameters && fn.parameters.extra) + '）';
+                (typeof 基数 === 'number' ? '，基数 ' + 基数 : '') + '）';
         },
         'minecraft:looting_enchant': function (fn) {
             return '掠夺每级多 ' + 数值(fn.count) + ' 个';
@@ -2422,18 +2460,13 @@
     }
 
     // 把左边选中的战利品表搬到编辑页签
-    function loadLootIntoEditor() {
-        var ready = state.lootPreview;
-        if (!ready) {
-            return;
-        }
-        var model = ready.model;
-        var info = 拆战利品路径(ready.detail.rel || ready.row.rel || '');
+    function 装入战利品(model, detail, row) {
+        var info = 拆战利品路径(detail.rel || row.rel || '');
         // 原版表载入后当新建处理：写到工作区，别想着改原版 jar
         lootEdit.model = model;
-        lootEdit.rel = ready.detail.src === 'project' ? (ready.detail.rel || '') : '';
-        lootEdit.root = ready.row.root || '';
-        lootEdit.src = ready.detail.src || ready.row.src;
+        lootEdit.rel = detail.src === 'project' ? (detail.rel || '') : '';
+        lootEdit.root = row.root || '';
+        lootEdit.src = detail.src || row.src;
         lootEdit.ns = lootEdit.rel ? info.ns : 'cuihom';
         lootEdit.name = info.name || 'loot_table';
         $('lootFolder').value = info.folder || '';
@@ -2446,6 +2479,24 @@
         goEditTab();
         renderModeSelect();
         renderAll();
+    }
+
+    // 每次都重新读一遍文件再装进编辑器：同一张表再载入一次就等于把改动丢掉
+    function loadLootIntoEditor() {
+        var ready = state.lootPreview;
+        if (!ready) {
+            return;
+        }
+        var src = ready.detail.src || ready.row.src;
+        var rel = ready.detail.rel || ready.row.rel || '';
+        var url = '/api/recipe?kind=loot&src=' + encodeURIComponent(src) +
+            '&rel=' + encodeURIComponent(rel) + '&root=' + encodeURIComponent(ready.row.root || '');
+        getJson(url).then(function (detail) {
+            装入战利品(LootCore.解析(detail.json || {}), detail, ready.row);
+        }).catch(function (error) {
+            $('banner').textContent = '没读回文件，先用预览里那份：' + error.message;
+            装入战利品(ready.model, ready.detail, ready.row);
+        });
     }
 
     function 模式从类型(type) {
@@ -2541,32 +2592,136 @@
         }).join('');
     }
 
+    // 附加函数在界面上的短名字
+    var 函数短名 = {
+        'minecraft:set_count': '数量',
+        'minecraft:set_damage': '随机耐久',
+        'minecraft:set_nbt': '写 NBT',
+        'minecraft:set_name': '改名字',
+        'minecraft:set_lore': '加说明',
+        'minecraft:enchant_randomly': '随机附魔',
+        'minecraft:enchant_with_levels': '按等级附魔',
+        'minecraft:looting_enchant': '掠夺加成',
+        'minecraft:furnace_smelt': '熔炉烧一遍',
+        'minecraft:explosion_decay': '爆炸损耗',
+        'minecraft:limit_count': '限制数量',
+        'minecraft:apply_bonus': '幸运加成',
+        'minecraft:set_stew_effect': '炖菜效果',
+        'minecraft:set_potion': '设置药水',
+        'minecraft:copy_name': '抄名字',
+        'minecraft:copy_nbt': '抄 NBT',
+        'minecraft:set_contents': '装容器',
+        'minecraft:set_loot_table': '指向别的表'
+    };
+
+    // 能从下拉里加进来的附加（参数给个常见默认值，加完还能在 json 里细调）
+    var 可加附加 = {
+        'minecraft:furnace_smelt': function () {
+            return { function: 'minecraft:furnace_smelt' };
+        },
+        'minecraft:explosion_decay': function () {
+            return { function: 'minecraft:explosion_decay' };
+        },
+        'minecraft:looting_enchant': function () {
+            return { function: 'minecraft:looting_enchant',
+                count: { type: 'minecraft:uniform', min: 0, max: 1 } };
+        },
+        'minecraft:limit_count': function () {
+            return { function: 'minecraft:limit_count', limit: 1 };
+        },
+        'minecraft:set_damage': function () {
+            return { function: 'minecraft:set_damage',
+                damage: { type: 'minecraft:uniform', min: 0.1, max: 0.9 } };
+        },
+        'minecraft:enchant_randomly': function () {
+            return { function: 'minecraft:enchant_randomly' };
+        },
+        'minecraft:apply_bonus': function () {
+            return { function: 'minecraft:apply_bonus', enchantment: 'minecraft:fortune',
+                formula: 'minecraft:uniform_bonus_count', parameters: { bonusMultiplier: 1 } };
+        }
+    };
+
+    function 附加下拉(rowIndex) {
+        var 选项 = Object.keys(可加附加).map(function (id) {
+            return '<option value="' + id + '">' + esc(函数短名[id] || id) + '</option>';
+        }).join('');
+        return '<select class="loot-fn-add" data-add-fn="' + rowIndex + '">' +
+            '<option value="">＋附加…</option>' + 选项 + '</select>';
+    }
+
+    function 附加条(entry, rowIndex) {
+        var list = entry.raw && Array.isArray(entry.raw.functions) ? entry.raw.functions : [];
+        var chips = list.map(function (fn, i) {
+            if (!fn || typeof fn !== 'object') {
+                return '';
+            }
+            var id = String(fn.function || '');
+            if (id === 'minecraft:set_count' && !fn.add) {
+                return '';   // 数量用上面的输入框，不重复列
+            }
+            var 名 = 函数短名[id] || id.replace('minecraft:', '');
+            var 数字 = '';
+            if (id === 'minecraft:looting_enchant') {
+                var 每级 = fn.count;
+                if (每级 && typeof 每级 === 'object') {
+                    每级 = 每级.max || 每级.min || 1;
+                }
+                数字 = '<input type="number" step="1" min="0" data-field="fnCount" data-fn="' + i +
+                    '" value="' + (parseInt(每级, 10) || 0) + '" title="每级掠夺多给几个">';
+            }
+            return '<span class="loot-fn">' + esc(名) + 数字 +
+                '<button data-action="del-fn" data-entry="' + rowIndex + '" data-fn="' + i +
+                '" title="删掉这个附加">×</button></span>';
+        }).join('');
+        return '<div class="loot-fn-bar">附加：' + (chips || '<span class="hint">无</span>') +
+            附加下拉(rowIndex) + '</div>';
+    }
+
     function 战利品行(entry, poolIndex, rowIndex, 总权重) {
         var isItem = entry.kind === 'minecraft:item' || entry.kind === 'minecraft:tag';
         var isTable = entry.kind === 'minecraft:loot_table';
         var name = entry.name || '';
-        var label = isItem && name ? displayName(name) : (isTable ? '引用 ' + name : '');
+        var 种类名 = {
+            'minecraft:alternatives': '其中一种',
+            'minecraft:group': '全都给',
+            'minecraft:sequence': '按顺序给',
+            'minecraft:empty': '空（不掉东西）'
+        };
+        var label = isItem && name ? displayName(name)
+            : (isTable ? '引用 ' + name : (种类名[entry.kind] || ''));
         var icon = isItem && name && iconUrl(lookup(name))
             ? '<img src="' + esc(iconUrl(lookup(name))) + '" alt="">'
             : '<span class="tagmark">' + (isTable ? '↪' : '·') + '</span>';
         var sel = state.lootSel && state.lootSel.pool === poolIndex &&
             state.lootSel.entry === rowIndex;
-        var head = name
-            ? '<button class="loot-item" data-action="pick" data-entry="' + rowIndex + '">' +
-              icon + '<span class="nm">' + esc(label) + '</span>' +
-              '<span class="id">' + esc(name) + '</span></button>'
-            : '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
-              '" style="cursor:pointer">空（不掉东西）· 点这里选中，再点右边物品</span>';
+        // id 收进提示里：名字太长时列表不会被一堆 id 挤成省略号
+        var head;
+        if (name) {
+            head = '<button class="loot-item" title="' + esc(name) + '" data-action="pick" data-entry="' +
+                rowIndex + '">' + icon + '<span class="nm">' + esc(label) + '</span></button>';
+        } else if (种类名[entry.kind]) {
+            // alternatives / group 这些子条目界面不管，只能去 json 里改
+            head = '<span class="loot-kind" title="这种条目的 children 只能在 json 里改">' +
+                esc(label) + '</span>';
+        } else {
+            head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
+                '" style="cursor:pointer">空（不掉东西）· 点这里选中，再点右边物品</span>';
+        }
+        // alternatives / group 这种子条目没有数量、也不挂函数，别给没用的输入框
+        var 可改 = isItem || isTable;
+        var 数量框 = 可改
+            ? '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
+              entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
+              entry.countMax + '"></label>' : '';
         return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
             '" data-pool="' + poolIndex + '">' + head +
             '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
             entry.weight + '"></label>' +
             '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' + 概率文本(entry, 总权重) +
-            '</span>' +
-            '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
-            entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
-            entry.countMax + '"></label>' +
-            '<button data-action="del-entry" title="删掉这条">×</button></div>';
+            '</span>' + 数量框 +
+            '<button data-action="del-entry" data-entry="' + rowIndex + '" title="删掉这条">×</button>' +
+            (可改 ? 附加条(entry, rowIndex) : '') + '</div>';
     }
 
     // 池子里按权重算单次抽中的概率
