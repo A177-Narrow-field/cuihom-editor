@@ -901,7 +901,7 @@
         $('brushMode').className = state.brushMode ? 'on' : '';
         var hint = '';
         if (state.brushMode) {
-            hint = state.brush ? '画笔：' + displayName(state.brush) + '，点格子填' : '先点一个物品当画笔';
+            hint = state.brush ? '画笔：' + displayName(state.brush) : '先点一个物品当画笔';
         } else if (state.brush) {
             hint = '画笔：' + displayName(state.brush);
         }
@@ -933,7 +933,14 @@
         if (!id) {
             return;
         }
-        // 再右键同一个物品 = 把画笔关掉（等于再点一次「画笔」按钮）
+        右键取名字(id);
+    }
+
+    // 右键拿一件物品当画笔；同一个物品再右键一次就关掉（配方格子、战利品条目通用）
+    function 右键取名字(id) {
+        if (!id) {
+            return;
+        }
         if (state.brushMode && state.brush === id) {
             state.brush = null;
             state.brushMode = false;
@@ -947,7 +954,8 @@
         pushRecent(id);
         renderTools();
         renderPicker();
-        $('banner').textContent = '画笔：' + displayName(id) + '，点格子就填它；再点一次「画笔」关掉';
+        $('banner').textContent = '画笔：' + displayName(id) +
+            (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') + '再右键同一个关掉';
     }
 
     function assign(id, asAlternative) {
@@ -1523,6 +1531,18 @@
         });
         // 右键点左边已经放好的物品：直接拿它当画笔，省得去右边列表里翻
         document.addEventListener('contextmenu', function (event) {
+            // 战利品编辑里：右键某条掉落 = 拿它的物品当画笔
+            var 掉落行 = event.target.closest('.loot-row[data-entry]');
+            if (掉落行 && isLootMode() && lootEdit.model) {
+                var 池节点 = 掉落行.closest('.loot-pool');
+                var 池 = 池节点 ? lootEdit.model.pools[parseInt(池节点.getAttribute('data-pool'), 10)] : null;
+                var 条目 = 池 ? 池.entries[parseInt(掉落行.getAttribute('data-entry'), 10)] : null;
+                if (条目 && 条目.name) {
+                    event.preventDefault();
+                    右键取名字(条目.name, event);
+                    return;
+                }
+            }
             var holder = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
             if (!holder) {
                 return;
@@ -1814,6 +1834,21 @@
             var pool = lootEdit.model.pools[poolIndex];
             if (!pool) {
                 return;
+            }
+            // 画笔模式：点某条掉落就把画笔物品填进去（和配方里点格子一个手感）
+            var 点到的行 = event.target.closest('.loot-row');
+            if (state.brushMode && state.brush && 点到的行 &&
+                !event.target.closest('input, select, button, label')) {
+                var 目标掉落 = pool.entries[parseInt(点到的行.getAttribute('data-entry'), 10)];
+                if (目标掉落 && (目标掉落.kind === 'minecraft:item' ||
+                    目标掉落.kind === 'minecraft:tag' || 目标掉落.kind === 'minecraft:loot_table')) {
+                    目标掉落.kind = 'minecraft:item';
+                    目标掉落.name = state.brush;
+                    目标掉落.raw = { type: 'minecraft:item' };
+                    renderLootEdit();
+                    updateJson();
+                    return;
+                }
             }
             var action = event.target.closest('[data-action]');
             if (!action) {
@@ -2250,7 +2285,7 @@
             return (fn.add ? '在对数量上再加 ' : '数量 ') + 数值(fn.count);
         },
         'minecraft:set_damage': function (fn) {
-            return '耐久剩 ' + 百分比(fn.damage) + (fn.add ? '（叠加）' : '');
+            return '设置耐久 ' + 百分比(fn.damage) + (fn.add ? '（叠加）' : '');
         },
         'minecraft:set_nbt': function () { return '写入 NBT'; },
         'minecraft:set_name': function () { return '改名字'; },
@@ -2265,16 +2300,16 @@
         },
         'minecraft:apply_bonus': function (fn) {
             var 基数 = fn.parameters && fn.parameters.extra;
-            return '幸运/时运加成（' + String(fn.formula || '').replace('minecraft:', '') +
+            return '幸运加成（' + String(fn.formula || '').replace('minecraft:', '') +
                 (typeof 基数 === 'number' ? '，基数 ' + 基数 : '') + '）';
         },
         'minecraft:looting_enchant': function (fn) {
-            return '掠夺每级多 ' + 数值(fn.count) + ' 个';
+            return '抢夺每级多 ' + 数值(fn.count) + ' 个';
         },
-        'minecraft:furnace_smelt': function () { return '按熔炉烧一遍再掉（生肉→熟肉、马铃薯→烤马铃薯这种）'; },
-        'minecraft:explosion_decay': function () { return '被爆炸会损耗'; },
+        'minecraft:furnace_smelt': function () { return '熔炼一遍再掉（生肉→熟肉、马铃薯→烤马铃薯）'; },
+        'minecraft:explosion_decay': function () { return '被爆炸会衰减'; },
         'minecraft:limit_count': function (fn) {
-            return '最多 ' + 数值(fn.limit && fn.limit.max !== undefined ? fn.limit.max : fn.limit);
+            return '数量上限 ' + 数值(fn.limit && fn.limit.max !== undefined ? fn.limit.max : fn.limit);
         },
         'minecraft:set_stew_effect': function () { return '设置迷之炖菜效果'; },
         'minecraft:set_potion': function () { return '设置药水类型'; },
@@ -2592,24 +2627,24 @@
         }).join('');
     }
 
-    // 附加函数在界面上的短名字
+    // 附加函数在界面上的短名字（跟原版/数据包的函数名对齐，认不出就看括号里的 id）
     var 函数短名 = {
         'minecraft:set_count': '数量',
-        'minecraft:set_damage': '随机耐久',
-        'minecraft:set_nbt': '写 NBT',
+        'minecraft:set_damage': '设置耐久',
+        'minecraft:set_nbt': '写入NBT',
         'minecraft:set_name': '改名字',
         'minecraft:set_lore': '加说明',
         'minecraft:enchant_randomly': '随机附魔',
         'minecraft:enchant_with_levels': '按等级附魔',
-        'minecraft:looting_enchant': '掠夺加成',
-        'minecraft:furnace_smelt': '熔炉烧一遍',
-        'minecraft:explosion_decay': '爆炸损耗',
-        'minecraft:limit_count': '限制数量',
+        'minecraft:looting_enchant': '抢夺加成',
+        'minecraft:furnace_smelt': '熔炼',
+        'minecraft:explosion_decay': '爆炸衰减',
+        'minecraft:limit_count': '数量上限',
         'minecraft:apply_bonus': '幸运加成',
         'minecraft:set_stew_effect': '炖菜效果',
         'minecraft:set_potion': '设置药水',
-        'minecraft:copy_name': '抄名字',
-        'minecraft:copy_nbt': '抄 NBT',
+        'minecraft:copy_name': '复制名字',
+        'minecraft:copy_nbt': '复制NBT',
         'minecraft:set_contents': '装容器',
         'minecraft:set_loot_table': '指向别的表'
     };
@@ -2644,7 +2679,8 @@
 
     function 附加下拉(rowIndex) {
         var 选项 = Object.keys(可加附加).map(function (id) {
-            return '<option value="' + id + '">' + esc(函数短名[id] || id) + '</option>';
+            return '<option value="' + id + '">' + esc(函数短名[id] || id) +
+                '（' + esc(id.replace('minecraft:', '')) + '）</option>';
         }).join('');
         return '<select class="loot-fn-add" data-add-fn="' + rowIndex + '">' +
             '<option value="">＋附加…</option>' + 选项 + '</select>';
@@ -2670,7 +2706,8 @@
                 数字 = '<input type="number" step="1" min="0" data-field="fnCount" data-fn="' + i +
                     '" value="' + (parseInt(每级, 10) || 0) + '" title="每级掠夺多给几个">';
             }
-            return '<span class="loot-fn">' + esc(名) + 数字 +
+            return '<span class="loot-fn" title="' + esc(id.replace('minecraft:', '')) + '">' +
+                esc(名) + 数字 +
                 '<button data-action="del-fn" data-entry="' + rowIndex + '" data-fn="' + i +
                 '" title="删掉这个附加">×</button></span>';
         }).join('');
