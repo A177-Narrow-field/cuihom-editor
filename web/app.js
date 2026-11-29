@@ -1355,18 +1355,13 @@
             var kind = slot.getAttribute('data-kind');
             var index = slot.getAttribute('data-index');
             var target = kind === 'center' ? 0 : parseInt(index, 10);
-            // 目标那种一排小框：点「+」添一种，Ctrl+点某个小框单独删掉它
             var box = event.target.closest('.strip i[data-alt]');
-            if (box) {
-                var alt = box.getAttribute('data-alt');
-                if (alt === 'add') {
-                    selectTarget(kind, target);
-                    $('banner').textContent = '点右边的物品，就能给目标再添一种';
-                    return;
-                }
+            // Ctrl+点某个小框：单独删掉这一种（画笔开着也照样删）
+            if (box && (event.ctrlKey || event.metaKey) &&
+                box.getAttribute('data-alt') !== 'add') {
                 var stripCell = cellAt(kind, target);
-                if ((event.ctrlKey || event.metaKey) && stripCell) {
-                    stripCell.items.splice(parseInt(alt, 10), 1);
+                if (stripCell) {
+                    stripCell.items.splice(parseInt(box.getAttribute('data-alt'), 10), 1);
                     if (!stripCell.items.length) {
                         setCellAt(kind, target, null);
                     }
@@ -1374,6 +1369,26 @@
                     updateJson();
                     return;
                 }
+            }
+            if (state.brush) {
+                // 画笔：普通格子直接换；修理台目标是“再加一种”，别把已经有的冲掉
+                var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
+                var 目标格 = 修理目标 ? cellAt(kind, target) : null;
+                if (修理目标 && 目标格 && 目标格.items.length) {
+                    if (目标格.items.indexOf(state.brush) < 0) {
+                        目标格.items.push(state.brush);
+                    }
+                } else {
+                    setCellAt(kind, target, { items: [state.brush], count: 1 });
+                }
+                pushRecent(state.brush);
+                renderAll();
+                renderPicker();
+                renderTools();
+                return;
+            }
+            // 目标那种一排小框：点「+」添一种，点某个小框选中它那一格
+            if (box) {
                 selectTarget(kind, target);
                 return;
             }
@@ -1381,15 +1396,6 @@
                 // Ctrl+点直接清空这一格，不用先选中再点“清空”
                 clearTarget(kind, target);
                 renderAll();
-                return;
-            }
-            if (state.brush) {
-                // 画笔：点哪格就把这格的第一个物品换成画笔物品，画笔不取消
-                setCellAt(kind, target, { items: [state.brush], count: 1 });
-                pushRecent(state.brush);
-                renderAll();
-                renderPicker();
-                renderTools();
                 return;
             }
             selectTarget(kind, target);
@@ -3076,7 +3082,11 @@
     function loadIntoEditor(json, id, rel, src, root) {
         var parsed = core.parse(json);
         parsed.name = core.nameFromId(id);
-        parsed.sel = { kind: core.MODES[parsed.mode].shaped ? 'cell' : 'shapeless', index: 0 };
+        // 只有无形状才默认落在材料行；修理台的目标也是格子（cells[0]），别落到材料上
+        parsed.sel = {
+            kind: core.layoutOf(parsed.mode) === 'shapeless' ? 'shapeless' : 'cell',
+            index: 0
+        };
         state.data = parsed;
         state.lootActive = false;
         state.lootMode = '';
