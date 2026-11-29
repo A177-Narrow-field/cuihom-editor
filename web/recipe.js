@@ -100,10 +100,10 @@
             outputs: [],
             // 烹饪的两个数字：经验、时间（tick）
             cooking: { experience: 0.35, time: 200 },
-            // 修理台：每份修多少（station 跟台子比例 / ratio 按比例 / batch 固定点数）、
+            // 修理台：每份修多少（ratio 按耐久上限百分比 / batch 固定点数）、
             // 最低台子等级、每份经验、同物品多条规则的优先级
             repair: {
-                mode: 'station', ratio: 0.25, batch: 80,
+                mode: 'ratio', ratio: 0.25, batch: 80,
                 minTier: 1, xpKind: 'points', xp: 0, priority: 0, tag: ''
             },
             // 网格、烹饪、锻造都是点格子；只有无形状用材料行
@@ -382,9 +382,10 @@
         }
         json.materials = materials;
 
+        // 只有两种写法：固定点数，或者按耐久上限的百分比（json 里 0.6 就是 60%）
         if (repair.mode === 'batch') {
             json.batch = Math.max(1, Math.round(Number(repair.batch) || 80));
-        } else if (repair.mode === 'ratio') {
+        } else {
             json.ratio = Math.min(1, Math.max(0.01, Number(repair.ratio) || 0.25));
         }
         var tier = Math.max(1, Math.round(Number(repair.minTier) || 1));
@@ -428,9 +429,10 @@
         if (json.batch > 0) {
             state.repair.mode = 'batch';
             state.repair.batch = json.batch;
-        } else if (json.ratio > 0) {
+        } else {
+            // 老配方没写 ratio 的，按台子默认的 25% 显示；保存时会写成 ratio
             state.repair.mode = 'ratio';
-            state.repair.ratio = json.ratio;
+            state.repair.ratio = json.ratio > 0 ? json.ratio : 0.25;
         }
         if (json.min_tier > 0) {
             state.repair.minTier = json.min_tier;
