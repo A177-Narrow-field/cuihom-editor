@@ -1,4 +1,4 @@
-/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
+﻿/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
 (function () {
     'use strict';
 
@@ -161,6 +161,10 @@
         if (items.length > 1) {
             title = items.map(displayName).join(' / ');
         }
+        // 有东西的槽位可以拖着换个位置（拖到别的格子就搬过去，那边有东西就换过来）
+        if (first && opts.kind) {
+            attrs.push('draggable="true"');
+        }
         return '<div ' + attrs.join(' ') + ' class="' + classes.join(' ') +
             '" title="' + esc(title) + '">' + inner + '</div>';
     }
@@ -283,6 +287,7 @@
         }
         slot.className = classes.join(' ');
         slot.setAttribute('data-kind', 'center');
+        slot.draggable = !!(cell && cell.items.length);
         slot.innerHTML = inner;
         slot.title = cell && cell.items.length
             ? cell.items.map(displayName).join(' / ') + ' ×' + (cell.count || 1)
@@ -399,6 +404,7 @@
                 ? items.map(displayName).join(' / ')
                 : '空（点这里放选中的物品）';
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
+                (items.length ? ' draggable="true"' : '') +
                 '" data-kind="shapeless" data-index="' + index + '">' + icons +
                 '<span>' + esc(names) + '</span>' +
                 '<span class="hint">×' + (cell ? cell.count : 1) + '</span></div>';
@@ -1013,7 +1019,7 @@
         }
     }
 
-    // 右键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
+    // 中键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
     function 选物品(id) {
         if (!id) {
             return;
@@ -1072,6 +1078,10 @@
 
     // 拖放：从右边物品拖到格子上，等同于「选中它再点这个格子」
     function 拖放(id, 命中) {
+        if (state.搬 && 搬动(state.搬, 命中)) {
+            state.搬 = null;
+            return;
+        }
         if (!id || !命中) {
             return;
         }
@@ -1083,6 +1093,47 @@
         assign(id, state.altMode);
         renderTools();
         $('banner').textContent = '已放入：' + displayName(id);
+    }
+
+    // 槽位之间拖动 = 换位置：目标空就搬过去，目标有东西就两边对调
+    function 搬动(源, 命中) {
+        if (!源 || !命中 || 命中.pool !== undefined) {
+            return false;
+        }
+        var 同类 = (源.kind === 'cell' || 源.kind === 'center') &&
+            (命中.kind === 'cell' || 命中.kind === 'center');
+        if (!同类) {
+            同类 = 源.kind === 命中.kind && (源.kind === 'out' || 源.kind === 'shapeless');
+        }
+        if (!同类 || (源.kind === 命中.kind && 源.index === 命中.index)) {
+            return false;
+        }
+        // 修理台只有一格目标，搬来搬去没意义
+        if (core.layoutOf(state.data.mode) === 'repair') {
+            return false;
+        }
+        function 取(位) {
+            return 位.kind === 'out' ? state.data.outputs[位.index] : cellAt(位.kind, 位.index);
+        }
+        function 放(位, 值) {
+            if (位.kind === 'out') {
+                state.data.outputs[位.index] = 值;
+            } else {
+                setCellAt(位.kind, 位.index, 值);
+            }
+        }
+        var 甲 = 取(源);
+        var 乙 = 取(命中);
+        if (!甲) {
+            return false;
+        }
+        放(源, 乙 || null);
+        放(命中, 甲);
+        state.data.sel = { kind: 命中.kind, index: 命中.index };
+        renderAll();
+        updateJson();
+        $('banner').textContent = 乙 ? '两个位置对调了' : '挪过去了';
+        return true;
     }
 
     function 开拖动放置(容器, 解析) {
@@ -1116,8 +1167,8 @@
         })).slice(0, 20);
     }
 
-    // 右键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
-    function 右键取物(holder, event) {
+    // 中键点左边已经放好的物品：直接拿它当画笔，不用去右边列表翻
+    function 中键取物(holder, event) {
         var kind = holder.getAttribute('data-kind');
         var raw = holder.getAttribute('data-index');
         var index = kind === 'center' ? 0 : (parseInt(raw, 10) || 0);
@@ -1136,11 +1187,11 @@
             关画笔();
             return;
         }
-        右键取名字(id);
+        中键取名字(id);
     }
 
-    // 右键拿一件物品当画笔（配方格子和战利品条目共用）
-    function 右键取名字(id) {
+    // 中键拿一件物品当画笔（配方格子和战利品条目共用）
+    function 中键取名字(id) {
         if (!id) {
             return;
         }
@@ -1151,10 +1202,10 @@
         renderPicker();
         $('banner').textContent = '画笔：' + displayName(id) +
             (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') +
-            '右键空白处或按住 Ctrl 点一下取消';
+            '中键点空白处、或按住 Ctrl 点一下取消';
     }
 
-    // 右键空白处（空格子、池子背景……）= 关掉画笔
+    // 中键点空白处（空格子、池子背景……）= 关掉画笔
     function 关画笔() {
         if (!state.brushMode && !state.brush) {
             return;
@@ -1756,7 +1807,7 @@
             list.hidden = !list.hidden;
             this.textContent = list.hidden ? '▸ 怎么用？' : '▾ 怎么用？';
         });
-        // 画笔开着的时候，按住 Ctrl 点（左键、右键都行）直接关掉画笔，不改任何东西；
+        // 画笔开着的时候，按住 Ctrl 点左键就直接关掉画笔，不改任何东西；
         // 画笔没开时 Ctrl+点还是原来那个"清掉这一个"
         document.addEventListener('click', function (event) {
             if (!state.brushMode || !event.ctrlKey) {
@@ -1766,36 +1817,42 @@
             event.stopPropagation();
             关画笔();
         }, true);
-        // 右键点左边已经放好的物品：直接拿它当画笔，省得去右边列表里翻
+        // 右键不再用了：一律不弹浏览器菜单
         document.addEventListener('contextmenu', function (event) {
-            if (state.brushMode && event.ctrlKey) {
-                event.preventDefault();
-                关画笔();
+            event.preventDefault();
+        });
+        // 中键点左边已经放好的物品：直接拿它当画笔，省得去右边列表里翻
+        document.addEventListener('auxclick', function (event) {
+            if (event.button !== 1) {
                 return;
             }
-            // 战利品编辑里：右键某条掉落 = 拿它的物品当画笔
+            event.preventDefault();
+            // 战利品编辑里：中键点某条掉落 = 拿它的物品当画笔
             var 掉落行 = event.target.closest('.loot-row[data-entry]');
             if (掉落行 && isLootMode() && lootEdit.model) {
                 var 池节点 = 掉落行.closest('.loot-pool');
                 var 池 = 池节点 ? lootEdit.model.pools[parseInt(池节点.getAttribute('data-pool'), 10)] : null;
                 var 条目 = 池 ? 池.entries[parseInt(掉落行.getAttribute('data-entry'), 10)] : null;
                 if (条目 && 条目.name) {
-                    event.preventDefault();
-                    右键取名字(条目.name, event);
+                    中键取名字(条目.name, event);
                     return;
                 }
             }
             var holder = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
             if (holder) {
-                event.preventDefault();
-                右键取物(holder, event);
+                中键取物(holder, event);
                 return;
             }
-            // 右键空白处 = 关掉画笔（空池子背景、格子外面的留白都算）
+            // 中键点空白处 = 关掉画笔（空池子背景、格子外面的留白都算）
             if (state.brushMode && event.target.closest(
                 '#grid, #shapelessList, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot')) {
-                event.preventDefault();
                 关画笔();
+            }
+        });
+        // 中键默认会触发"自动滚动"，先按住就掐掉，不然中键取画笔时页面乱滚
+        document.addEventListener('mousedown', function (event) {
+            if (event.button === 1) {
+                event.preventDefault();
             }
         });
 
@@ -2346,8 +2403,7 @@
         $('pickClear').addEventListener('click', 清选品);
 
         // 从右边物品直接拖到左边：拖到哪个格子/材料行/掉落就放到哪儿
-        开拖动放置('grid', function (el) {
-            var slot = el.closest('.slot');
+        开拖动放置('grid', function (el) {            var slot = el.closest('.slot');
             if (!slot) {
                 return null;
             }
@@ -2389,6 +2445,36 @@
                 return null;
             }
             return { pool: poolIndex, entry: entry };
+        });
+
+        // 槽位里的东西也能拖：拖到别的格子就是换位置（目标有东西就对调）
+        function 记下搬运(event) {
+            var slot = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
+            if (!slot) {
+                return;
+            }
+            var kind = slot.getAttribute('data-kind');
+            var index = kind === 'center' ? 0 : parseInt(slot.getAttribute('data-index'), 10);
+            if (!kind || isNaN(index) || !cellFilled(kind, index)) {
+                return;
+            }
+            state.搬 = { kind: kind, index: index };
+            state.拖拽 = null;
+            state.选品 = null;
+            if (event.dataTransfer) {
+                event.dataTransfer.setData('text/plain', '');
+                event.dataTransfer.effectAllowed = 'move';
+            }
+        }
+        ['grid', 'outputs', 'centerSlot', 'shapelessList'].forEach(function (id) {
+            var node = $(id);
+            if (!node) {
+                return;
+            }
+            node.addEventListener('dragstart', 记下搬运);
+            node.addEventListener('dragend', function () {
+                state.搬 = null;
+            });
         });
     }
 
@@ -3692,4 +3778,6 @@
         start();
     }
 })();
+
+
 
