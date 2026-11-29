@@ -2821,9 +2821,10 @@
             head = '<span class="loot-kind" title="这种条目的 children 只能在 json 里改">' +
                 esc(label) + '</span>';
         } else {
+            // 文字尽量短：这行里还要放权重、概率、数量、×，长了会把它们挤到下一行
             head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
-                '" title="Ctrl+点是清空；这条空着不会写进 json" style="cursor:pointer">' +
-                '空位 · 点这里选中，再点右边物品</span>';
+                '" title="点这里选中，再点右边的物品就能填进来；Ctrl+点是清空；' +
+                '这条空着不会写进 json" style="cursor:pointer">空位（点右边物品填）</span>';
         }
         // alternatives / group 这种子条目没有数量、也不挂函数，别给没用的输入框
         var 可改 = isItem || isTable;

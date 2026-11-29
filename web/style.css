@@ -158,10 +158,20 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 .loot-item img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
 .loot-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loot-item .id { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.loot-empty { color: var(--dim); font-size: 12px; flex: 1 1 auto; }
+.loot-empty {
+    color: var(--dim);
+    font-size: 12px;
+    /* 空位说明再长也只占剩下的那点宽度，不把右边的数量、× 挤到下一行 */
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
 
-.loot-row input[type="number"] { width: 54px; }
-.loot-row .x { color: var(--dim); font-size: 11px; }
+.loot-row input[type="number"] { width: 54px; flex: none; }
+.loot-row .x { color: var(--dim); font-size: 11px; flex: none; }
+.loot-row > button { flex: none; }
 
 .pick-pop {
     position: fixed;
@@ -354,6 +364,11 @@ input[type="number"] { width: 64px; }
     padding-left: 4px;
     color: var(--dim);
     font-size: 11px;
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 /* 条件和附加函数的人话说明，缩在掉落行下面 */
@@ -373,6 +388,7 @@ input[type="number"] { width: 64px; }
     font-size: 11px;
     margin: 0 2px;
     white-space: nowrap;
+    flex: none;
 }
 
 .panel {
