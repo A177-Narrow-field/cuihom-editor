@@ -1762,9 +1762,15 @@
         $('lootList').addEventListener('click', function (event) {
             var row = event.target.closest('.recipe-row');
             if (row) {
-                openLootPreview({
-                    src: row.getAttribute('data-src'),
-                    id: row.getAttribute('data-id'),
+                var id = row.getAttribute('data-id');
+                var src = row.getAttribute('data-src');
+                // 用列表里那条完整数据（带 type / pools），别只拼个 id 出来
+                var full = loot.list.filter(function (one) {
+                    return one.id === id && one.src === src;
+                })[0];
+                openLootPreview(full || {
+                    src: src,
+                    id: id,
                     rel: row.getAttribute('data-rel'),
                     root: row.getAttribute('data-root')
                 });
@@ -1968,7 +1974,10 @@
         'loot:entity': { label: '战利品 · 实体', type: 'minecraft:entity', folder: 'entities' },
         'loot:fishing': { label: '战利品 · 钓鱼', type: 'minecraft:fishing',
             folder: 'gameplay/fishing' },
-        'loot:gift': { label: '战利品 · 礼物', type: 'minecraft:gift', folder: 'gameplay' },
+        'loot:barter': { label: '战利品 · 交易（猪灵以物易物）', type: 'minecraft:barter',
+            folder: 'gameplay' },
+        'loot:gift': { label: '战利品 · 馈赠（村民 / 猫给的礼物）', type: 'minecraft:gift',
+            folder: 'gameplay' },
         'loot:generic': { label: '战利品 · 通用', type: 'minecraft:generic', folder: '' }
     };
 
@@ -1989,6 +1998,28 @@
         return index >= 0 ? text.slice(index + 1) : text;
     }
 
+    // 交易类：猪灵以物易物（barter）、村民/猫的馈赠（gift），
+    // 1.21 起村民交易也会变成数据包里的表，id 里带 trade 的一起算进来
+    function 是交易表(row) {
+        var type = lootKindOf(row.type);
+        if (type === 'barter' || type === 'gift' || type === 'villager_trade') {
+            return true;
+        }
+        return /(^|\/)(trade|trades|barter|bartering|gift|gifts)(\/|$)/.test(String(row.id || ''));
+    }
+
+    // 列表右边那个小标签用中文，别直接甩个 barter 出来
+    var 类型中文 = {
+        archaeology: '考古', block: '方块', chest: '箱子', entity: '实体',
+        fishing: '钓鱼', barter: '交易', gift: '馈赠', generic: '通用',
+        villager_trade: '交易'
+    };
+
+    function 类型标签(row) {
+        var kind = lootKindOf(row.type);
+        return 类型中文[kind] || (是交易表(row) ? '交易' : kind);
+    }
+
     function loadLoot(refresh) {
         $('lootList').innerHTML = '<div class="more">正在读战利品表…</div>';
         return getJson('/api/recipes?kind=loot' + (refresh ? '&refresh=1' : '')).then(function (data) {
@@ -2003,7 +2034,7 @@
     function renderLootChips() {
         var chips = [
             ['all', '全部'], ['archaeology', '考古'], ['block', '方块'], ['chest', '箱子'],
-            ['entity', '实体'], ['project', '工作区'], ['vanilla', '原版']
+            ['entity', '实体'], ['trade', '交易 / 馈赠'], ['project', '工作区'], ['vanilla', '原版']
         ];
         $('lchips').innerHTML = chips.map(function (pair) {
             return '<button data-kind="' + pair[0] + '"' +
@@ -2035,7 +2066,11 @@
             if (kind === 'vanilla' && row.src !== 'vanilla') {
                 return false;
             }
-            if (kind !== 'all' && kind !== 'project' && kind !== 'vanilla' && type !== kind) {
+            if (kind === 'trade') {
+                if (!是交易表(row)) {
+                    return false;
+                }
+            } else if (kind !== 'all' && kind !== 'project' && kind !== 'vanilla' && type !== kind) {
                 return false;
             }
             if (!text) {
@@ -2065,12 +2100,15 @@
             var icon = row.result_item && iconUrl(lookup(row.result_item))
                 ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
                 : '<span class="rico tagmark">◇</span>';
-            return '<div class="recipe-row" data-id="' + esc(row.id) +
+            var 交易 = 是交易表(row);
+            return '<div class="recipe-row' + (交易 ? ' trade' : '') +
+                '" data-id="' + esc(row.id) +
                 '" data-src="' + esc(row.src) + '" data-rel="' + esc(row.rel || '') +
                 '" data-root="' + esc(row.root || '') + '">' + icon +
                 '<span class="rname">' + esc(row.id) + '</span>' +
                 '<span class="rres">' + esc(row.result || '') + '</span>' +
-                '<span class="rtag">' + esc(lootKindOf(row.type)) + '</span></div>';
+                '<span class="rtag' + (交易 ? ' trade' : '') + '">' + esc(类型标签(row)) +
+                '</span></div>';
         }).join('');
         if (list.length > 800) {
             html += '<div class="more">还有 ' + (list.length - 800) + ' 条，输点字缩小范围</div>';
@@ -2105,9 +2143,12 @@
                 row: row, detail: detail,
                 model: LootCore.解析(detail.json || {})
             };
-            $('lootMeta').textContent = (state.lootPreview.model.type || '?') +
+            var 交易 = 是交易表(row);
+            $('lootMeta').textContent = (交易 ? 类型标签(row) + ' · ' + (state.lootPreview.model.type || '?')
+                : (state.lootPreview.model.type || '?')) +
                 (detail.readonly ? ' · 原版只读，载入后保存会写进工作区' : '');
-            $('lootPreview').innerHTML = lootPreviewHtml(state.lootPreview.model);
+            $('lootPreview').innerHTML = lootPreviewHtml(state.lootPreview.model,
+                交易 ? 类型标签(row) : '');
             $('lootJson').textContent = JSON.stringify(detail.json || {}, null, 2);
             $('lootPath').textContent = detail.rel || '';
             $('loadLoot').disabled = false;
@@ -2316,7 +2357,7 @@
         return html;
     }
 
-    function lootPreviewHtml(model) {
+    function lootPreviewHtml(model, label) {
         var pools = model.pools || [];
         if (!pools.length) {
             return '<div class="hint">这张表没有池子，什么都不掉</div>';
@@ -2325,7 +2366,8 @@
         pools.forEach(function (pool, index) {
             var extra = pool.bonus && (pool.bonus.min || pool.bonus.max)
                 ? '（+ 额外 ' + 次数(pool.bonus) + '）' : '';
-            html += '<div class="loot-pool"><div class="pv-title">池 ' + (index + 1) +
+            html += '<div class="loot-pool' + (label ? ' trade' : '') + '"><div class="pv-title">' +
+                (label ? label : '') + '池 ' + (index + 1) +
                 ' · 掷 ' + 次数(pool.rolls) + ' 次' + extra + '</div>';
             var total = pool.entries.reduce(function (sum, entry) {
                 return sum + Math.max(1, entry.weight || 1);

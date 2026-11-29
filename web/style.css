@@ -290,6 +290,21 @@ input[type="number"] { width: 64px; }
 .loot-row .loot-bits { color: var(--dim); font-size: 11px; }
 .loot-row .loot-pct { margin-left: auto; color: var(--accent); font-size: 11px; }
 
+/* 交易 / 馈赠表：列表里标个暖色小标签，预览的池子也带一条暖色边 */
+.recipe-row.trade .rname { color: #e8d2a6; }
+.recipe-row.trade .rtag.trade {
+    color: #e0b060;
+    border: 1px solid #6b5224;
+    border-radius: 4px;
+    padding: 0 4px;
+}
+.loot-pool.trade .pv-title { color: #e8c07a; }
+.loot-pool.trade {
+    border-left: 3px solid #6b5224;
+    padding-left: 10px;
+    border-radius: 4px;
+}
+
 /* 条件和附加函数的人话说明，缩在掉落行下面 */
 .loot-detail {
     margin: -1px 0 5px;
@@ -496,6 +511,23 @@ input[type="number"] { width: 64px; }
 
 .shapeless-row.sel { border-color: var(--accent); }
 .shapeless-row img { width: 26px; height: 26px; image-rendering: pixelated; }
+
+/* 战利品列表：一行一个，id 太长就省略号，别把右边的小字挤成竖条 */
+#lootList .recipe-row { align-items: center; }
+#lootList .recipe-row .rname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#lootList .recipe-row .rres,
+#lootList .recipe-row .rtag { flex: none; white-space: nowrap; }
+#lootList .recipe-row .rtag {
+    font-size: 11px;
+    color: var(--dim);
+    align-self: center;
+}
 
 /* 配方库 */
 .recipe-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; }
