@@ -1134,7 +1134,30 @@
         return true;
     }
 
-    // 战利品条目之间拖动 = 换位置：同一个池子里排序，或者换到别的池子去
+    // 战利品条目之间拖动 = 只搬"物品"：权重、数量、条件都留在原来那行不动
+    // （拖到空位就是挪过去，拖到有东西的条目就是把两边的物品换一下）
+    function 取出物品(entry) {
+        var kind = entry.kind || 'minecraft:item';
+        if (kind !== 'minecraft:item' && kind !== 'minecraft:tag' && kind !== 'minecraft:loot_table') {
+            return null;
+        }
+        return { kind: kind, name: entry.name || '' };
+    }
+
+    function 换物品(entry, 物) {
+        entry.kind = 物 && 物.kind ? 物.kind : 'minecraft:item';
+        entry.name = 物 && 物.name ? 物.name : '';
+        entry.raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+        entry.raw.type = entry.kind;
+        if (entry.kind === 'minecraft:loot_table') {
+            entry.raw.value = entry.name;
+            delete entry.raw.name;
+        } else {
+            entry.raw.name = entry.name;
+            delete entry.raw.value;
+        }
+    }
+
     function 搬掉落(源, 命中) {
         var pools = lootEdit.model && lootEdit.model.pools;
         if (!pools || !命中 || 命中.pool === undefined || !源) {
@@ -1148,16 +1171,24 @@
         if (源.pool === 命中.pool && 源.entry === 命中.entry) {
             return false;
         }
-        if (!甲池.entries[源.entry] || !乙池.entries[命中.entry]) {
+        var 甲条 = 甲池.entries[源.entry];
+        var 乙条 = 乙池.entries[命中.entry];
+        if (!甲条 || !乙条) {
             return false;
         }
-        var 临时 = 甲池.entries[源.entry];
-        甲池.entries[源.entry] = 乙池.entries[命中.entry];
-        乙池.entries[命中.entry] = 临时;
+        var 甲物 = 取出物品(甲条);
+        var 乙物 = 取出物品(乙条);
+        // 其中一种 / 全都给 这种带 children 的条目，别拿物品去换，会把里面内容弄丢
+        if (!甲物 || !乙物) {
+            return false;
+        }
+        换物品(甲条, 乙物);
+        换物品(乙条, 甲物);
         state.lootSel = { pool: 命中.pool, entry: 命中.entry };
         renderLootEdit();
         updateJson();
-        $('banner').textContent = 源.pool === 命中.pool ? '两条掉落对调了' : '换到另一个池子了';
+        $('banner').textContent = 乙物.name ? '两边的物品换过来了（权重留在原位）'
+            : '物品挪过去了（权重留在原位）';
         return true;
     }
 
