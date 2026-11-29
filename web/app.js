@@ -2475,7 +2475,24 @@
             }
             node.addEventListener('dragstart', 记下搬运);
             node.addEventListener('dragend', function () {
+                var 源 = state.搬;
                 state.搬 = null;
+                if (!源 || !cellFilled(源.kind, 源.index)) {
+                    return;
+                }
+                // 拖到没有格子的地方（或中途按了 Esc）= 丢掉这一格，等于"丢弃"
+                var 名 = '';
+                if (源.kind === 'out') {
+                    var 出 = state.data.outputs[源.index];
+                    名 = 出 && 出.id ? displayName(出.id) : '';
+                } else {
+                    var 格 = cellAt(源.kind, 源.index);
+                    名 = 格 && 格.items && 格.items.length ? 格.items.map(displayName).join(' / ') : '';
+                }
+                clearTarget(源.kind, 源.index);
+                renderAll();
+                updateJson();
+                $('banner').textContent = 名 ? '已丢弃：' + 名 : '已丢弃';
             });
         });
     }
