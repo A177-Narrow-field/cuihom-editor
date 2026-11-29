@@ -22,6 +22,7 @@
         // 右侧列表里点中的物品：只"选上"，要再点左边的格子（或拖过去）才真放进去
         选品: null,
         拖拽: null,
+        搬掉落: null,
         source: null,
         nameAuto: true,
         pendingSave: null,
@@ -1075,6 +1076,10 @@
             state.搬 = null;
             return;
         }
+        if (state.搬掉落 && 搬掉落(state.搬掉落, 命中)) {
+            state.搬掉落 = null;
+            return;
+        }
         if (!id || !命中) {
             return;
         }
@@ -1129,6 +1134,33 @@
         return true;
     }
 
+    // 战利品条目之间拖动 = 换位置：同一个池子里排序，或者换到别的池子去
+    function 搬掉落(源, 命中) {
+        var pools = lootEdit.model && lootEdit.model.pools;
+        if (!pools || !命中 || 命中.pool === undefined || !源) {
+            return false;
+        }
+        var 甲池 = pools[源.pool];
+        var 乙池 = pools[命中.pool];
+        if (!甲池 || !乙池) {
+            return false;
+        }
+        if (源.pool === 命中.pool && 源.entry === 命中.entry) {
+            return false;
+        }
+        if (!甲池.entries[源.entry] || !乙池.entries[命中.entry]) {
+            return false;
+        }
+        var 临时 = 甲池.entries[源.entry];
+        甲池.entries[源.entry] = 乙池.entries[命中.entry];
+        乙池.entries[命中.entry] = 临时;
+        state.lootSel = { pool: 命中.pool, entry: 命中.entry };
+        renderLootEdit();
+        updateJson();
+        $('banner').textContent = 源.pool === 命中.pool ? '两条掉落对调了' : '换到另一个池子了';
+        return true;
+    }
+
     function 开拖动放置(容器, 解析) {
         var node = $(容器);
         if (!node) {
@@ -1139,7 +1171,7 @@
                 event.preventDefault();
                 if (event.dataTransfer) {
                     // effectAllowed 是 move 时这里写 copy 会被浏览器判成"不许放"，drag 白拖
-                    event.dataTransfer.dropEffect = state.搬 ? 'move' : 'copy';
+                    event.dataTransfer.dropEffect = (state.搬 || state.搬掉落) ? 'move' : 'copy';
                 }
             }
         });
@@ -2148,8 +2180,7 @@
         $('lootFolder').addEventListener('input', function () {
             $('lootWhere').textContent = '存到 ' + 战利品位置();
         });
-        $('lootPools').addEventListener('click', function (event) {
-            if (!isLootMode() || !lootEdit.model) {
+        $('lootPools').addEventListener('click', function (event) {            if (!isLootMode() || !lootEdit.model) {
                 return;
             }
             var poolNode = event.target.closest('.loot-pool');
@@ -2252,6 +2283,50 @@
             entry.raw.functions.push(可加附加[id]());
             renderLootEdit();
             updateJson();
+        });
+        // 战利品条目也能拖：拖到别的条目上就对调（同一池子排序、或换到别的池子）
+        $('lootPools').addEventListener('dragstart', function (event) {
+            var 行 = event.target.closest('.loot-row[data-entry]');
+            if (!行) {
+                return;
+            }
+            if (event.target.closest('input, select, button')) {
+                event.preventDefault();   // 在输入框/按钮上拖，别把整条拖走
+                return;
+            }
+            var 池节点 = 行.closest('.loot-pool');
+            var pool = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
+            var entry = parseInt(行.getAttribute('data-entry'), 10);
+            if (isNaN(pool) || isNaN(entry)) {
+                return;
+            }
+            state.搬掉落 = { pool: pool, entry: entry };
+            state.搬 = null;
+            state.拖拽 = null;
+            state.选品 = null;
+            if (event.dataTransfer) {
+                event.dataTransfer.setData('text/plain', '');
+                event.dataTransfer.effectAllowed = 'move';
+            }
+        });
+        $('lootPools').addEventListener('dragend', function () {
+            var 源 = state.搬掉落;
+            state.搬掉落 = null;
+            if (!源) {
+                return;
+            }
+            var pools = lootEdit.model && lootEdit.model.pools;
+            var 池 = pools && pools[源.pool];
+            var 条 = 池 && 池.entries[源.entry];
+            if (!条) {
+                return;
+            }
+            // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 Ctrl+点 一个效果）
+            if (清空物品(条)) {
+                renderLootEdit();
+                updateJson();
+                $('banner').textContent = '已丢弃这一条的物品（条目还在）';
+            }
         });
         $('lootPools').addEventListener('input', function (event) {
             var field = event.target.getAttribute('data-field');
@@ -3332,7 +3407,7 @@
                 '<span class="hint">（这一层的物品在 json 里改）</span></div>';
         }
         return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
-            '" data-pool="' + poolIndex + '">' + head +
+            '" data-pool="' + poolIndex + '" draggable="true">' + head +
             '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
             entry.weight + '"></label>' +
             '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' + 概率文本(entry, 总权重) +
