@@ -737,3 +737,75 @@ pre.json { min-height: 120px; flex: 1; }
 .workspace-bar .ws-path.ok {
     color: var(--ok);
 }
+
+/* ==================== 一格里的多种“任意一种” ==================== */
+/* 以前只画第一个图标再挂个 +N，现在把图标都排出来，瞟一眼就知道有哪几种 */
+.slot .mini {
+    display: grid;
+    width: 100%;
+    height: 100%;
+    padding: 1px;
+    gap: 1px;
+    place-items: stretch;
+}
+.slot .mini.n2 { grid-template-columns: repeat(2, 1fr); }
+.slot .mini.n3,
+.slot .mini.n4 { grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); }
+.slot .mini.n5,
+.slot .mini.n6,
+.slot .mini.n7,
+.slot .mini.n8,
+.slot .mini.n9 { grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); }
+.slot .mini i {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 0;
+}
+.slot .mini img { width: 100%; height: 100%; object-fit: contain; }
+.slot .mini .tagmark { font-size: 9px; }
+
+/* 材料行：一种一格，好几种就并排摆开 */
+.shapeless-row .row-icons {
+    display: flex;
+    gap: 2px;
+    flex: 0 0 auto;
+}
+.shapeless-row .row-icons i {
+    width: 26px;
+    height: 26px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #10131a;
+    border-radius: 4px;
+}
+.shapeless-row .row-icons img { width: 22px; height: 22px; }
+.shapeless-row .row-icons .tagmark { font-size: 12px; }
+.shapeless-row .row-icons.empty {
+    width: 26px;
+    height: 26px;
+    border: 1px dashed #3a4252;
+    border-radius: 4px;
+}
+
+/* 修理台：目标一块、材料一块，中间留空加虚线，别混成一片 */
+.grid.target-grid {
+    background: #14180f;
+    border-color: #3f5233;
+}
+.target-grid .slot { width: 52px; height: 52px; }
+.target-grid .slot img { width: 38px; height: 38px; }
+.flat-sec .sec-title,
+.pv-title {
+    font-size: 12px;
+    color: #dfe6ee;
+    margin-bottom: 6px;
+}
+.flat-sec .sec-title { color: #a9c49a; }
+.pv-block + .pv-block {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed #333a4a;
+}
