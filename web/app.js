@@ -493,7 +493,7 @@
         if (isLootMode()) {
             var lootJson = 战利品json();
             $('jsonOut').textContent = JSON.stringify(lootJson, null, 2);
-            renderWarnings([]);
+            renderWarnings(空掉落提醒());
             $('lootWhere').textContent = '存到 ' + 战利品位置();
             renderSaveButtons();
             return { json: lootJson, warnings: [] };
@@ -1853,8 +1853,21 @@
             if (!pool) {
                 return;
             }
-            // 画笔模式：点某条掉落就把画笔物品填进去（和配方里点格子一个手感）
+            // Ctrl+点某条掉落 = 只把它的物品清掉，这条（权重、数量、条件）留着
+            // 想整条不要就点右边的 ×；这样清空后能直接点右边物品重新填
             var 点到的行 = event.target.closest('.loot-row');
+            var 控件 = event.target.closest('input, select, label, button:not([data-action="pick"])');
+            if (event.ctrlKey && 点到的行 && !控件) {
+                var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
+                var 待清 = pool.entries[行号];
+                if (待清 && 清空物品(待清)) {
+                    state.lootSel = { pool: poolIndex, entry: 行号 };
+                    renderLootEdit();
+                    updateJson();
+                }
+                return;
+            }
+            // 画笔模式：点某条掉落就把画笔物品填进去（和配方里点格子一个手感）
             if (state.brushMode && state.brush && 点到的行 &&
                 !event.target.closest('input, select, button, label')) {
                 var 目标掉落 = pool.entries[parseInt(点到的行.getAttribute('data-entry'), 10)];
@@ -2745,6 +2758,42 @@
             附加下拉(rowIndex) + '</div>';
     }
 
+    // 清空一条掉落的物品，条目本身留着（权重、数量、条件都不动）。
+    // 只认物品 / 标签 / 引用表这三种；其中一种、全都给这种子条目别碰，它们的 children 动不得。
+    function 清空物品(entry) {
+        var kind = entry.kind || 'minecraft:item';
+        if (kind !== 'minecraft:item' && kind !== 'minecraft:tag' && kind !== 'minecraft:loot_table') {
+            return false;
+        }
+        entry.kind = 'minecraft:item';
+        entry.name = '';
+        var raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+        delete raw.name;
+        delete raw.value;
+        delete raw.children;
+        delete raw.functions;
+        raw.type = 'minecraft:item';
+        entry.raw = raw;
+        return true;
+    }
+
+    // 还没选物品的条目不用写进 json（写了游戏会报错），顺手在警告栏提一句
+    function 空掉落提醒() {
+        var 提醒 = [];
+        var pools = (lootEdit.model && lootEdit.model.pools) || [];
+        pools.forEach(function (pool, 池号) {
+            (pool.entries || []).forEach(function (entry, 条号) {
+                var kind = entry.kind || 'minecraft:item';
+                if ((kind === 'minecraft:item' || kind === 'minecraft:tag' ||
+                     kind === 'minecraft:loot_table') && !String(entry.name || '').trim()) {
+                    提醒.push('第 ' + (池号 + 1) + ' 个池子里的第 ' + (条号 + 1) +
+                        ' 条还没选物品，这条先不写进 json');
+                }
+            });
+        });
+        return 提醒;
+    }
+
     function 战利品行(entry, poolIndex, rowIndex, 总权重) {
         var isItem = entry.kind === 'minecraft:item' || entry.kind === 'minecraft:tag';
         var isTable = entry.kind === 'minecraft:loot_table';
@@ -2773,7 +2822,8 @@
                 esc(label) + '</span>';
         } else {
             head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
-                '" style="cursor:pointer">空（不掉东西）· 点这里选中，再点右边物品</span>';
+                '" title="Ctrl+点是清空；这条空着不会写进 json" style="cursor:pointer">' +
+                '空位 · 点这里选中，再点右边物品</span>';
         }
         // alternatives / group 这种子条目没有数量、也不挂函数，别给没用的输入框
         var 可改 = isItem || isTable;
