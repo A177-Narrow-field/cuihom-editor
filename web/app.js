@@ -270,16 +270,19 @@
         $('outputs').innerHTML = html;
     }
 
-    // 烹饪与锻造：没有网格，就是几个带名字的槽
+    // 烹饪与锻造：没有网格，就是几个带名字的槽；修理台是一个目标槽 + 下面一串材料
     function renderFlat() {
         var mode = state.data.mode;
         var layout = core.layoutOf(mode);
         var grid = $('grid');
-        if (layout !== 'cooking' && layout !== 'smithing') {
+        var flat = layout === 'cooking' || layout === 'smithing' || layout === 'repair';
+        if (!flat) {
             $('cookingPanel').hidden = true;
+            $('repairPanel').hidden = true;
             return;
         }
-        var labels = layout === 'smithing' ? core.SMITHING_LABELS : ['原料'];
+        var labels = layout === 'smithing' ? core.SMITHING_LABELS
+            : (layout === 'repair' ? ['目标'] : ['原料']);
         var html = '';
         for (var i = 0; i < core.slotCount(mode); i++) {
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
@@ -292,14 +295,35 @@
         grid.hidden = false;
         grid.innerHTML = '<div class="slot-row">' + html + '</div>';
         $('cookingPanel').hidden = layout !== 'cooking';
-        $('cookXp').value = state.data.cooking.experience;
-        $('cookTime').value = state.data.cooking.time;
+        $('repairPanel').hidden = layout !== 'repair';
+        if (layout === 'cooking') {
+            $('cookXp').value = state.data.cooking.experience;
+            $('cookTime').value = state.data.cooking.time;
+        }
+        if (layout === 'repair') {
+            renderRepair();
+        }
+    }
+
+    // 修理台的几个数字：每份修多少、几级台子、每份经验、优先级
+    function renderRepair() {
+        var repair = state.data.repair;
+        $('repairMode').value = repair.mode;
+        $('repairValueBox').hidden = repair.mode === 'station';
+        $('repairValue').value = repair.mode === 'batch' ? repair.batch : repair.ratio;
+        $('repairTier').value = repair.minTier;
+        $('repairXpKind').value = repair.xpKind;
+        $('repairXp').value = repair.xp;
+        $('repairPriority').value = repair.priority;
+        $('repairTag').value = repair.tag || '';
     }
 
     function renderShapeless() {
         var layout = core.layoutOf(state.data.mode);
-        $('shapelessPanel').hidden = layout !== 'shapeless';
-        if (layout !== 'shapeless') {
+        // 修理台的材料也是一行一项，跟无形状共用这套列表
+        var rows_needed = layout === 'shapeless' || layout === 'repair';
+        $('shapelessPanel').hidden = !rows_needed;
+        if (!rows_needed) {
             return;
         }
         var rows = state.data.shapeless.map(function (cell, index) {
@@ -348,7 +372,8 @@
             cell = state.data.shapeless[sel.index];
         } else if (core.layoutOf(state.data.mode) !== 'grid') {
             var labels = core.layoutOf(state.data.mode) === 'smithing'
-                ? core.SMITHING_LABELS : ['原料'];
+                ? core.SMITHING_LABELS
+                : (core.layoutOf(state.data.mode) === 'repair' ? ['目标'] : ['原料']);
             where = labels[sel.index] || ('槽 ' + (sel.index + 1));
             cell = state.data.cells[sel.index];
         } else {
@@ -425,10 +450,10 @@
         var folder = core.MODES[state.data.mode].folder;
         var name = (state.data.name || '').trim() || 'new_recipe';
         var bad = !/^[a-z0-9_.-]+$/.test(name);
+        var sub = (folder === 'workbench' || folder === 'repair') ? folder + '/' : '';
         $('fileHint').innerHTML = bad
             ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
-            : '存到 data/cuihom/recipes/' + (folder === 'workbench' ? 'workbench/' : '') +
-              esc(name) + '.json';
+            : '存到 data/cuihom/recipes/' + sub + esc(name) + '.json';
         renderSaveButtons();
         return built;
     }
@@ -597,7 +622,8 @@
             }
             return lootPayload;
         }
-        var folder = core.MODES[state.data.mode].folder === 'workbench' ? 'workbench' : '';
+        var def = core.MODES[state.data.mode];
+        var folder = (def.folder === 'workbench' || def.folder === 'repair') ? def.folder : '';
         return {
             rel: rel || '',
             root: (state.source && state.source.root) || '',
@@ -703,6 +729,7 @@
         $('gateBox').hidden = looty;
         $('shapelessPanel').hidden = looty ? true : $('shapelessPanel').hidden;
         $('cookingPanel').hidden = looty ? true : $('cookingPanel').hidden;
+        $('repairPanel').hidden = looty ? true : $('repairPanel').hidden;
         if (looty) {
             $('reset').textContent = '清空这张表';
             renderLootEdit();
@@ -721,6 +748,8 @@
         renderGrid();
         renderFlat();
         renderCenter();
+        // 修理台没有产物，右边整块收起来
+        $('outputBox').hidden = core.layoutOf(state.data.mode) === 'repair';
         renderOutputs();
         renderShapeless();
         renderCellBar();
@@ -1398,6 +1427,44 @@
         });
         $('cookTime').addEventListener('input', function () {
             state.data.cooking.time = Math.max(1, Number(this.value) || 200);
+            updateJson();
+        });
+        // 修理台：目标标签 + 每份修多少 + 台子门槛 + 经验 + 优先级
+        $('repairTag').addEventListener('input', function () {
+            state.data.repair.tag = this.value.trim();
+            updateJson();
+        });
+        $('repairMode').addEventListener('change', function () {
+            state.data.repair.mode = this.value;
+            renderRepair();
+            updateJson();
+        });
+        $('repairValue').addEventListener('input', function () {
+            var value = Number(this.value);
+            if (!isFinite(value)) {
+                return;
+            }
+            if (state.data.repair.mode === 'batch') {
+                state.data.repair.batch = Math.max(1, Math.round(value));
+            } else {
+                state.data.repair.ratio = Math.min(1, Math.max(0.01, value));
+            }
+            updateJson();
+        });
+        $('repairTier').addEventListener('input', function () {
+            state.data.repair.minTier = Math.max(1, Math.round(Number(this.value) || 1));
+            updateJson();
+        });
+        $('repairXpKind').addEventListener('change', function () {
+            state.data.repair.xpKind = this.value;
+            updateJson();
+        });
+        $('repairXp').addEventListener('input', function () {
+            state.data.repair.xp = Math.max(0, Math.round(Number(this.value) || 0));
+            updateJson();
+        });
+        $('repairPriority').addEventListener('input', function () {
+            state.data.repair.priority = Math.round(Number(this.value) || 0);
             updateJson();
         });
         // 工作区 chip 上的 ×：只是从列表里摘掉，不动磁盘

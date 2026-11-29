@@ -357,6 +357,22 @@ class 工作区:
         result = ""
         # 列表里要显示产物图标，所以除了给人看的文案，还单独留一个物品 id
         result_item = ""
+        # 修理台配方没有产物，列表里显示"目标 · 几种材料"
+        if recipe_type == "cuihom:repair":
+            目标 = 工作区._目标物品(data.get("target"))
+            材料 = data.get("materials")
+            材料数 = len(材料) if isinstance(材料, list) else 0
+            return {
+                "src": "project",
+                "kind": "recipe",
+                "ns": ns,
+                "name": name,
+                "id": "%s:%s" % (ns, name),
+                "type": recipe_type,
+                "result": "%s · %d 种材料" % (目标 or "?", 材料数),
+                "result_item": 目标,
+                "formula": "",
+            }
         outputs = data.get("results")
         if isinstance(outputs, list) and outputs:
             first = outputs[0] if isinstance(outputs[0], dict) else {}
@@ -390,6 +406,21 @@ class 工作区:
             "result_item": result_item,
             "formula": formula if isinstance(formula, str) else "",
         }
+
+    @staticmethod
+    def _目标物品(value):
+        """修理台配方的 target 可能是字符串、对象或数组，取出第一个物品 id（标签返回空）。"""
+        if isinstance(value, str):
+            return "" if value.startswith("#") else value
+        if isinstance(value, dict):
+            item = value.get("item") or value.get("id") or ""
+            return item if isinstance(item, str) else ""
+        if isinstance(value, list):
+            for each in value:
+                got = 工作区._目标物品(each)
+                if got:
+                    return got
+        return ""
 
     @staticmethod
     def 概括战利品(ns, name, data):

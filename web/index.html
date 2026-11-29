@@ -81,7 +81,7 @@
                         <label>数量 <input type="number" id="centerCount" min="1" max="64" value="1"></label>
                     </div>
                 </div>
-                <div>
+                <div id="outputBox">
                     <h2 id="outputsTitle">产物（最多 3 个）</h2>
                     <div id="outputs" class="outputs"></div>
                 </div>
@@ -97,6 +97,35 @@
         </div>
 
         <div id="cellBar" class="cellbar"></div>
+
+        <div class="panel" id="repairPanel" hidden>
+            <div class="toolbar">
+                <label>目标标签 <input id="repairTag" size="24" spellcheck="false"
+                                       placeholder="留空就用左边格子，例如 cuihom:swords"></label>
+                <label>每份修复
+                    <select id="repairMode">
+                        <option value="station">跟台子比例</option>
+                        <option value="ratio">按耐久上限比例</option>
+                        <option value="batch">固定点数</option>
+                    </select>
+                </label>
+                <label id="repairValueBox">数值 <input type="number" id="repairValue"
+                        step="0.05" min="0" style="width:80px"></label>
+                <label>最低台子等级 <input type="number" id="repairTier" min="1" max="4"
+                        style="width:70px" value="1"></label>
+            </div>
+            <div class="toolbar" style="margin-top:8px">
+                <label>每份经验
+                    <select id="repairXpKind">
+                        <option value="points">经验点</option>
+                        <option value="levels">经验级</option>
+                    </select>
+                </label>
+                <label>数量 <input type="number" id="repairXp" min="0" style="width:70px" value="0"></label>
+                <label>优先级 <input type="number" id="repairPriority" style="width:70px" value="0"></label>
+                <span class="hint">同一物品有多条规则时，优先级高的先选中；材料在下面「材料」里加</span>
+            </div>
+        </div>
 
         <div class="panel" id="lootPanel" hidden>
             <div class="toolbar">
@@ -123,6 +152,7 @@
             <ul class="help">
                 <li>点格子选中，再点右边物品放进去；点“清空”清掉这一格</li>
                 <li>无形状不用格子：材料一行一项，工匠台的中心格在右边</li>
+                <li>「修理台 · 修复规则」：目标格子放要修的东西（或填目标标签），材料在「材料」里一行一项；下面几个数字定每份修多少、几级台子、每份经验</li>
                 <li>Ctrl + 点格子/产物/材料行 = 直接清掉那一个，不用先选中</li>
                 <li>滚轮或 −1 / +1 按钮调数量，−10 / +10 一次跳十</li>
                 <li>点“备选模式”再点物品，给同一格加“其中任意一种”的材料</li>
