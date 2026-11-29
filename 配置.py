@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""编辑器配置：工作区目录与游戏目录，存在 %APPDATA%\\Cuihom配方编辑器\\config.json。
+"""编辑器配置：工作区目录与游戏目录，存在 %APPDATA%\\Cuihom工匠编辑器\\config.json。
 
 为什么要单独一个文件：这个编辑器以后是发给玩家用的，不能假设自己住在仓库里，
 "要编辑哪个文件夹""游戏装在哪"必须是可配置、可记住的东西。
@@ -10,18 +10,36 @@
 import json
 import os
 
-APP_NAME = "Cuihom配方编辑器"
+APP_NAME = "Cuihom工匠编辑器"
+# 改名前（1.4.1 及更早）的目录名，第一次启动时整个搬过来，工作区列表不会丢
+OLD_APP_NAME = "Cuihom配方编辑器"
 CONFIG_NAME = "config.json"
 # 最近打开的工作区最多记这么多条，多了顶掉最老的
 MAX_RECENT = 8
+
+
+def _migrate_old_dir(base):
+    """旧配置目录还在、新目录还没有：整个改名搬过来（同一块盘上就是一次 rename）。"""
+    old = os.path.join(base, OLD_APP_NAME)
+    new = os.path.join(base, APP_NAME)
+    if not os.path.isdir(old) or os.path.exists(new):
+        return
+    try:
+        os.replace(old, new)
+    except OSError:
+        # 搬不动就算了，让玩家重新选一次工作区，别为了这个起不来
+        pass
 
 
 def app_dir():
     """配置目录：Windows 用 %APPDATA%，其它平台退回用户目录下的隐藏目录。"""
     appdata = os.environ.get("APPDATA", "").strip()
     if appdata:
+        _migrate_old_dir(appdata)
         return os.path.join(appdata, APP_NAME)
-    return os.path.join(os.path.expanduser("~"), ".cuihom-recipe-editor")
+    home = os.path.expanduser("~")
+    _migrate_old_dir(home)
+    return os.path.join(home, ".cuihom-recipe-editor")
 
 
 def config_path():

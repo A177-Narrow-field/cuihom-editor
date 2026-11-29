@@ -25,7 +25,7 @@ import 版本
 仓库 = "A177-Narrow-field/cuihom-recipe-editor"
 接口 = "https://api.github.com/repos/%s/releases/latest" % 仓库
 # Release 里的安装包文件名不带版本号，所以下载地址永远固定
-资产名 = "Cuihom-RecipeEditor-Setup.exe"
+资产名 = "Cuihom-Editor-Setup.exe"
 缓存名 = "更新.json"
 缓存秒数 = 24 * 3600
 下载目录名 = "Cuihom更新"
@@ -135,7 +135,7 @@ def 检查(强制=False, 取数据=None):
 
 
 def 下载(地址, 进度=None, 超时=60, 目录=""):
-    """下到 %TEMP%\\Cuihom更新\\Cuihom-RecipeEditor-Setup.exe，先写 .part 再换名。"""
+    """下到 %TEMP%\\Cuihom更新\\Cuihom-Editor-Setup.exe，先写 .part 再换名。"""
     if not 地址:
         raise ValueError("没有下载地址（Release 里少了 %s？）" % 资产名)
     if not 目录:
@@ -188,18 +188,37 @@ def 卸载器():
     return ""
 
 
-def 卸载(路径=""):
-    """静默跑卸载程序：程序文件、配置、启动日志一起清掉，然后由调用方关掉自己。
+卸载助手参数 = "--卸载助手"
 
-    卸载要等 2 秒再动手（cmd 里 timeout），让编辑器先退干净：不然 exe 和 _internal
-    里的 dll 还占着，卸载程序只能跳过它们，卸载完目录里剩一堆文件。
+
+def 卸载(路径=""):
+    """静默卸载：交给自己的一个"助手"进程去跑，主进程马上退出。
+
+    为什么绕一圈：卸载器必须在编辑器完全退出之后才能删 exe 和 _internal 里的 pyd/dll，
+    否则它会一句 "may be in use" 跳过、最后剩半个目录（甚至配置目录都清不掉）。
+    所以这里起一个同程序的助手进程（--卸载助手），它睡几秒、等主进程死透，
+    再去调安装包自带的卸载程序。用同程序的 exe 而不是 cmd，省掉一堆引号转义的坑。
     """
     路径 = 路径 or 卸载器()
     if not 路径 or not os.path.isfile(路径):
         raise ValueError("没找到卸载程序（这个版本不是安装出来的？）")
-    命令 = 'timeout /t 2 /nobreak >nul & "%s" /SILENT /NORESTART /SUPPRESSMSGBOXES' % 路径
     选项 = 0
     if sys.platform == "win32":
         选项 = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
-    subprocess.Popen(["cmd", "/c", 命令], close_fds=True, creationflags=选项)
+    subprocess.Popen([sys.executable, 卸载助手参数, 路径, "6"], close_fds=True, creationflags=选项)
     return 路径
+
+
+def 执行卸载助手(路径, 秒=6.0):
+    """助手进程本体：等主进程退干净，再静默调卸载程序。"""
+    时间 = max(1.0, float(秒))
+    deadline = time.time() + 时间
+    while time.time() < deadline:
+        time.sleep(0.2)
+    日志 = os.path.join(tempfile.gettempdir(), "cuihom_uninstall.log")
+    参数 = [路径, "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/LOG=" + 日志]
+    选项 = 0
+    if sys.platform == "win32":
+        选项 = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+    subprocess.Popen(参数, close_fds=True, creationflags=选项)
+    return True
