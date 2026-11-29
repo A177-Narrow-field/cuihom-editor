@@ -169,6 +169,11 @@ def 安装(路径):
     if not os.path.isfile(路径):
         raise ValueError("安装包不见了：%s" % 路径)
     参数 = [路径, "/SILENT", "/NORESTART", "/CLOSEAPPLICATIONS", "/FORCECLOSEAPPLICATIONS"]
+    # 装到"现在这一份"所在的地方：安装包默认会落到系统盘，玩家当初自己选了别的盘就会被装出第二份
+    if getattr(sys, "frozen", False):
+        目录 = os.path.dirname(os.path.abspath(sys.executable))
+        if os.path.isdir(目录):
+            参数.append("/DIR=" + 目录)
     选项 = 0
     if sys.platform == "win32":
         选项 = getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
