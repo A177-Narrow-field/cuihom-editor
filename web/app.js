@@ -182,13 +182,24 @@
     }
 
     function renderGrid() {
-        var def = core.MODES[state.data.mode];
+        var mode = state.data.mode;
+        var def = core.MODES[mode];
         var size = def.size;
-        var workbench = core.isWorkbench(state.data.mode);
-        var center = core.centerIndex(state.data.mode);
+        var workbench = core.isWorkbench(mode);
+        var center = core.centerIndex(mode);
         var sel = state.data.sel;
         var grid = $('grid');
-        if (core.layoutOf(state.data.mode) !== 'grid') {
+        var layout = core.layoutOf(mode);
+        if (layout === 'shapeless') {
+            // 无形状本来就没有格子，格子留着只会让人往空格子里点
+            grid.className = 'grid note';
+            grid.hidden = false;
+            grid.innerHTML = '<div class="layout-note">无形状 · 不用格子<br>' +
+                '材料在下面「材料」里一行一项' +
+                (workbench ? '<br>中心格在右边' : '') + '</div>';
+            return;
+        }
+        if (layout !== 'grid') {
             return;  // 烹饪/锻造交给 renderFlat
         }
         grid.className = 'grid';
@@ -1046,33 +1057,7 @@
             return;
         }
         var old = state.data;
-        var next = core.createState(mode);
-        next.name = old.name;
-        next.formula = old.formula;
-        next.formulaOn = old.formulaOn;
-        next.center = old.center;
-        next.outputs = old.outputs.slice();
-        next.shapeless = old.shapeless.slice();
-        next.cooking = old.cooking;
-        var oldLayout = core.layoutOf(old.mode);
-        var newLayout = core.layoutOf(mode);
-        if (oldLayout === 'grid' && newLayout === 'grid') {
-            var oldSize = core.MODES[old.mode].size;
-            var newSize = core.MODES[mode].size;
-            var size = Math.min(oldSize, newSize);
-            for (var r = 0; r < size; r++) {
-                for (var c = 0; c < size; c++) {
-                    next.cells[r * newSize + c] = old.cells[r * oldSize + c] || null;
-                }
-            }
-        } else if (oldLayout === newLayout) {
-            // 烹饪之间、锻造之间切：布局一样，格子直接搬过去
-            for (var i = 0; i < Math.min(old.cells.length, next.cells.length); i++) {
-                next.cells[i] = old.cells[i] || null;
-            }
-        }
-        next.sel = { kind: newLayout === 'shapeless' ? 'shapeless' : 'cell', index: 0 };
-        state.data = next;
+        state.data = core.switchMode(old, mode);
         renderAll();
     }
 
