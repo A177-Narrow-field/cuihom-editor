@@ -1840,6 +1840,17 @@
             nudgeCenter(event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
         }, { passive: false });
 
+        // 材料行同样滚轮调数量（原来那条操作栏上的 −1 / +1 按钮没了，滚轮和右键菜单顶上）
+        $('shapelessList').addEventListener('wheel', function (event) {
+            var row = event.target.closest('.shapeless-row[data-index]');
+            if (!row) {
+                return;
+            }
+            event.preventDefault();
+            nudgeCount('shapeless', parseInt(row.getAttribute('data-index'), 10),
+                event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
+        }, { passive: false });
+
         $('shapelessList').addEventListener('click', function (event) {
             var row = event.target.closest('.shapeless-row');
             if (!row) {
