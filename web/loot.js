@@ -36,6 +36,17 @@
         return box.min;
     }
 
+    // 组类条目：children 里是好几条子掉落
+    var 组类 = {
+        'minecraft:alternatives': 1,
+        'minecraft:group': 1,
+        'minecraft:sequence': 1
+    };
+
+    function 是组(kind) {
+        return !!组类[kind || ''];
+    }
+
     // 数量可能写在 set_count 里：数字、{min,max}、或者带 type 的区间
     function 读数量(entry) {
         var functions = Array.isArray(entry.functions) ? entry.functions : [];
@@ -79,7 +90,7 @@
             name = String(raw.value || '');
         }
         var count = 读数量(raw);
-        return {
+        var 条 = {
             kind: type,
             name: name,
             weight: 数(raw.weight, 1),
@@ -88,6 +99,19 @@
             countMax: count.max,
             raw: raw
         };
+        // 其中一种 / 全都给 / 按顺序给：里面的 children 也解析成能编辑的条目
+        if (是组(type)) {
+            var 孩子们 = Array.isArray(raw.children) ? raw.children : [];
+            条.children = 孩子们.map(解析条目);
+        }
+        return 条;
+    }
+
+    // 组里的子条目没有权重（也不该写进 json），数量/函数照旧
+    function 拼子条目(entry) {
+        var out = 拼条目(entry);
+        delete out.weight;
+        return out;
     }
 
     function 拼条目(entry) {
@@ -101,6 +125,12 @@
         } else {
             delete out.name;
             delete out.value;
+        }
+        if (是组(type)) {
+            out.children = (Array.isArray(entry.children) ? entry.children : [])
+                .filter(有物品).map(拼子条目);
+        } else {
+            delete out.children;
         }
         if (entry.weight && entry.weight !== 1) {
             out.weight = entry.weight;
@@ -150,6 +180,9 @@
         if (kind === 'minecraft:item' || kind === 'minecraft:tag' || kind === 'minecraft:loot_table') {
             return !!String(entry.name || '').trim();
         }
+        if (是组(kind)) {
+            return (Array.isArray(entry.children) ? entry.children : []).some(有物品);
+        }
         return true;
     }
 
@@ -192,6 +225,7 @@
         新建: 新建,
         读区间: 读区间,
         // 预览要把 alternatives / group 里的 children 也展开，得能单独解析一条
-        解析条目: 解析条目
+        解析条目: 解析条目,
+        是组: 是组
     };
 })(window);

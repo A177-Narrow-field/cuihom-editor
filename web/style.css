@@ -388,7 +388,7 @@ input[type="number"] { width: 64px; }
 }
 .loot-fn-add:hover { color: #fff; }
 
-/* 「其中一种 / 全都给」里面装的东西：单独一行列出来（这一层只能去 json 里改） */
+/* 「其中一种 / 全都给」里面装的东西：单独一行列出来 */
 .loot-kids {
     flex: 1 0 100%;
     display: flex;
@@ -399,6 +399,55 @@ input[type="number"] { width: 64px; }
     padding-left: 28px;
     color: var(--dim);
     font-size: 11px;
+}
+
+/* 编辑区里那几条子条目：一行一个小格子，能点能拖 */
+.loot-kids-edit {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 6px;
+    padding-left: 18px;
+}
+
+.loot-kid-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 6px;
+    border: 1px dashed #333a4a;
+    border-radius: 5px;
+    background: #161a22;
+}
+
+.loot-kid-line.sel { border-color: var(--accent); background: #1e2635; }
+.loot-kid-line .kid-dash { color: #4a5468; flex: none; }
+.loot-kid-line .loot-item { flex: 1; min-width: 0; }
+.loot-kid-line .loot-item img { width: 18px; height: 18px; }
+.loot-kid-line .loot-item .nm { font-size: 12px; }
+.loot-kid-line.draggable { cursor: grab; }
+
+/* 选中子条目后展开的「附加」那一行 */
+.loot-kid-fn { padding-left: 22px; }
+.loot-kid-fn .loot-fn-bar { margin-top: 2px; }
+
+.loot-kids-edit .loot-kid-add {
+    align-self: flex-start;
+    margin-top: 2px;
+    font-size: 12px;
+    padding: 2px 8px;
+    color: var(--dim);
+}
+
+.loot-kids-edit .loot-kid-add:hover { color: #fff; }
+
+/* 每条掉落前面的类型下拉：物品 / 其中一种 / 全都给 … */
+.loot-kind-sel {
+    flex: none;
+    width: 78px;
+    font-size: 11px;
+    padding: 2px 4px;
 }
 .loot-kid {
     display: inline-flex;
@@ -683,9 +732,11 @@ input[type="number"] { width: 64px; }
 .loot-group:first-child { margin-top: 2px; }
 .loot-group:hover { color: var(--text); }
 .loot-group .arrow {
-    width: 10px;
-    font-size: 10px;
+    width: 16px;
+    flex: none;
+    font-size: 14px;
     line-height: 1;
+    text-align: center;
 }
 .loot-group .gname { letter-spacing: .02em; }
 .loot-group .num { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--dim); }
@@ -693,13 +744,13 @@ input[type="number"] { width: 64px; }
 /* 三个大块（全部 / 原版 / 工作区）：比里面的类型组更醒目，一眼看得到有三块 */
 .loot-group.top {
     margin-top: 12px;
-    padding: 7px 9px;
+    padding: 10px 11px;
     background: var(--panel-2);
     border: 1px solid var(--line);
     border-left: 3px solid #3d4657;
     border-radius: 6px;
     color: var(--text);
-    font-size: 13px;
+    font-size: 14px;
 }
 
 .loot-group.top:first-child { margin-top: 2px; }
@@ -711,7 +762,8 @@ input[type="number"] { width: 64px; }
 .loot-group.sub {
     margin-top: 6px;
     margin-left: 12px;
-    padding: 3px 6px 2px;
+    padding: 7px 8px;
+    font-size: 13px;
     font-weight: 400;
 }
 
@@ -900,7 +952,7 @@ pre.json { min-height: 120px; flex: 1; }
     padding: 0;
     color: var(--dim);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 14px;
     cursor: pointer;
 }
 .helpToggle:hover { color: #fff; }
@@ -910,10 +962,10 @@ pre.json { min-height: 120px; flex: 1; }
 .foldHead {
     background: none;
     border: none;
-    padding: 0;
+    padding: 2px 0;
     color: var(--dim);
     font-family: inherit;
-    font-size: 12px;
+    font-size: 14px;
     text-align: left;
     cursor: pointer;
 }
@@ -1280,9 +1332,102 @@ pre.json { min-height: 120px; flex: 1; }
     top: 0;
     bottom: 0;
     width: 0;
-    background: #5a3030;
-    opacity: .6;
+    background: linear-gradient(90deg, #8f1d16, #e04a38);
+    box-shadow: 0 0 10px rgba(224, 74, 56, .6) inset;
+    opacity: 1;
     pointer-events: none;
 }
+
+/* 按住删除时整行也红起来，进度看得清 */
+.item-menu .menu-row.hold.holding { background: #3a1713; }
+.item-menu .menu-row.hold.holding .menu-label { color: #fff; }
 .item-menu .menu-row > *:not(.menu-fill) { position: relative; }
 .item-menu .menu-row input[type="number"] { width: 56px; }
+
+/* 菜单里的小分隔条：删除/复制/粘贴 一组，开关一组，嗅探一组 */
+.item-menu .menu-sep {
+    height: 1px;
+    margin: 4px 6px;
+    background: var(--line);
+}
+
+/* 嗅探结果面板：弹在菜单原来的位置，自己滚 */
+.sniff-panel {
+    position: fixed;
+    z-index: 65;
+    width: 350px;
+    max-height: 420px;
+    display: flex;
+    flex-direction: column;
+    background: var(--panel);
+    border: 1px solid #3a4254;
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
+    font-size: 12px;
+}
+
+.sniff-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 9px;
+    border-bottom: 1px solid var(--line);
+    color: #fff;
+}
+
+.sniff-head span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.sniff-body { overflow: auto; padding: 4px 6px 8px; }
+
+.sniff-sec {
+    margin: 8px 2px 4px;
+    color: var(--dim);
+    font-size: 12px;
+}
+
+.sniff-sec .num { float: right; }
+
+.sniff-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.sniff-row:hover { background: var(--panel-2); }
+.sniff-row .rico { width: 18px; height: 18px; flex: none; image-rendering: pixelated; }
+.sniff-row .sname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #dfe6ee;
+}
+
+.sniff-row .sres { color: var(--dim); flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 「生成的 json」直接编写：文本框和只读那块一样大、一样等宽字体 */
+.json-edit {
+    resize: none;
+    min-height: 120px;
+    flex: 1;
+    width: 100%;
+    margin: 0;
+    padding: 10px;
+    background: #0f1218;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    overflow: auto;
+    font: 12px/1.45 Consolas, "Cascadia Mono", monospace;
+    color: #cfe3ff;
+    white-space: pre;
+    tab-size: 2;
+}

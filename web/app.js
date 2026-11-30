@@ -25,6 +25,8 @@
         搬掉落: null,
         // 单独选中的是哪一种物品（一格里有好几种“任意一种”时，右键/左键能指认到某一个）
         选中项: null,
+        // 右键「复制」复制下来的物品：{id, 名, 数量}
+        剪贴: null,
         source: null,
         nameAuto: true,
         pendingSave: null,
@@ -517,6 +519,63 @@
             : '存到 data/cuihom/recipes/' + sub + esc(name) + '.json';
         renderSaveButtons();
         return built;
+    }
+
+    // ==================== 右边 json 直接编写 ====================
+
+    // 平时只读；点「编写」换成文本框，改完点「应用」按这段 json 把界面重画一遍
+    var 状态json = { 在编: false };
+
+    function 切json编辑(开) {
+        状态json.在编 = !!开;
+        $('jsonOut').hidden = 状态json.在编;
+        $('jsonEditBox').hidden = !状态json.在编;
+        $('jsonEdit').textContent = 状态json.在编 ? '应用' : '编写';
+        $('jsonEdit').className = 状态json.在编 ? 'mini primary' : 'mini';
+        $('jsonCancel').hidden = !状态json.在编;
+        if (状态json.在编) {
+            $('jsonEditBox').value = $('jsonOut').textContent;
+            $('jsonEditBox').focus();
+        }
+    }
+
+    function 应用json() {
+        var 对象;
+        try {
+            对象 = JSON.parse($('jsonEditBox').value);
+        } catch (错误) {
+            $('banner').textContent = 'json 写得不对：' + 错误.message;
+            return;
+        }
+        if (!对象 || typeof 对象 !== 'object' || Array.isArray(对象)) {
+            $('banner').textContent = '最外层得是一个 { } 对象';
+            return;
+        }
+        if (isLootMode()) {
+            try {
+                lootEdit.model = LootCore.解析(对象);
+            } catch (错误) {
+                $('banner').textContent = '这段 json 读不了：' + 错误.message;
+                return;
+            }
+            state.lootSel = null;
+            renderAll();
+        } else {
+            var 新;
+            try {
+                新 = core.parse(对象);
+            } catch (错误) {
+                $('banner').textContent = '这段 json 读不了：' + 错误.message;
+                return;
+            }
+            新.name = state.data.name;
+            新.sel = state.data.sel;
+            state.data = 新;
+            state.选中项 = null;
+            renderAll();
+        }
+        $('banner').textContent = '按你写的 json 重画好了（记得再点保存）';
+        切json编辑(false);
     }
 
     // 配方纸是闸口：不勾就是普通合成，勾了才写 formula 并要求配方纸 id 对得上
@@ -1152,33 +1211,45 @@
         }
     }
 
+    // 搬的是"物品"：组里的子条目也能当搬运的落点/起点
+    function 搬运节点(位, pools) {
+        var 池 = pools && 位 ? pools[位.pool] : null;
+        var 条 = 池 && 池.entries ? 池.entries[位.entry] : null;
+        if (!条) {
+            return null;
+        }
+        if (位.child === undefined || 位.child === null) {
+            return 条;
+        }
+        return Array.isArray(条.children) ? 条.children[位.child] || null : null;
+    }
+
     function 搬掉落(源, 命中) {
         var pools = lootEdit.model && lootEdit.model.pools;
         if (!pools || !命中 || 命中.pool === undefined || !源) {
             return false;
         }
-        var 甲池 = pools[源.pool];
-        var 乙池 = pools[命中.pool];
-        if (!甲池 || !乙池) {
+        if (源.pool === 命中.pool && 源.entry === 命中.entry &&
+            (源.child || 0) === (命中.child || 0)) {
             return false;
         }
-        if (源.pool === 命中.pool && 源.entry === 命中.entry) {
-            return false;
-        }
-        var 甲条 = 甲池.entries[源.entry];
-        var 乙条 = 乙池.entries[命中.entry];
+        var 甲条 = 搬运节点(源, pools);
+        var 乙条 = 搬运节点(命中, pools);
         if (!甲条 || !乙条) {
             return false;
         }
         var 甲物 = 取出物品(甲条);
         var 乙物 = 取出物品(乙条);
-        // 其中一种 / 全都给 这种带 children 的条目，别拿物品去换，会把里面内容弄丢
+        // 组类条目本身没有物品，只有里面的 children 有
         if (!甲物 || !乙物) {
             return false;
         }
         换物品(甲条, 乙物);
         换物品(乙条, 甲物);
         state.lootSel = { pool: 命中.pool, entry: 命中.entry };
+        if (命中.child !== undefined && 命中.child !== null) {
+            state.lootSel.child = 命中.child;
+        }
         renderLootEdit();
         updateJson();
         $('banner').textContent = 乙物.name ? '两边的物品换过来了（权重留在原位）'
@@ -1344,8 +1415,20 @@
             if (!entry) {
                 return;
             }
-            entry.kind = 'minecraft:item';
-            entry.name = id;
+            var 有子 = state.lootSel.child !== undefined && state.lootSel.child !== null;
+            var 子 = 有子 && Array.isArray(entry.children) ? entry.children[state.lootSel.child] : null;
+            if (有子) {
+                if (!子) {
+                    return;
+                }
+                换物品(子, { kind: 'minecraft:item', name: id });
+            } else if (LootCore.是组(entry.kind)) {
+                $('banner').textContent = '这一条是「' + 条目类型名(entry.kind) +
+                    '」，点里面那一行才放得进物品';
+                return;
+            } else {
+                换物品(entry, { kind: 'minecraft:item', name: id });
+            }
             pushRecent(id);
             renderLootEdit();
             updateJson();
@@ -1596,11 +1679,13 @@
         }
     }
 
-    function openRecipe(src, id) {
+    function openRecipe(src, id, rel, root) {
         state.browse.src = src;
         state.browse.id = id;
         renderRecipeList();
-        getJson('/api/recipe?src=' + encodeURIComponent(src) + '&id=' + encodeURIComponent(id))
+        getJson('/api/recipe?src=' + encodeURIComponent(src) + '&id=' + encodeURIComponent(id) +
+                (rel ? '&rel=' + encodeURIComponent(rel) : '') +
+                (root ? '&root=' + encodeURIComponent(root) : ''))
             .then(function (detail) {
                 state.browse.json = detail.json;
                 state.browse.jsonText = JSON.stringify(detail.json, null, 2);
@@ -1634,6 +1719,9 @@
     // ==================== 事件 ====================
 
     function changeMode(mode) {
+        if (状态json.在编) {
+            切json编辑(false);
+        }
         if (String(mode).indexOf('loot:') === 0) {
             // 切到战利品表：只换右侧编辑面板，配方内容原封不动留着
             state.lootActive = true;
@@ -1924,6 +2012,21 @@
         window.addEventListener('pointercancel', 按住删除结束);
         $('menuBrush').addEventListener('click', 菜单开连放);
         $('menuAlt').addEventListener('click', 菜单开备选);
+        $('menuCopy').addEventListener('click', 菜单复制);
+        $('menuPaste').addEventListener('click', 菜单粘贴);
+        $('menuSniffResult').addEventListener('click', function () {
+            嗅探这件('result');
+        });
+        $('menuSniffIngredient').addEventListener('click', function () {
+            嗅探这件('ingredient');
+        });
+        $('sniffClose').addEventListener('click', 关闭嗅探);
+        $('sniffBody').addEventListener('click', function (event) {
+            var row = event.target.closest('.sniff-row');
+            if (row) {
+                打开嗅探结果(row);
+            }
+        });
         $('menuCount').addEventListener('input', function () {
             var 目 = 菜单.目标;
             var 数 = 当前数量(目);
@@ -1938,14 +2041,23 @@
                 renderAll();
             }
         });
-        // 点菜单外面 / 改窗口大小 / 滚动 = 关掉菜单
+        // 点菜单/嗅探外面 / 改窗口大小 / 滚动 = 关掉它们
         document.addEventListener('mousedown', function (event) {
             if (!event.target.closest('#itemMenu')) {
                 关闭菜单();
             }
+            if (!event.target.closest('#sniffPanel')) {
+                关闭嗅探();
+            }
         }, true);
-        window.addEventListener('resize', 关闭菜单);
-        window.addEventListener('scroll', 关闭菜单, true);
+        window.addEventListener('resize', function () {
+            关闭菜单();
+            关闭嗅探();
+        });
+        window.addEventListener('scroll', function () {
+            关闭菜单();
+            关闭嗅探();
+        }, true);
         // 中键点左边已经放好的物品：直接拿它当连放，省得去右边列表里翻
         document.addEventListener('auxclick', function (event) {
             if (event.button !== 1) {
@@ -2286,10 +2398,49 @@
             if (!pool) {
                 return;
             }
+            // 组里的子条目：点它 = 填物品 / 选中它；Ctrl+点 = 删掉这一条
+            var 点到的行 = event.target.closest('.loot-row');
+            var 控件 = event.target.closest(
+                'input, select, label, button:not([data-action="pick"], [data-action="pick-child"])');
+            var 子行 = event.target.closest('.loot-kid-line');
+            if (子行 && 点到的行 && !控件) {
+                var 父号 = parseInt(点到的行.getAttribute('data-entry'), 10);
+                var 父条 = pool.entries[父号];
+                var 子号 = parseInt(子行.getAttribute('data-child'), 10);
+                var 子 = 父条 && Array.isArray(父条.children) ? 父条.children[子号] : null;
+                if (子) {
+                    if (event.ctrlKey) {
+                        父条.children.splice(子号, 1);
+                        state.lootSel = { pool: poolIndex, entry: 父号,
+                            child: Math.max(0, 子号 - 1) };
+                        renderLootEdit();
+                        updateJson();
+                        $('banner').textContent = '已删掉这条子条目';
+                        return;
+                    }
+                    var 要放 = state.选品 || (state.brushMode && state.brush ? state.brush : '');
+                    if (要放) {
+                        换物品(子, { kind: 'minecraft:item', name: 要放 });
+                        state.选品 = null;
+                        state.lootSel = { pool: poolIndex, entry: 父号, child: 子号 };
+                        pushRecent(要放);
+                        renderLootEdit();
+                        updateJson();
+                        renderPicker();
+                        renderTools();
+                        $('banner').textContent = '已放入：' + displayName(要放);
+                        return;
+                    }
+                    state.lootSel = { pool: poolIndex, entry: 父号, child: 子号 };
+                    renderLootEdit();
+                    $('banner').textContent = 子.name
+                        ? '选中：' + displayName(子.name)
+                        : '选中这一条，再点右边物品填进来';
+                    return;
+                }
+            }
             // Ctrl+点某条掉落 = 只把它的物品清掉，这条（权重、数量、条件）留着
             // 想整条不要就点右边的 ×；这样清空后能直接点右边物品重新填
-            var 点到的行 = event.target.closest('.loot-row');
-            var 控件 = event.target.closest('input, select, label, button:not([data-action="pick"])');
             if (event.ctrlKey && 点到的行 && !控件) {
                 var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
                 var 待清 = pool.entries[行号];
@@ -2337,9 +2488,28 @@
             } else if (kind === 'del-entry') {
                 pool.entries.splice(rowIndex, 1);
                 state.lootSel = null;
+            } else if (kind === 'add-child') {
+                var 父条 = pool.entries[rowIndex];
+                if (!父条) {
+                    return;
+                }
+                if (!Array.isArray(父条.children)) {
+                    父条.children = [];
+                }
+                父条.children.push(新子条目());
+                state.lootSel = { pool: poolIndex, entry: rowIndex,
+                    child: 父条.children.length - 1 };
+            } else if (kind === 'del-child') {
+                var 父二 = pool.entries[rowIndex];
+                var 子号二 = parseInt(action.getAttribute('data-child'), 10);
+                if (父二 && Array.isArray(父二.children)) {
+                    父二.children.splice(子号二, 1);
+                }
+                state.lootSel = { pool: poolIndex, entry: rowIndex,
+                    child: Math.max(0, 子号二 - 1) };
             } else if (kind === 'del-fn') {
                 var fnIndex = parseInt(action.getAttribute('data-fn'), 10);
-                var 目标条 = pool.entries[rowIndex];
+                var 目标条 = 附加宿主(event);
                 var 函数表 = 目标条 && 目标条.raw && 目标条.raw.functions;
                 if (Array.isArray(函数表) && 函数表[fnIndex]) {
                     函数表.splice(fnIndex, 1);
@@ -2361,11 +2531,7 @@
                 return;
             }
             var id = event.target.value;
-            var poolNode = event.target.closest('.loot-pool');
-            var rowNode = event.target.closest('.loot-row');
-            var pool = lootEdit.model.pools[parseInt(poolNode.getAttribute('data-pool'), 10)];
-            var entry = pool && rowNode
-                ? pool.entries[parseInt(rowNode.getAttribute('data-entry'), 10)] : null;
+            var entry = 附加宿主(event);
             if (!entry || !id || !可加附加[id]) {
                 event.target.value = '';
                 return;
@@ -2377,6 +2543,36 @@
             entry.raw.functions.push(可加附加[id]());
             renderLootEdit();
             updateJson();
+        });
+        // 换一条掉落的类型：切成「其中一种 / 全都给 / 按顺序给」就自动给一个空子条目
+        $('lootPools').addEventListener('change', function (event) {
+            if (event.target.getAttribute('data-field') !== 'kind' ||
+                !isLootMode() || !lootEdit.model) {
+                return;
+            }
+            var 行 = event.target.closest('.loot-row');
+            var 池节点 = event.target.closest('.loot-pool');
+            var 池 = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
+            var 条号 = 行 ? parseInt(行.getAttribute('data-entry'), 10) : NaN;
+            var 池对象 = isNaN(池) ? null : lootEdit.model.pools[池];
+            var 条 = 池对象 && !isNaN(条号) ? 池对象.entries[条号] : null;
+            if (!条) {
+                return;
+            }
+            var 新类型 = event.target.value;
+            条.kind = 新类型;
+            if (LootCore.是组(新类型)) {
+                if (!Array.isArray(条.children) || !条.children.length) {
+                    条.children = [新子条目()];
+                }
+            }
+            state.lootSel = { pool: 池, entry: 条号 };
+            renderLootEdit();
+            updateJson();
+            $('banner').textContent = '这条改成「' + (
+                { 'minecraft:item': '物品', 'minecraft:tag': '标签', 'minecraft:loot_table': '引用表',
+                  'minecraft:alternatives': '其中一种', 'minecraft:group': '全都给',
+                  'minecraft:sequence': '按顺序给', 'minecraft:empty': '空' }[新类型] || 新类型) + '」了';
         });
         // 战利品条目也能拖：拖到别的条目上就对调（同一池子排序、或换到别的池子）
         $('lootPools').addEventListener('dragstart', function (event) {
@@ -2397,6 +2593,11 @@
                 return;
             }
             state.搬掉落 = { pool: pool, entry: entry };
+            // 组里的小行：只搬这一条的物品，别把整个组拖走
+            var 子行 = event.target.closest('.loot-kid-line[data-child]');
+            if (子行) {
+                state.搬掉落.child = parseInt(子行.getAttribute('data-child'), 10);
+            }
             state.搬 = null;
             state.拖拽 = null;
             state.选品 = null;
@@ -2415,6 +2616,16 @@
             var 池 = pools && pools[源.pool];
             var 条 = 池 && 池.entries[源.entry];
             if (!条) {
+                return;
+            }
+            // 拖出去的是组里的一条：整条子条目删掉（它只是个物品壳子）
+            if (源.child !== undefined && 源.child !== null) {
+                if (Array.isArray(条.children) && 条.children[源.child]) {
+                    条.children.splice(源.child, 1);
+                    renderLootEdit();
+                    updateJson();
+                    $('banner').textContent = '已丢掉这条子条目';
+                }
                 return;
             }
             // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 Ctrl+点 一个效果）
@@ -2458,9 +2669,22 @@
                     entry.countMax = Math.max(entry.countMin, entry.countMax);
                 } else if (field === 'countMax') {
                     entry.countMax = Math.max(entry.countMin, Math.max(1, value));
+                } else if (field === 'kidCountMin' || field === 'kidCountMax') {
+                    var 子号四 = parseInt(event.target.getAttribute('data-child'), 10);
+                    var 子四 = Array.isArray(entry.children) ? entry.children[子号四] : null;
+                    if (!子四) {
+                        return;
+                    }
+                    if (field === 'kidCountMin') {
+                        子四.countMin = Math.max(1, value);
+                        子四.countMax = Math.max(子四.countMin, 子四.countMax);
+                    } else {
+                        子四.countMax = Math.max(子四.countMin, Math.max(1, value));
+                    }
                 } else if (field === 'fnCount') {
                     var fnIndex = parseInt(event.target.getAttribute('data-fn'), 10);
-                    var 函数表 = entry.raw && entry.raw.functions;
+                    var 宿主 = 附加宿主(event);
+                    var 函数表 = 宿主 && 宿主.raw && 宿主.raw.functions;
                     var fn = Array.isArray(函数表) ? 函数表[fnIndex] : null;
                     if (fn && fn.function === 'minecraft:looting_enchant') {
                         fn.count = { type: 'minecraft:uniform', min: 0, max: value };
@@ -2515,8 +2739,23 @@
         $('copy').addEventListener('click', function () {
             copyText($('jsonOut').textContent);
         });
+        // 编写：换成文本框自己改 json；应用 = 按这段 json 重画界面
+        $('jsonEdit').addEventListener('click', function () {
+            if (状态json.在编) {
+                应用json();
+            } else {
+                切json编辑(true);
+            }
+        });
+        $('jsonCancel').addEventListener('click', function () {
+            切json编辑(false);
+            updateJson();
+        });
         $('reset').addEventListener('click', function () {
             var mode = state.data.mode;
+            if (状态json.在编) {
+                切json编辑(false);
+            }
             state.选品 = null;
             state.选中项 = null;
             renderTools();
@@ -2560,13 +2799,20 @@
         window.addEventListener('pointerup', 按住结束);
         window.addEventListener('pointercancel', 按住结束);
 
-        // Esc = 关掉右键菜单 / 取消右边选中的物品
+        // Esc = 关掉右键菜单 / 嗅探 / 取消右边选中的物品
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape') {
                 return;
             }
             if (!$('itemMenu').hidden) {
                 关闭菜单();
+            }
+            if (!$('sniffPanel').hidden) {
+                关闭嗅探();
+            }
+            if (状态json.在编) {
+                切json编辑(false);
+                updateJson();
             }
             if (state.选品) {
                 清选品();
@@ -2624,7 +2870,13 @@
             if (isNaN(entry) || isNaN(poolIndex)) {
                 return null;
             }
-            return { pool: poolIndex, entry: entry };
+            var 落点 = { pool: poolIndex, entry: entry };
+            // 落在组里的某一条上：就换这一条的物品
+            var kid = el.closest('.loot-kid-line[data-child]');
+            if (kid) {
+                落点.child = parseInt(kid.getAttribute('data-child'), 10);
+            }
+            return 落点;
         });
 
         // 槽位里的东西也能拖：拖到别的格子就是换位置（目标有东西就对调）
@@ -3211,6 +3463,9 @@
     function 装入战利品(model, detail, row) {
         var info = 拆战利品路径(detail.rel || row.rel || '');
         // 原版表载入后当新建处理：写到工作区，别想着改原版 jar
+        if (状态json.在编) {
+            切json编辑(false);
+        }
         state.选品 = null;
         state.brush = null;
         state.brushMode = false;
@@ -3404,16 +3659,19 @@
         }
     };
 
-    function 附加下拉(rowIndex) {
+    function 附加下拉(rowIndex, 子号) {
+        var 子属性 = 子号 === undefined || 子号 === null ? '' : ' data-child="' + 子号 + '"';
         var 选项 = Object.keys(可加附加).map(function (id) {
             var 说 = 函数短说[id] ? ' · ' + 函数短说[id] : '';
             return '<option value="' + id + '">' + esc((函数短名[id] || id) + 说) + '</option>';
         }).join('');
-        return '<select class="loot-fn-add" data-add-fn="' + rowIndex + '">' +
+        return '<select class="loot-fn-add" data-add-fn="' + rowIndex + '"' + 子属性 + '>' +
             '<option value="">＋附加…</option>' + 选项 + '</select>';
     }
 
-    function 附加条(entry, rowIndex) {
+    // 附加（functions）那一条；组里的子条目也用它，靠 data-child 认出是哪一条
+    function 附加条(entry, rowIndex, 子号) {
+        var 子属性 = 子号 === undefined || 子号 === null ? '' : ' data-child="' + 子号 + '"';
         var list = entry.raw && Array.isArray(entry.raw.functions) ? entry.raw.functions : [];
         var chips = list.map(function (fn, i) {
             if (!fn || typeof fn !== 'object') {
@@ -3432,15 +3690,32 @@
                     每级 = 每级.max || 每级.min || 1;
                 }
                 数字 = '<input type="number" step="1" min="0" data-field="fnCount" data-fn="' + i +
-                    '" value="' + (parseInt(每级, 10) || 0) + '" title="每级掠夺多给几个">';
+                    '"' + 子属性 + ' value="' + (parseInt(每级, 10) || 0) +
+                    '" title="每级掠夺多给几个">';
             }
             return '<span class="loot-fn" title="' + esc(提示) + '">' +
                 esc(名) + 数字 +
                 '<button data-action="del-fn" data-entry="' + rowIndex + '" data-fn="' + i +
-                '" title="删掉这个附加">×</button></span>';
+                '"' + 子属性 + ' title="删掉这个附加">×</button></span>';
         }).join('');
         return '<div class="loot-fn-bar">附加：' + (chips || '<span class="hint">无</span>') +
-            附加下拉(rowIndex) + '</div>';
+            附加下拉(rowIndex, 子号) + '</div>';
+    }
+
+    // 附加操作（加/删/改）作用在谁身上：整条掉落，还是组里某一子条目
+    function 附加宿主(事件) {
+        var 池节点 = 事件.target.closest('.loot-pool');
+        var 行 = 事件.target.closest('.loot-row');
+        var 池号 = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
+        var 条号 = 行 ? parseInt(行.getAttribute('data-entry'), 10) : NaN;
+        var 池 = isNaN(池号) || !lootEdit.model ? null : lootEdit.model.pools[池号];
+        var 条 = 池 && !isNaN(条号) ? 池.entries[条号] : null;
+        var 子号 = 事件.target.getAttribute('data-child');
+        if (条 && 子号 !== null && 子号 !== undefined && 子号 !== '') {
+            var 子 = Array.isArray(条.children) ? 条.children[parseInt(子号, 10)] : null;
+            return 子 || null;
+        }
+        return 条;
     }
 
     // 清空一条掉落的物品，条目本身留着（权重、数量、条件都不动）。
@@ -3469,20 +3744,98 @@
         pools.forEach(function (pool, 池号) {
             (pool.entries || []).forEach(function (entry, 条号) {
                 var kind = entry.kind || 'minecraft:item';
+                var 位置 = '第 ' + (池号 + 1) + ' 个池子里的第 ' + (条号 + 1) + ' 条';
                 if ((kind === 'minecraft:item' || kind === 'minecraft:tag' ||
                      kind === 'minecraft:loot_table') && !String(entry.name || '').trim()) {
-                    提醒.push('第 ' + (池号 + 1) + ' 个池子里的第 ' + (条号 + 1) +
-                        ' 条还没选物品，这条先不写进 json');
+                    提醒.push(位置 + '还没选物品，这条先不写进 json');
+                }
+                if (LootCore.是组(kind)) {
+                    var 有 = (entry.children || []).some(function (子) {
+                        return String(子.name || '').trim();
+                    });
+                    if (!有) {
+                        提醒.push(位置 + '是「' + 条目类型名(kind) + '」，里面还没放物品，这条不写进 json');
+                    }
                 }
             });
         });
         return 提醒;
     }
 
+    // 一条掉落可以是这些东西：普通物品、标签、引用别的表，或者"组"（里面还有子条目）
+    var 条目类型表 = [
+        ['minecraft:item', '物品'],
+        ['minecraft:tag', '标签'],
+        ['minecraft:loot_table', '引用表'],
+        ['minecraft:alternatives', '其中一种'],
+        ['minecraft:group', '全都给'],
+        ['minecraft:sequence', '按顺序给'],
+        ['minecraft:empty', '空']
+    ];
+
+    function 条目类型名(kind) {
+        for (var i = 0; i < 条目类型表.length; i++) {
+            if (条目类型表[i][0] === kind) {
+                return 条目类型表[i][1];
+            }
+        }
+        return String(kind || '').replace('minecraft:', '');
+    }
+
+    function 条目类型下拉(entry, rowIndex) {
+        return '<select class="loot-kind-sel" data-field="kind" data-entry="' + rowIndex +
+            '" title="这条掉落是什么类型；选「其中一种 / 全都给」里面还能再加子条目">' +
+            条目类型表.map(function (pair) {
+                return '<option value="' + pair[0] + '"' +
+                    (entry.kind === pair[0] ? ' selected' : '') + '>' + pair[1] + '</option>';
+            }).join('') + '</select>';
+    }
+
+    // 一条新子条目（组里那一行）
+    function 新子条目() {
+        return {
+            kind: 'minecraft:item',
+            name: '',
+            weight: 1,
+            countMin: 1,
+            countMax: 1,
+            raw: {}
+        };
+    }
+
+    // 组里的子条目画成一行：图标 + 名字 + 数量 + 删
+    function 子条目行(子, 父号, 子号, 池号) {
+        var 选中 = state.lootSel && state.lootSel.pool === 池号 &&
+            state.lootSel.entry === 父号 && state.lootSel.child === 子号;
+        var 图标 = 子.name && iconUrl(lookup(子.name))
+            ? '<img src="' + esc(iconUrl(lookup(子.name))) + '" alt="">'
+            : '<span class="tagmark">' + (子.name ? '?' : '·') + '</span>';
+        var 名前 = 子.name ? displayName(子.name) : '空位（右边选好物品再点这里）';
+        var 行 = '<div class="loot-kid-line' + (选中 ? ' sel' : '') + '" data-child="' + 子号 +
+            '" draggable="' + (子.name ? 'true' : 'false') + '">' +
+            '<span class="kid-dash">└</span>' +
+            '<button class="loot-item" data-action="pick-child" data-entry="' + 父号 +
+            '" data-child="' + 子号 + '" title="' + esc(子.name || 名前) + '">' + 图标 +
+            '<span class="nm">' + esc(名前) + '</span></button>' +
+            '<label class="x">数量 <input type="number" step="1" min="1" data-field="kidCountMin"' +
+            ' data-entry="' + 父号 + '" data-child="' + 子号 + '" value="' + 子.countMin + '"> ~ ' +
+            '<input type="number" step="1" min="1" data-field="kidCountMax" data-entry="' + 父号 +
+            '" data-child="' + 子号 + '" value="' + 子.countMax + '"></label>' +
+            '<button data-action="del-child" data-entry="' + 父号 + '" data-child="' + 子号 +
+            '" title="删掉这一条（Ctrl+点这一行也行）">×</button></div>';
+        // 选中的那一条才展开「附加」，不然一堆子条目太占地方
+        if (选中) {
+            行 += '<div class="loot-kid-fn">' + 附加条(子, 父号, 子号) + '</div>';
+        }
+        return 行;
+    }
+
     function 战利品行(entry, poolIndex, rowIndex, 总权重) {
         var isItem = entry.kind === 'minecraft:item' || entry.kind === 'minecraft:tag';
         var isTable = entry.kind === 'minecraft:loot_table';
         var name = entry.name || '';
+        var 分组 = LootCore.是组(entry.kind);
+        var 孩子们 = Array.isArray(entry.children) ? entry.children : [];
         var 种类名 = {
             'minecraft:alternatives': '其中一种',
             'minecraft:group': '全都给',
@@ -3495,38 +3848,42 @@
             ? '<img src="' + esc(iconUrl(lookup(name))) + '" alt="">'
             : '<span class="tagmark">' + (isTable ? '↪' : '·') + '</span>';
         var sel = state.lootSel && state.lootSel.pool === poolIndex &&
-            state.lootSel.entry === rowIndex;
+            state.lootSel.entry === rowIndex && !state.lootSel.child;
         // id 收进提示里：名字太长时列表不会被一堆 id 挤成省略号
         var head;
         if (name) {
             head = '<button class="loot-item" title="' + esc(name) + '" data-action="pick" data-entry="' +
                 rowIndex + '">' + icon + '<span class="nm">' + esc(label) + '</span></button>';
-        } else if (种类名[entry.kind]) {
-            // alternatives / group 这些子条目界面不管，只能去 json 里改
-            head = '<span class="loot-kind" title="这种条目的 children 只能在 json 里改">' +
-                esc(label) + '</span>';
+        } else if (分组) {
+            // 类型左边下拉里已经写了「其中一种」，这儿只说里面有几条
+            head = '<span class="loot-kind" title="里面几条子条目">里面 ' + 孩子们.length + ' 条</span>';
+        } else if (entry.kind === 'minecraft:empty') {
+            head = '<span class="loot-kind">' + esc(label) + '</span>';
         } else {
             // 文字尽量短：这行里还要放权重、概率、数量、×，长了会把它们挤到下一行
             head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
                 '" title="先在右边选好物品，再点这里就填进来；Ctrl+点是清空；' +
                 '这条空着不会写进 json" style="cursor:pointer">空位</span>';
         }
-        // alternatives / group 这种子条目没有数量、也不挂函数，别给没用的输入框
-        var 可改 = isItem || isTable;
+        // 组类条目没有数量、也不挂函数，别给没用的输入框
+        var 可改 = !分组 && entry.kind !== 'minecraft:empty';
         var 数量框 = 可改
             ? '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
               entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
               entry.countMax + '"></label>' : '';
-        // 里面的东西也列出来，不然载入一张"其中一种"的表看着像空的
-        var 子条目 = Array.isArray(entry.raw && entry.raw.children) ? entry.raw.children : [];
+        // 组里能直接加/删/改子条目，不再只让玩家去改 json
         var 子html = '';
-        if (子条目.length && !可改) {
-            子html = '<div class="loot-kids">里面给：' +
-                子条目.map(子条目说明).join('　') +
-                '<span class="hint">（这一层的物品在 json 里改）</span></div>';
+        if (分组) {
+            子html = '<div class="loot-kids-edit">' +
+                孩子们.map(function (子, 子号) {
+                    return 子条目行(子, rowIndex, 子号, poolIndex);
+                }).join('') +
+                '<button class="loot-kid-add" data-action="add-child" data-entry="' + rowIndex +
+                '">＋ 加一条</button></div>';
         }
         return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
-            '" data-pool="' + poolIndex + '" draggable="true">' + head +
+            '" data-pool="' + poolIndex + '" draggable="true">' +
+            条目类型下拉(entry, rowIndex) + head +
             '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
             entry.weight + '"></label>' +
             '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' + 概率文本(entry, 总权重) +
@@ -3625,7 +3982,17 @@
         return 池 && 池.entries ? 池.entries[目.entry] : null;
     }
 
+    // 右键点的那一件：组里的小行就是子条目，否则就是整条掉落
+    function 目标条目(目) {
+        var 条 = 掉落条目(目);
+        if (条 && 目 && 目.child !== undefined && 目.child !== null) {
+            return Array.isArray(条.children) ? 条.children[目.child] || null : null;
+        }
+        return 条;
+    }
+
     // 右键点在哪儿？认格子 / 产物 / 材料行 / 战利品条目 / 右边物品列表
+    // 空格子也认（只有粘贴能用）——不然复制了东西没处粘
     function 菜单目标(el) {
         // 输入框、下拉上右键是改字用的，不弹菜单
         if (el.closest('input, select, textarea')) {
@@ -3637,11 +4004,28 @@
             var 池号 = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
             var 条号 = parseInt(行.getAttribute('data-entry'), 10);
             var 条目 = isNaN(池号) || isNaN(条号) ? null : 掉落条目({ pool: 池号, entry: 条号 });
-            if (条目 && 条目.name) {
-                return { 来源: '掉落', pool: 池号, entry: 条号, id: 条目.name,
-                    名: displayName(条目.name), label: displayName(条目.name) };
+            if (!条目) {
+                return null;
             }
-            return null;
+            var 子行 = el.closest('.loot-kid-line[data-child]');
+            var 子号 = 子行 ? parseInt(子行.getAttribute('data-child'), 10) : null;
+            var 基础 = { 来源: '掉落', pool: 池号, entry: 条号 };
+            var 物件 = 条目;
+            if (子号 !== null) {
+                基础.child = 子号;
+                物件 = Array.isArray(条目.children) ? 条目.children[子号] : null;
+                if (!物件) {
+                    return null;
+                }
+            }
+            if (物件.name) {
+                return { 来源: '掉落', pool: 池号, entry: 条号,
+                    child: 基础.child, id: 物件.name,
+                    名: displayName(物件.name), label: displayName(物件.name) };
+            }
+            return state.剪贴
+                ? { 来源: '掉落', pool: 池号, entry: 条号, child: 基础.child, id: '', 名: '', label: '' }
+                : null;
         }
         var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind]');
         if (slot) {
@@ -3653,16 +4037,20 @@
             }
             if (kind === 'out') {
                 var out = state.data.outputs[index];
-                if (!out || !out.id) {
-                    return null;
+                if (out && out.id) {
+                    return { 来源: '格子', kind: 'out', index: index, alt: null,
+                        id: out.id, 名: displayName(out.id), label: displayName(out.id) };
                 }
-                return { 来源: '格子', kind: 'out', index: index, alt: null,
-                    id: out.id, 名: displayName(out.id), label: displayName(out.id) };
+                return state.剪贴
+                    ? { 来源: '格子', kind: 'out', index: index, alt: null, id: '', 名: '', label: '' }
+                    : null;
             }
             var cell = cellAt(kind, index);
             var items = cell && cell.items ? cell.items : [];
             if (!items.length) {
-                return null;
+                return state.剪贴
+                    ? { 来源: '格子', kind: kind, index: index, alt: null, id: '', 名: '', label: '' }
+                    : null;
             }
             var 框 = el.closest('i[data-alt]');
             var 框号 = 框 ? 框.getAttribute('data-alt') : '';
@@ -3688,7 +4076,7 @@
             return null;
         }
         if (目.来源 === '掉落') {
-            var 条 = 掉落条目(目);
+            var 条 = 目标条目(目);
             if (!条 || (条.kind !== 'minecraft:item' && 条.kind !== 'minecraft:tag' &&
                 条.kind !== 'minecraft:loot_table')) {
                 return null;
@@ -3736,7 +4124,13 @@
             选物品(目.id);
         }
         $('menuHead').textContent = 目.label || '';
-        $('menuDelete').hidden = 目.来源 === '列表';
+        var 有物品 = !!目.id;
+        $('menuDelete').hidden = !有物品 || 目.来源 === '列表';
+        $('menuCopy').hidden = !有物品;
+        $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表';
+        $('menuBrush').hidden = !有物品;
+        $('menuSniffResult').hidden = !有物品;
+        $('menuSniffIngredient').hidden = !有物品;
         $('menuBrushMark').textContent = state.brushMode ? '✓' : '';
         $('menuAltMark').textContent = state.altMode ? '✓' : '';
         var 数 = 当前数量(目);
@@ -3773,6 +4167,7 @@
             菜单.按住 = 0;
         }
         菜单.摁着 = false;
+        $('menuDelete').classList.remove('holding');
         var fill = $('menuHoldFill');
         fill.style.transition = 'none';
         fill.style.width = '0%';
@@ -3786,6 +4181,7 @@
         event.preventDefault();
         var fill = $('menuHoldFill');
         菜单.摁着 = true;
+        $('menuDelete').classList.add('holding');
         fill.style.transition = 'none';
         fill.style.width = '0%';
         void fill.offsetWidth;
@@ -3812,13 +4208,26 @@
         }
         var 名 = 目.名 || 目.label || '';
         if (目.来源 === '掉落') {
-            var 条 = 掉落条目(目);
-            if (!条 || !清空物品(条)) {
+            var 父条 = 掉落条目(目);
+            if (!父条) {
                 return;
             }
-            state.lootSel = { pool: 目.pool, entry: 目.entry };
-            renderLootEdit();
-            updateJson();
+            if (目.child !== undefined && 目.child !== null) {
+                if (!Array.isArray(父条.children) || !父条.children[目.child]) {
+                    return;
+                }
+                父条.children.splice(目.child, 1);
+                state.lootSel = { pool: 目.pool, entry: 目.entry,
+                    child: Math.max(0, 目.child - 1) };
+                renderLootEdit();
+                updateJson();
+            } else if (清空物品(父条)) {
+                state.lootSel = { pool: 目.pool, entry: 目.entry };
+                renderLootEdit();
+                updateJson();
+            } else {
+                return;
+            }
         } else {
             var cell = cellAt(目.kind, 目.index);
             if (目.alt !== null && 目.alt !== undefined && 目.kind !== 'out' &&
@@ -3866,6 +4275,171 @@
         $('banner').textContent = state.altMode
             ? '备选开着：放进去的是“任意一种”材料' : '备选关掉了';
         关闭菜单();
+    }
+
+    function 菜单坐标() {
+        var 框 = $('itemMenu').getBoundingClientRect();
+        return { x: Math.round(框.left), y: Math.round(框.top) };
+    }
+
+    // 复制：物品 + 数量一起记下来，去别的格子/掉落上「粘贴」
+    function 菜单复制() {
+        var 目 = 菜单.目标;
+        if (!目) {
+            return;
+        }
+        var 数 = 当前数量(目);
+        state.剪贴 = {
+            id: 目.id,
+            名: 目.名 || displayName(目.id),
+            数量: 数 ? 数.值 : 1
+        };
+        // 产物还带着 nbt，复制的时候一起记住
+        if (目.来源 === '格子' && 目.kind === 'out') {
+            var 出 = state.data.outputs[目.index];
+            state.剪贴.nbt = 出 && 出.nbt ? 出.nbt : '';
+        }
+        $('banner').textContent = '复制了：' + state.剪贴.名 +
+            (state.剪贴.数量 > 1 ? ' ×' + state.剪贴.数量 : '') + '，右键别的格子就能粘贴';
+        关闭菜单();
+    }
+
+    function 菜单粘贴() {
+        var 目 = 菜单.目标;
+        var 剪 = state.剪贴;
+        if (!目 || !剪 || 目.来源 === '列表') {
+            return;
+        }
+        var 数量 = Math.max(1, Math.min(64, 剪.数量 || 1));
+        if (目.来源 === '掉落') {
+            var 条 = 目标条目(目);
+            if (!条) {
+                return;
+            }
+            换物品(条, { kind: 'minecraft:item', name: 剪.id });
+            条.countMin = 数量;
+            条.countMax = 数量;
+            state.lootSel = { pool: 目.pool, entry: 目.entry };
+            if (目.child !== undefined && 目.child !== null) {
+                state.lootSel.child = 目.child;
+            }
+            renderLootEdit();
+            updateJson();
+        } else if (目.kind === 'out') {
+            state.data.outputs[目.index] = { id: 剪.id, count: 数量, nbt: 剪.nbt || '' };
+            state.选中项 = null;
+            renderAll();
+        } else {
+            setCellAt(目.kind, 目.index, { items: [剪.id], count: 数量 });
+            state.选中项 = null;
+            renderAll();
+        }
+        $('banner').textContent = '粘贴了：' + 剪.名 + (数量 > 1 ? ' ×' + 数量 : '');
+        关闭菜单();
+    }
+
+    // ==================== 嗅探 ====================
+
+    // 右键一件物品：看看哪些配方拿它当产物 / 当材料，哪张战利品表会掉它。
+    // 一次只看一种（当结果 / 当材料），战利品表两种都一起列。
+    var 嗅探 = { 物品: '', 模式: 'result' };
+
+    function 嗅探这件(模式) {
+        var 目 = 菜单.目标;
+        if (!目 || !目.id) {
+            return;
+        }
+        var 点 = 菜单坐标();
+        打开嗅探(目.id, 模式, 点);
+    }
+
+    function 打开嗅探(物品, 模式, 点) {
+        if (!物品) {
+            return;
+        }
+        关闭菜单();
+        嗅探.物品 = 物品;
+        嗅探.模式 = 模式 === 'ingredient' ? 'ingredient' : 'result';
+        var 面板 = $('sniffPanel');
+        $('sniffTitle').textContent = '嗅探 · ' +
+            (嗅探.模式 === 'ingredient' ? '当材料' : '当结果') + ' · ' + displayName(物品);
+        $('sniffBody').innerHTML = '<div class="more">正在找…</div>';
+        面板.hidden = false;
+        var 宽 = 面板.offsetWidth || 350;
+        var 高 = 面板.offsetHeight || 200;
+        var x = 点 ? 点.x : 40;
+        var y = 点 ? 点.y : 40;
+        if (x + 宽 > window.innerWidth - 8) {
+            x = Math.max(8, window.innerWidth - 宽 - 8);
+        }
+        if (y + 高 > window.innerHeight - 8) {
+            y = Math.max(8, window.innerHeight - 高 - 8);
+        }
+        面板.style.left = x + 'px';
+        面板.style.top = y + 'px';
+        var 模式 = 嗅探.模式;
+        getJson('/api/sniff?item=' + encodeURIComponent(物品) + '&mode=' + 模式)
+            .then(function (数据) {
+                if (!面板.hidden) {
+                    渲染嗅探(数据);
+                }
+            })
+            .catch(function (错误) {
+                if (!面板.hidden) {
+                    $('sniffBody').innerHTML = '<div class="more">找不动：' + esc(错误.message) + '</div>';
+                }
+            });
+    }
+
+    function 关闭嗅探() {
+        $('sniffPanel').hidden = true;
+    }
+
+    function 嗅探行(row, 类型) {
+        var 图 = row.result_item && iconUrl(lookup(row.result_item))
+            ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
+            : '<span class="rico"></span>';
+        return '<div class="sniff-row" data-kind="' + 类型 + '" data-src="' + esc(row.src || '') +
+            '" data-id="' + esc(row.id) + '" data-rel="' + esc(row.rel || '') +
+            '" data-root="' + esc(row.root || '') + '" title="' + esc(row.id) + '">' + 图 +
+            '<span class="sname">' + esc(row.id) + '</span>' +
+            '<span class="sres">' + esc(row.result || '') + '</span></div>';
+    }
+
+    function 渲染嗅探(数据) {
+        var 配方 = (数据 && 数据.配方) || [];
+        var 战利品 = (数据 && 数据.战利品) || [];
+        var 怎么 = 嗅探.模式 === 'ingredient' ? '拿它当材料' : '它当产物';
+        var html = '<div class="sniff-sec">配方 · ' + 怎么 +
+            '<span class="num">' + 配方.length + ' 条</span></div>';
+        html += 配方.length
+            ? 配方.slice(0, 80).map(function (row) { return 嗅探行(row, '配方'); }).join('')
+            : '<div class="more">没有配方' + (嗅探.模式 === 'ingredient' ? '拿它当材料' : '做它') + '</div>';
+        html += '<div class="sniff-sec">战利品表 · 会掉它' +
+            '<span class="num">' + 战利品.length + ' 张</span></div>';
+        html += 战利品.length
+            ? 战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('')
+            : '<div class="more">没有战利品表掉它</div>';
+        $('sniffBody').innerHTML = html;
+    }
+
+    // 点嗅探结果：跳到对应的页签，用列表里那条的 src/rel/root 打开预览
+    function 打开嗅探结果(row) {
+        var 类型 = row.getAttribute('data-kind');
+        var 行 = {
+            id: row.getAttribute('data-id'),
+            src: row.getAttribute('data-src'),
+            rel: row.getAttribute('data-rel'),
+            root: row.getAttribute('data-root')
+        };
+        关闭嗅探();
+        if (类型 === '配方') {
+            $('tabBrowse').click();
+            openRecipe(行.src || 'project', 行.id, 行.rel, 行.root);
+        } else {
+            $('tabLoot').click();
+            openLootPreview(行);
+        }
     }
 
     // ==================== 卸载 ====================
@@ -4131,6 +4705,9 @@
     // rel 是项目内相对路径，有它就能“覆盖原配方”
     function loadIntoEditor(json, id, rel, src, root) {
         var parsed = core.parse(json);
+        if (状态json.在编) {
+            切json编辑(false);
+        }
         parsed.name = core.nameFromId(id);
         state.选品 = null;
         state.brush = null;

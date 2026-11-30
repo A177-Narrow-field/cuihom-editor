@@ -295,6 +295,57 @@ class Assets:
         return out
 
 
+# ---- 嗅探用的收集器：从一份 json 里捞出"用了哪些物品" ----
+
+def _收物品值(值, 出):
+    """递归收集像物品 id 的字符串（含 #标签）；type / function / condition 这些跳过。"""
+    if isinstance(值, str):
+        文本 = 值.strip()
+        if 文本.startswith("#"):
+            出.add(文本)
+        elif ":" in 文本 and " " not in 文本:
+            出.add(文本)
+    elif isinstance(值, dict):
+        for 键, 内 in 值.items():
+            if 键 in ("type", "function", "condition", "formula"):
+                continue
+            if 键 == "tag" and isinstance(内, str):
+                出.add("#" + 内.lstrip("#"))
+                continue
+            _收物品值(内, 出)
+    elif isinstance(值, list):
+        for 内 in 值:
+            _收物品值(内, 出)
+
+
+def _收结果值(data, 出):
+    """配方产物：result / results 里的 item 或 id。"""
+    for 键 in ("result", "results"):
+        值 = data.get(键)
+        列表 = 值 if isinstance(值, list) else [值]
+        for 内 in 列表:
+            if isinstance(内, str):
+                _收物品值(内, 出)
+            elif isinstance(内, dict):
+                物品 = 内.get("item") or 内.get("id")
+                if isinstance(物品, str) and 物品:
+                    出.add(物品)
+                else:
+                    _收物品值(内.get("items"), 出)
+
+
+def _去重(行们):
+    见过 = set()
+    出 = []
+    for row in 行们:
+        键 = (row.get("id"), row.get("root"), row.get("src"))
+        if 键 in 见过:
+            continue
+        见过.add(键)
+        出.append(row)
+    return 出
+
+
 class Editor:
     """一份配置 + 若干工作区 + 一层资源来源：全部状态都在这里。"""
 
@@ -309,6 +360,8 @@ class Editor:
         self._tags = None
         self._原版配方 = None
         self._原版战利品表 = None
+        # 嗅探索引：物品 id -> 哪些配方拿它当结果 / 当材料、哪张战利品表会掉它
+        self._嗅探缓存 = {}
         self.打开工作区们(config.get("workspaces") or [])
         self.设置游戏目录(config.get("game_dir") or "", 重建=True)
 
@@ -374,6 +427,7 @@ class Editor:
                 space.扫描()
             self._原版配方 = None
             self._原版战利品表 = None
+            self._嗅探缓存 = {}
             return self.状态()
 
     def 设置客户端jar(self, path):
@@ -409,6 +463,7 @@ class Editor:
         self._items = None
         self._tags = None
         self._原版配方 = None
+        self._嗅探缓存 = {}
         if old is not None:
             old.close()
 
@@ -577,6 +632,68 @@ class Editor:
             detail["readonly"] = False
             return detail
 
+    # ---- 嗅探：这个物品在哪条配方里当结果 / 当材料，哪张战利品表会掉它 ----
+
+    def _行json(self, row, 种类):
+        """按列表里那一行读回原始 json（读不到就给空）。"""
+        if row.get("src") == "vanilla":
+            return self._读原版配方(row.get("rel") or "")
+        space = self.找工作区(row.get("root") or "")
+        if space is None:
+            return {}
+        try:
+            return space.读(row["rel"]).get("json") or {}
+        except Exception:
+            return {}
+
+    def _嗅探索引(self, 种类):
+        """一次扫完建索引：物品 id -> 行。刷新/保存/删文件时整份丢掉重建。"""
+        with self.锁:
+            if 种类 in self._嗅探缓存:
+                return self._嗅探缓存[种类]
+            索引 = {"result": {}, "ingredient": {}, "item": {}}
+            for row in self.配方表(False, 种类):
+                data = self._行json(row, 种类)
+                if not isinstance(data, dict) or not data:
+                    continue
+                if 种类 == "loot":
+                    物品 = set()
+                    _收物品值(data.get("pools"), 物品)
+                    for 名字 in 物品:
+                        索引["item"].setdefault(名字, []).append(row)
+                    continue
+                结果 = set()
+                _收结果值(data, 结果)
+                # 修理台的 target 就是"被修的那个物品"，按结果算
+                if str(data.get("type") or "") == "cuihom:repair":
+                    _收物品值(data.get("target"), 结果)
+                材料 = set()
+                剩余 = dict((k, v) for k, v in data.items() if k not in ("result", "results"))
+                _收物品值(剩余, 材料)
+                for 名字 in 结果:
+                    索引["result"].setdefault(名字, []).append(row)
+                for 名字 in 材料 - 结果:
+                    索引["ingredient"].setdefault(名字, []).append(row)
+            for 桶 in 索引.values():
+                for 名字 in list(桶.keys()):
+                    桶[名字] = _去重(桶[名字])
+            self._嗅探缓存[种类] = 索引
+            return 索引
+
+    def 嗅探(self, 物品, 模式="result"):
+        """这个物品在哪当结果 / 当材料、哪张战利品表会掉它。"""
+        物品 = (物品 or "").strip()
+        if not 物品:
+            return {"配方": [], "战利品": []}
+        模式 = "ingredient" if 模式 == "ingredient" else "result"
+        with self.锁:
+            配方索引 = self._嗅探索引("recipe")
+            战利品索引 = self._嗅探索引("loot")
+            return {
+                "配方": list(配方索引.get(模式, {}).get(物品, [])),
+                "战利品": list(战利品索引.get("item", {}).get(物品, [])),
+            }
+
     def 保存(self, payload, overwrite=False, auto_suffix=False):
         with self.锁:
             root = str(payload.get("root") or "")
@@ -593,6 +710,7 @@ class Editor:
                 raise 工作区模块.工作区错误(400, "还没有选择工作区")
             result = space.保存(payload, overwrite, auto_suffix)
             result["root"] = space.root
+            self._嗅探缓存 = {}
             return result
 
     def 删除(self, payload):
@@ -608,6 +726,7 @@ class Editor:
                 space = hits[0] if hits else (self.工作区们[0] if self.工作区们 else None)
             if space is None:
                 raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            self._嗅探缓存 = {}
             return space.删除(rel)
 
     def 另存为(self, payload):
@@ -993,6 +1112,10 @@ class Handler(BaseHTTPRequestHandler):
                     root = entry.get("root", "")
                     src = entry.get("src", "project")
                 return self.send_json(EDITOR.配方(rel, root, src, 种类))
+            if route == "/api/sniff":
+                item = (query.get("item") or [""])[0]
+                mode = (query.get("mode") or ["result"])[0]
+                return self.send_json(EDITOR.嗅探(item, mode))
             if route == "/api/items":
                 return self.send_json({
                     "items": EDITOR.items("refresh" in query),
