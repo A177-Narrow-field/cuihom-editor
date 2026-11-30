@@ -129,13 +129,15 @@
         if (是组(type)) {
             out.children = (Array.isArray(entry.children) ? entry.children : [])
                 .filter(有物品).map(拼子条目);
+            // 组类条目按条件/顺序走，原版不认权重，别写一个没用的字段
+            delete out.weight;
         } else {
             delete out.children;
-        }
-        if (entry.weight && entry.weight !== 1) {
-            out.weight = entry.weight;
-        } else {
-            delete out.weight;
+            if (entry.weight && entry.weight !== 1) {
+                out.weight = entry.weight;
+            } else {
+                delete out.weight;
+            }
         }
         var rest = 无setCount(out);
         var min = 数(entry.countMin, 1);
