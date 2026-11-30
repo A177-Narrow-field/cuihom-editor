@@ -123,16 +123,35 @@
         return cellItems(cell).length === 0;
     }
 
-    // 一格材料转成 json 片段：单物品用 {item}，多物品（或带标签）用数组
+    // 带 nbt 的物品在 items 里写成 "id\u0001nbt"：配料之间的 \u0001 分隔只在这层用，
+    // 对外还是原来的字符串（好多地方拿 items 直接比、直接拼）
+    var NBT分隔 = '\u0001';
+
+    function 拆物品(key) {
+        key = String(key || '');
+        var i = key.indexOf(NBT分隔);
+        return i < 0 ? { id: key, nbt: '' } : { id: key.slice(0, i), nbt: key.slice(i + 1) };
+    }
+
+    function 拼物品(id, nbt) {
+        var 清 = typeof nbt === 'string' ? nbt.trim() : (nbt ? JSON.stringify(nbt) : '');
+        return 清 ? id + NBT分隔 + 清 : id;
+    }
+
+    // 一格材料转成 json 片段：单物品用 {item}，带 nbt 用 forge:nbt，多物品用数组
+    function 一件Json(key) {
+        var 件 = 拆物品(key);
+        if (件.id.charAt(0) === '#') {
+            return { tag: 件.id.slice(1) };
+        }
+        return 件.nbt ? { type: 'forge:nbt', item: 件.id, nbt: 件.nbt } : { item: 件.id };
+    }
+
     function ingredientJson(items) {
         if (items.length === 1) {
-            return items[0].charAt(0) === '#'
-                ? { tag: items[0].slice(1) }
-                : { item: items[0] };
+            return 一件Json(items[0]);
         }
-        return items.map(function (id) {
-            return id.charAt(0) === '#' ? { tag: id.slice(1) } : { item: id };
-        });
+        return items.map(一件Json);
     }
 
     function entryJson(cell, mode) {
@@ -357,8 +376,12 @@
         var targets = repairTargets(state);
         if (!targets.length) {
             warnings.push('还没有选要修的东西：点「目标」格子放物品，或者在下面填目标标签');
-        } else {
-            json.target = targets.length === 1 ? targets[0] : targets;
+        } else{
+            // 没 nbt 的还是原来的字符串写法，别把老配方写成对象
+            var 目标 = targets.map(function (key) {
+                return 拆物品(key).nbt ? 一件Json(key) : key;
+            });
+            json.target = 目标.length === 1 ? 目标[0] : 目标;
         }
 
         var materials = [];
@@ -371,11 +394,10 @@
             if (items.length > 1) {
                 warnings.push('第 ' + (i + 1) + ' 行材料写了多个物品，修理台只认第一个');
             }
-            var first = items[0];
+            var 一件 = 一件Json(items[0]);
             var count = Math.max(1, cell.count || 1);
-            materials.push(first.charAt(0) === '#'
-                ? { tag: first.slice(1), count: count }
-                : { item: first, count: count });
+            一件.count = count;
+            materials.push(一件);
         }
         if (!materials.length) {
             warnings.push('还没有加材料：点「加一项材料」，再点右边的物品');
@@ -525,7 +547,7 @@
             return [];
         }
         if (value.item) {
-            return [value.item];
+            return [拼物品(value.item, value.nbt)];
         }
         if (value.tag) {
             return ['#' + value.tag];
@@ -873,7 +895,9 @@
         nameFromId: nameFromId,
         outputsOf: outputsOf,
         fileNameFor: fileNameFor,
-        ingredientIds: ingredientIds
+        ingredientIds: ingredientIds,
+        拆物品: 拆物品,
+        拼物品: 拼物品
     };
 
     root.RecipeCore = api;
