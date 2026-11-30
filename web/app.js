@@ -2518,6 +2518,7 @@
         $('reset').addEventListener('click', function () {
             var mode = state.data.mode;
             state.选品 = null;
+            state.选中项 = null;
             renderTools();
             if (isLootMode()) {
                 lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
