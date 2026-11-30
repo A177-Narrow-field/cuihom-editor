@@ -3033,7 +3033,40 @@
             }
         }, true);
 
-        // Esc = 关掉右键菜单 / 嗅探 / 取消右边选中的物品
+        // Ctrl+C / Ctrl+V：复制选中的格子（或整格候选）、粘到选中的格子/掉落上
+        document.addEventListener('keydown', function (event) {
+            var 键 = String(event.key || '').toLowerCase();
+            if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
+                return;
+            }
+            if (键 !== 'c' && 键 !== 'v') {
+                return;
+            }
+            // 输入框里就是普通复制粘贴；选了文字也让它走原生的
+            var 活 = document.activeElement;
+            if (活 && 活.closest && 活.closest('input, textarea, select')) {
+                return;
+            }
+            var 选字 = window.getSelection ? String(window.getSelection()) : '';
+            if (选字) {
+                return;
+            }
+            var 目 = 快捷键目标();
+            if (!目) {
+                $('banner').textContent = 键 === 'c'
+                    ? '先点一个格子或一条掉落，再 Ctrl+C'
+                    : '先点要粘到的格子或掉落，再 Ctrl+V';
+                return;
+            }
+            event.preventDefault();
+            if (键 === 'c') {
+                复制目(目);
+            } else {
+                粘贴目(目);
+            }
+        });
+
+        // Esc = 关掉右键菜单 / 反查 / 取消右边选中的物品
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape') {
                 return;
@@ -4554,8 +4587,7 @@
     }
 
     // 复制：整格（含全部候选）或单个物品 + 数量一起记下来，去别处「粘贴」
-    function 菜单复制() {
-        var 目 = 菜单.目标;
+    function 复制目(目) {
         if (!目) {
             return;
         }
@@ -4563,6 +4595,12 @@
         var 剪 = { 数量: 数 ? 数.值 : 1 };
         var cell = 目.来源 === '格子' && 目.kind !== 'out' ? cellAt(目.kind, 目.index) : null;
         var items = cell && cell.items ? cell.items.slice() : [];
+        // 快捷键复制战利品条目时 目 上没有 id，从条目里取
+        var 目标id = 目.id;
+        if (!目标id && 目.来源 === '掉落') {
+            var 条 = 目标条目(目);
+            目标id = 条 && 条.name;
+        }
         // 右键的是某一枚小图标就只复制那一种；右键格子本体才是整格
         var 单 = 目.alt !== null && 目.alt !== undefined && items[目.alt] ? items[目.alt] : null;
         if (单) {
@@ -4572,9 +4610,12 @@
             剪.物品 = items;
             剪.数量 = cell.count || 1;
             剪.名 = items.length > 1 ? items.length + ' 种候选' : displayName(items[0]);
+        } else if (目标id) {
+            剪.id = 目标id;
+            剪.名 = 目.名 || displayName(目标id);
         } else {
-            剪.id = 目.id;
-            剪.名 = 目.名 || displayName(目.id);
+            $('banner').textContent = '这里没东西可复制';
+            return;
         }
         // 产物还带着 nbt，复制的时候一起记住
         if (目.来源 === '格子' && 目.kind === 'out') {
@@ -4583,14 +4624,16 @@
         }
         state.剪贴 = 剪;
         $('banner').textContent = '复制了：' + 剪.名 +
-            (剪.数量 > 1 ? ' ×' + 剪.数量 : '') + '，右键别的格子就能粘贴';
-        关闭菜单();
+            (剪.数量 > 1 ? ' ×' + 剪.数量 : '') + '，Ctrl+V 或右键别的格子粘贴';
     }
 
-    function 菜单粘贴() {
-        var 目 = 菜单.目标;
+    function 粘贴目(目) {
         var 剪 = state.剪贴;
-        if (!目 || !剪 || 目.来源 === '列表') {
+        if (!剪) {
+            $('banner').textContent = '还没复制东西：先选中格子/掉落，Ctrl+C 复制';
+            return;
+        }
+        if (!目 || 目.来源 === '列表' || 目.来源 === '候选') {
             return;
         }
         var 物品 = 剪.物品 && 剪.物品.length ? 剪.物品.slice() : (剪.id ? [剪.id] : []);
@@ -4623,6 +4666,41 @@
         }
         $('banner').textContent = '粘贴了：' + (剪.物品 && 剪.物品.length ? 剪.物品.length + ' 种候选'
             : 剪.名) + (物品.length === 1 && 数量 > 1 ? ' ×' + 数量 : '');
+    }
+
+    // 当前选中哪儿：Ctrl+C / Ctrl+V 就用它（战利品里是选中的那条，配方里是选中的格子）
+    function 快捷键目标() {
+        if (isLootMode()) {
+            if (!state.lootSel) {
+                return null;
+            }
+            return {
+                来源: '掉落', pool: state.lootSel.pool, entry: state.lootSel.entry,
+                child: state.lootSel.child === undefined ? null : state.lootSel.child
+            };
+        }
+        var sel = state.data.sel;
+        if (!sel) {
+            return null;
+        }
+        var 项 = state.选中项;
+        var alt = 项 && 项.kind === sel.kind && 项.index === sel.index ? 项.alt : null;
+        return { 来源: '格子', kind: sel.kind, index: sel.index, alt: alt };
+    }
+
+    function 菜单复制() {
+        if (!菜单.目标) {
+            return;
+        }
+        复制目(菜单.目标);
+        关闭菜单();
+    }
+
+    function 菜单粘贴() {
+        if (!菜单.目标) {
+            return;
+        }
+        粘贴目(菜单.目标);
         关闭菜单();
     }
 
@@ -4713,45 +4791,29 @@
         var 战利品 = (数据 && 数据.战利品) || [];
         var 模式 = 反查.模式;
         var html = '';
+        // 四种各看各的：当结果 / 当材料 / 修理台只看配方，战利品只看战利品表
         if (!配方.length && !战利品.length) {
             html += '<div class="sniff-none">' + (模式 === 'loot' ? '没有战利品表会掉它'
                 : 模式 === 'repair' ? '没有修理台配方用得到它'
-                : '配方和战利品表里都没找到这个 id，可能它只是物品、还没写配方') + '</div>';
+                : 模式 === 'ingredient' ? '没有配方拿它当材料'
+                : '没有配方做它') + '</div>';
+            $('sniffBody').innerHTML = html;
+            return;
         }
         if (模式 === 'loot') {
-            html += 战利品.length
-                ? '<div class="sniff-sec">战利品表 · 会掉它' +
-                    '<span class="num">' + 战利品.length + ' 张</span></div>' +
-                    战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('')
-                : '';
+            html += '<div class="sniff-sec">战利品表 · 会掉它' +
+                '<span class="num">' + 战利品.length + ' 张</span></div>' +
+                战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('');
             $('sniffBody').innerHTML = html;
             return;
         }
-        if (模式 === 'repair' && !配方.length) {
-            $('sniffBody').innerHTML = html;
-            return;
-        }
-        var 标题;
-        if (模式 === 'repair') {
-            标题 = '修理台配方 · 拿它修 / 拿它当材料';
-        } else if (模式 === 'ingredient') {
-            标题 = '配方 · 拿它当材料';
-        } else {
-            标题 = '配方 · 它当产物';
-        }
+        var 标题 = 模式 === 'repair' ? '修理台配方 · 拿它修 / 拿它当材料'
+            : 模式 === 'ingredient' ? '配方 · 拿它当材料' : '配方 · 它当产物';
         html += '<div class="sniff-sec">' + 标题 +
             '<span class="num">' + 配方.length + ' 条</span></div>';
         html += 配方.length
             ? 配方.slice(0, 80).map(function (row) { return 嗅探行(row, '配方'); }).join('')
-            : (模式 === 'repair' ? '' : '<div class="more">没有配方' +
-                (模式 === 'ingredient' ? '拿它当材料' : '做它') + '</div>');
-        if (模式 !== 'repair') {
-            html += '<div class="sniff-sec">战利品表 · 会掉它' +
-                '<span class="num">' + 战利品.length + ' 张</span></div>';
-            html += 战利品.length
-                ? 战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('')
-                : '<div class="more">没有战利品表掉它</div>';
-        }
+            : '<div class="more">没有配方' + (模式 === 'ingredient' ? '拿它当材料' : '做它') + '</div>';
         $('sniffBody').innerHTML = html;
     }
 
