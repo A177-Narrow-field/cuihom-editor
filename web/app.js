@@ -1039,10 +1039,10 @@
         }).join('');
     }
 
-    // 备选 / 连放两个开关的显示
+    // 备选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
     function renderTools() {
-        $('altMode').className = state.altMode ? 'on' : '';
-        $('brushMode').className = state.brushMode ? 'on' : '';
+        $('altMode').classList.toggle('on', state.altMode);
+        $('brushMode').classList.toggle('on', state.brushMode);
         var hint = '';
         // 「已选」挤在原来那行提示里：不多占一行，列表高度不会跳，手感稳定
         if (state.选品) {
