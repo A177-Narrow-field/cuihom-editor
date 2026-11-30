@@ -24,7 +24,8 @@
     function X看着() {
         var el = 按着X键 && document.elementFromPoint(鼠位.x, 鼠位.y);
         X是标的(el && el.closest
-            ? el.closest('.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry]') : null);
+            ? el.closest('.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry], .cand-row[data-alt]')
+            : null);
     }
     var state = {
         data: core.createState('workbench-shaped'),
@@ -2086,14 +2087,15 @@
             if (!row || !sel || !document.contains(row)) {
                 return;
             }
-            if (event.target.closest('[data-del]')) {
-                删候选(parseInt(row.getAttribute('data-alt'), 10));
+            var i = parseInt(row.getAttribute('data-alt'), 10);
+            if (本击X || event.target.closest('[data-del]')) {
+                删候选(i);
                 return;
             }
-            选物品项(sel.kind, sel.index, parseInt(row.getAttribute('data-alt'), 10));
+            选物品项(sel.kind, sel.index, i);
             var cell = cellAt(sel.kind, sel.index);
             if (cell && cell.items) {
-                $('banner').textContent = '选中候选：' + displayName(cell.items[parseInt(row.getAttribute('data-alt'), 10)]);
+                $('banner').textContent = '选中候选：' + displayName(cell.items[i]);
             }
         });
 

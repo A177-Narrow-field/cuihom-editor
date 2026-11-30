@@ -1431,7 +1431,8 @@ pre.json { min-height: 120px; flex: 1; }
 body.x-held, body.x-held * { cursor: crosshair !important; }
 body.x-held .x-mark { box-shadow: 0 0 0 2px var(--bad) inset; }
 body.x-held .x-mark .strip i:not(.add) { border-color: var(--bad); }
-body.x-held .slot.x-mark:hover, body.x-held .shapeless-row.x-mark:hover { border-color: var(--bad); }
+body.x-held .slot.x-mark:hover, body.x-held .shapeless-row.x-mark:hover,
+body.x-held .cand-row.x-mark { border-color: var(--bad); }
 
 /* 右键菜单：弹在鼠标右边，不挡住鼠标 */
 .item-menu {
