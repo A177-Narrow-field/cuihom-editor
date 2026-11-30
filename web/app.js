@@ -2223,6 +2223,12 @@
         $('menuSniffIngredient').addEventListener('click', function () {
             嗅探这件('ingredient');
         });
+        $('menuSniffLoot').addEventListener('click', function () {
+            嗅探这件('loot');
+        });
+        $('menuSniffRepair').addEventListener('click', function () {
+            嗅探这件('repair');
+        });
         $('sniffClose').addEventListener('click', 关闭嗅探);
         $('sniffBody').addEventListener('click', function (event) {
             var row = event.target.closest('.sniff-row');
@@ -4376,6 +4382,8 @@
         $('menuBrush').hidden = !有物品;
         $('menuSniffResult').hidden = !有物品;
         $('menuSniffIngredient').hidden = !有物品;
+        $('menuSniffLoot').hidden = !有物品;
+        $('menuSniffRepair').hidden = !有物品;
         // 分隔条别在空位那种"只有删除"的菜单里留一条空带
         $('menuSep1').hidden = !有物品 && !state.剪贴;
         $('menuSep2').hidden = !有物品;
@@ -4618,11 +4626,13 @@
         关闭菜单();
     }
 
-    // ==================== 嗅探 ====================
+    // ==================== 反查（原来的「嗅探」） ====================
 
-    // 右键一件物品：看看哪些配方拿它当产物 / 当材料，哪张战利品表会掉它。
-    // 一次只看一种（当结果 / 当材料），战利品表两种都一起列。
-    var 嗅探 = { 物品: '', 模式: 'result' };
+    // 右键一件物品：哪些配方拿它当结果 / 当材料、哪些战利品表会掉它、哪些修理台配方用得到它。
+    var 反查 = { 物品: '', 模式: 'result' };
+    var 反查名 = {
+        result: '当结果', ingredient: '当材料', loot: '战利品', repair: '修理台'
+    };
 
     function 嗅探这件(模式) {
         var 目 = 菜单.目标;
@@ -4655,28 +4665,27 @@
             return;
         }
         关闭菜单();
-        嗅探.物品 = 物品;
-        嗅探.模式 = 模式 === 'ingredient' ? 'ingredient' : 'result';
+        反查.物品 = 物品;
+        反查.模式 = 反查名[模式] ? 模式 : 'result';
         var 面板 = $('sniffPanel');
-        $('sniffTitle').textContent = '嗅探 · ' +
-            (嗅探.模式 === 'ingredient' ? '当材料' : '当结果') + ' · ' + displayName(物品);
+        $('sniffTitle').textContent = '反查 · ' + 反查名[反查.模式] + ' · ' + displayName(物品);
         $('sniffBody').innerHTML = '<div class="more">正在找…</div>';
         $('sniffBody').scrollTop = 0;
         面板.hidden = false;
         摆嗅探(点);
-        var 这次 = 嗅探.物品;
-        var 模式名 = 嗅探.模式;
+        var 这次 = 反查.物品;
+        var 模式名 = 反查.模式;
         getJson('/api/sniff?item=' + encodeURIComponent(物品) + '&mode=' + 模式名)
             .then(function (数据) {
-                // 连着嗅探两件时，先发的请求可能后到：不是当前这一件就别画
-                if (嗅探.物品 !== 这次 || 嗅探.模式 !== 模式名 || 面板.hidden) {
+                // 连着反查两件时，先发的请求可能后到：不是当前这一件就别画
+                if (反查.物品 !== 这次 || 反查.模式 !== 模式名 || 面板.hidden) {
                     return;
                 }
                 渲染嗅探(数据);
                 摆嗅探(点);
             })
             .catch(function (错误) {
-                if (嗅探.物品 !== 这次 || 面板.hidden) {
+                if (反查.物品 !== 这次 || 面板.hidden) {
                     return;
                 }
                 $('sniffBody').innerHTML = '<div class="more">找不动：' + esc(错误.message) + '</div>';
@@ -4702,22 +4711,47 @@
     function 渲染嗅探(数据) {
         var 配方 = (数据 && 数据.配方) || [];
         var 战利品 = (数据 && 数据.战利品) || [];
-        var 怎么 = 嗅探.模式 === 'ingredient' ? '拿它当材料' : '它当产物';
+        var 模式 = 反查.模式;
         var html = '';
         if (!配方.length && !战利品.length) {
-            html += '<div class="sniff-none">配方和战利品表里都没找到这个 id，' +
-                '可能它只是物品、还没写配方</div>';
+            html += '<div class="sniff-none">' + (模式 === 'loot' ? '没有战利品表会掉它'
+                : 模式 === 'repair' ? '没有修理台配方用得到它'
+                : '配方和战利品表里都没找到这个 id，可能它只是物品、还没写配方') + '</div>';
         }
-        html += '<div class="sniff-sec">配方 · ' + 怎么 +
+        if (模式 === 'loot') {
+            html += 战利品.length
+                ? '<div class="sniff-sec">战利品表 · 会掉它' +
+                    '<span class="num">' + 战利品.length + ' 张</span></div>' +
+                    战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('')
+                : '';
+            $('sniffBody').innerHTML = html;
+            return;
+        }
+        if (模式 === 'repair' && !配方.length) {
+            $('sniffBody').innerHTML = html;
+            return;
+        }
+        var 标题;
+        if (模式 === 'repair') {
+            标题 = '修理台配方 · 拿它修 / 拿它当材料';
+        } else if (模式 === 'ingredient') {
+            标题 = '配方 · 拿它当材料';
+        } else {
+            标题 = '配方 · 它当产物';
+        }
+        html += '<div class="sniff-sec">' + 标题 +
             '<span class="num">' + 配方.length + ' 条</span></div>';
         html += 配方.length
             ? 配方.slice(0, 80).map(function (row) { return 嗅探行(row, '配方'); }).join('')
-            : '<div class="more">没有配方' + (嗅探.模式 === 'ingredient' ? '拿它当材料' : '做它') + '</div>';
-        html += '<div class="sniff-sec">战利品表 · 会掉它' +
-            '<span class="num">' + 战利品.length + ' 张</span></div>';
-        html += 战利品.length
-            ? 战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('')
-            : '<div class="more">没有战利品表掉它</div>';
+            : (模式 === 'repair' ? '' : '<div class="more">没有配方' +
+                (模式 === 'ingredient' ? '拿它当材料' : '做它') + '</div>');
+        if (模式 !== 'repair') {
+            html += '<div class="sniff-sec">战利品表 · 会掉它' +
+                '<span class="num">' + 战利品.length + ' 张</span></div>';
+            html += 战利品.length
+                ? 战利品.slice(0, 80).map(function (row) { return 嗅探行(row, '战利品'); }).join('')
+                : '<div class="more">没有战利品表掉它</div>';
+        }
         $('sniffBody').innerHTML = html;
     }
 

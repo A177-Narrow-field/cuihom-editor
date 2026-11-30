@@ -651,7 +651,8 @@ class Editor:
         with self.锁:
             if 种类 in self._嗅探缓存:
                 return self._嗅探缓存[种类]
-            索引 = {"result": {}, "ingredient": {}, "item": {}}
+            索引 = {"result": {}, "ingredient": {}, "item": {},
+                    "repair_target": {}, "repair_material": {}}
             for row in self.配方表(False, 种类):
                 data = self._行json(row, 种类)
                 if not isinstance(data, dict) or not data:
@@ -665,7 +666,8 @@ class Editor:
                 结果 = set()
                 _收结果值(data, 结果)
                 # 修理台的 target 就是"被修的那个物品"，按结果算
-                if str(data.get("type") or "") == "cuihom:repair":
+                是修理 = str(data.get("type") or "") == "cuihom:repair"
+                if 是修理:
                     _收物品值(data.get("target"), 结果)
                 材料 = set()
                 剩余 = dict((k, v) for k, v in data.items() if k not in ("result", "results"))
@@ -674,6 +676,12 @@ class Editor:
                     索引["result"].setdefault(名字, []).append(row)
                 for 名字 in 材料 - 结果:
                     索引["ingredient"].setdefault(名字, []).append(row)
+                # 修理台单独归档：目标 / 材料分开，反查时两种一起给
+                if 是修理:
+                    for 名字 in 结果:
+                        索引["repair_target"].setdefault(名字, []).append(row)
+                    for 名字 in 材料:
+                        索引["repair_material"].setdefault(名字, []).append(row)
             for 桶 in 索引.values():
                 for 名字 in list(桶.keys()):
                     桶[名字] = _去重(桶[名字])
@@ -681,14 +689,20 @@ class Editor:
             return 索引
 
     def 嗅探(self, 物品, 模式="result"):
-        """这个物品在哪当结果 / 当材料、哪张战利品表会掉它。"""
+        """这个物品在哪当结果 / 当材料、哪张战利品表会掉它、哪个修理台配方用得到它。"""
         物品 = (物品 or "").strip()
         if not 物品:
             return {"配方": [], "战利品": []}
-        模式 = "ingredient" if 模式 == "ingredient" else "result"
+        模式 = 模式 if 模式 in ("result", "ingredient", "loot", "repair") else "result"
         with self.锁:
             配方索引 = self._嗅探索引("recipe")
             战利品索引 = self._嗅探索引("loot")
+            if 模式 == "loot":
+                return {"配方": [], "战利品": list(战利品索引.get("item", {}).get(物品, []))}
+            if 模式 == "repair":
+                行们 = 配方索引.get("repair_target", {}).get(物品, []) + \
+                    配方索引.get("repair_material", {}).get(物品, [])
+                return {"配方": _去重(行们), "战利品": []}
             return {
                 "配方": list(配方索引.get(模式, {}).get(物品, [])),
                 "战利品": list(战利品索引.get("item", {}).get(物品, [])),
