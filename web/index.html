@@ -187,10 +187,11 @@
                 <input id="search" placeholder="搜名字或 id，比如 铁锭 / iron_ingot">
                 <div class="chips" id="chips"></div>
                 <div class="chips" id="pickTools">
-                    <button id="altMode" title="开着的时候，放进去的是给这一格再加一种“任意一种”材料">
+                    <span class="modeTag" title="下面这两个是开关，点亮才生效；上面那排是筛选分类">模式</span>
+                    <button id="altMode" class="modeBtn" title="开着的时候，放进去的是给这一格再加一种“任意一种”材料">
                         备选
                     </button>
-                    <button id="brushMode" title="连放：开着时点格子/掉落连续填同一个物品（中键点物品 = 直接开连放）">
+                    <button id="brushMode" class="modeBtn" title="连放：开着时点格子/掉落连续填同一个物品（中键点物品 = 直接开连放）">
                         连放
                     </button>
                     <span id="brushHint" class="hint"></span>

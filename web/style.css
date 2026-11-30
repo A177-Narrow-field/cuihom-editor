@@ -929,8 +929,65 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .item[draggable="true"] { cursor: grab; }
 
+/* 备选 / 连放是「开关模式」，跟上面那排分类筛选不是一回事：
+   上面一排是方的、选中变蓝；这两个单独隔开一条，做成圆头开关，左边一个小灯，点亮是暖金色 */
+#pickTools {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 1px;
+    padding-top: 8px;
+    border-top: 1px solid #262c38;
+}
+
+#pickTools .modeTag {
+    flex: none;
+    padding-right: 9px;
+    margin-right: 1px;
+    border-right: 1px solid var(--line);
+    color: #9aa3b5;
+    font-size: 12px;
+    letter-spacing: 1px;
+}
+
+#pickTools button.modeBtn {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px 5px 9px;
+    border-radius: 999px;
+    border: 1px solid #3a4152;
+    background: #151922;
+    color: #9aa3b5;
+}
+
+#pickTools button.modeBtn::before {
+    content: "";
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #39404f;
+    box-shadow: inset 0 0 0 1px #5b6478;
+}
+
+#pickTools button.modeBtn:hover { border-color: #5b6478; color: #e6ebf5; }
+
+#pickTools button.modeBtn.on {
+    border-color: #c99a35;
+    background: #3a2f16;
+    color: #ffe2a6;
+}
+
+#pickTools button.modeBtn.on::before {
+    background: var(--center);
+    box-shadow: 0 0 6px rgba(230, 182, 76, .85);
+}
+
+#pickTools button.modeBtn.on:hover { border-color: #e6b64c; color: #fff3d3; }
+
 /* 「已选：xxx」挤在备选/连放那行里，高度不能变，长了就省略号 */
-#pickTools { flex-wrap: nowrap; }
 #brushHint {
     min-width: 0;
     flex: 1 1 auto;
