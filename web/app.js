@@ -35,8 +35,7 @@
         recipes: [],
         workspaces: [],
         filter: { text: '', ns: 'all' },
-        recent: [],
-        browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
+            browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
         brush: null,
         altMode: false,
         brushMode: false,
@@ -554,6 +553,26 @@
                     ' value="' + esc(件.nbt) + '">') +
                 '<button class="cand-del" data-del="' + i + '" title="只删这一种">×</button></div>';
         }).join('') || '<div class="cand-empty">还没有物品</div>';
+    }
+
+    // 候选行上的 ×：只删这一种
+    function 删候选(i) {
+        var sel = 候选目标();
+        if (!sel) {
+            return;
+        }
+        var cell = cellAt(sel.kind, sel.index);
+        if (!cell || !cell.items || !cell.items[i]) {
+            return;
+        }
+        var 名 = displayName(cell.items[i]);
+        cell.items.splice(i, 1);
+        if (!cell.items.length) {
+            setCellAt(sel.kind, sel.index, null);
+        }
+        state.选中项 = null;
+        renderAll();
+        $('banner').textContent = '已删掉候选：' + 名;
     }
 
     function updateJson() {
@@ -1101,16 +1120,7 @@
         }
         $('itemList').innerHTML = html;
 
-        renderRecent();
         renderTools();
-    }
-
-    // 最近用过的物品只占一行，单独重画：整份物品表有 1255 行，绝不能为了它重建成千上万个 <img>
-    function renderRecent() {
-        $('recentChips').innerHTML = state.recent.slice(0, 10).map(function (id) {
-            return '<span class="chip"><a href="#" data-id="' + esc(id) + '" style="color:inherit">' +
-                esc(displayName(id)) + '</a></span>';
-        }).join('');
     }
 
     // 备选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
@@ -1427,13 +1437,6 @@
             event.clientY < 区.top || event.clientY > 区.bottom;
     }
 
-    function pushRecent(id) {
-        id = core.拆物品(id).id;
-        state.recent = [id].concat(state.recent.filter(function (each) {
-            return each !== id;
-        })).slice(0, 20);
-    }
-
     // 中键点左边已经放好的物品：直接拿它当连放，不用去右边列表翻
     function 中键取物(holder, event) {
         var kind = holder.getAttribute('data-kind');
@@ -1464,7 +1467,6 @@
         }
         state.brush = id;
         state.brushMode = true;
-        pushRecent(id);
         renderTools();
         renderPicker();
         $('banner').textContent = '连放：' + displayName(id) +
@@ -1509,10 +1511,8 @@
             } else {
                 换物品(entry, { kind: 'minecraft:item', name: id });
             }
-            pushRecent(id);
             renderLootEdit();
             updateJson();
-            renderRecent();
             renderTools();
             return;
         }
@@ -1537,10 +1537,7 @@
                 setCellAt(sel.kind, sel.index, cell);
             }
         }
-        pushRecent(id);
         renderAll();
-        // 只更新"最近用过"那一行：整份物品表重建会让所有图标重新解码，看起来一直在闪
-        renderRecent();
         renderTools();
     }
 
@@ -1924,7 +1921,6 @@
                 } else {
                     setCellAt(kind, target, { items: [state.brush], count: 1 });
                 }
-                pushRecent(state.brush);
                 renderAll();
                 renderPicker();
                 renderTools();
@@ -2073,29 +2069,32 @@
         });
 
         // 候选那栏：点一行 = 选中它，× = 只删这一种，＋ = 把右边选中的物品加进来
+        // × 走 pointerdown：按钮窄，按下和松开之间手一抖 click 就没了
+        $('candList').addEventListener('pointerdown', function (event) {
+            var 叉 = event.target.closest('[data-del]');
+            if (!叉) {
+                return;
+            }
+            event.preventDefault();
+            event.stopPropagation();
+            删候选(parseInt(叉.getAttribute('data-del'), 10));
+        });
+
         $('candList').addEventListener('click', function (event) {
             var row = event.target.closest('.cand-row');
             var sel = 候选目标();
-            if (!row || !sel) {
-                return;
-            }
-            var i = parseInt(row.getAttribute('data-alt'), 10);
-            var cell = cellAt(sel.kind, sel.index);
-            if (!cell || !cell.items) {
+            if (!row || !sel || !document.contains(row)) {
                 return;
             }
             if (event.target.closest('[data-del]')) {
-                var 删的 = cell.items.splice(i, 1)[0];
-                if (!cell.items.length) {
-                    setCellAt(sel.kind, sel.index, null);
-                }
-                state.选中项 = null;
-                renderAll();
-                $('banner').textContent = '已删掉候选：' + displayName(删的);
+                删候选(parseInt(row.getAttribute('data-alt'), 10));
                 return;
             }
-            选物品项(sel.kind, sel.index, i);
-            $('banner').textContent = '选中候选：' + displayName(cell.items[i]);
+            选物品项(sel.kind, sel.index, parseInt(row.getAttribute('data-alt'), 10));
+            var cell = cellAt(sel.kind, sel.index);
+            if (cell && cell.items) {
+                $('banner').textContent = '选中候选：' + displayName(cell.items[parseInt(row.getAttribute('data-alt'), 10)]);
+            }
         });
 
         $('candAdd').addEventListener('click', function () {
@@ -2154,9 +2153,7 @@
             if (cell.items.indexOf(id) < 0) {
                 cell.items.push(id);
             }
-            pushRecent(id);
             renderAll();
-            renderRecent();
             $('banner').textContent = '已加进候选：' + displayName(id);
         }
         候区.addEventListener('dragover', function (event) {
@@ -2312,7 +2309,6 @@
             var id = row.getAttribute('data-id');
             if (state.brushMode) {
                 state.brush = id;
-                pushRecent(id);
                 renderPicker();
                 renderTools();
                 return;
@@ -2330,20 +2326,6 @@
             state.拖拽 = id;
             event.dataTransfer.setData('text/plain', id);
             event.dataTransfer.effectAllowed = 'copy';
-        });
-        $('recentChips').addEventListener('click', function (event) {
-            var link = event.target.closest('a[data-id]');
-            if (link) {
-                event.preventDefault();
-                var id = link.getAttribute('data-id');
-                if (state.brushMode) {
-                    state.brush = id;
-                    renderPicker();
-                    renderTools();
-                    return;
-                }
-                选物品(id);
-            }
         });
         $('altMode').addEventListener('click', function () {
             state.altMode = !state.altMode;
@@ -2621,7 +2603,6 @@
                         换物品(子, { kind: 'minecraft:item', name: 要放 });
                         state.选品 = null;
                         state.lootSel = { pool: poolIndex, entry: 父号, child: 子号 };
-                        pushRecent(要放);
                         renderLootEdit();
                         updateJson();
                         renderPicker();
@@ -4301,7 +4282,7 @@
                 名: displayName(id), label: displayName(id) +
                     (items.length > 1 ? '（这一格有 ' + items.length + ' 种）' : '') };
         }
-        var 列表 = el.closest('.item[data-id], #recentChips a[data-id]');
+        var 列表 = el.closest('.item[data-id]');
         if (列表) {
             var 列表id = 列表.getAttribute('data-id');
             if (列表id) {
@@ -4523,7 +4504,6 @@
             state.brush = 目.id;
             state.brushMode = true;
             state.选品 = null;
-            pushRecent(目.id);
             $('banner').textContent = '连放：' + displayName(目.id) +
                 '，点格子/掉落就填它；再右键能关掉';
         }
