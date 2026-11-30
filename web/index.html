@@ -160,7 +160,7 @@
             <ul class="help" id="helpList" hidden>
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、备选、数量、嗅探</li>
-                <li>菜单里的「删除」要按住 1 秒才删；不想按住就 Ctrl+点那件物品，一下就没</li>
+                <li>菜单里的「删除」要按住 1 秒才删；空位（还没选物品的那种）点一下就删；不想按住就 Ctrl+点那件物品，一下就没</li>
                 <li>「复制」会连数量一起记住，右键别的格子（空格子也行）再「粘贴」就放过去了</li>
                 <li>「嗅探 · 当结果 / 当材料」：看这个物品在哪些配方里当产物、哪些拿它当材料，还会列出会掉它的战利品表；点一条直接跳到那张表/那条配方</li>
                 <li>「连放」开着时，点格子/掉落就连续填同一个物品；「备选」开着时放进去的是“其中任意一种”材料。两个开关菜单和右边按钮都能开关</li>
@@ -289,7 +289,7 @@
     <div class="menu-row hold" id="menuDelete" title="按住 1 秒才删得掉；嫌慢就 Ctrl+点那件物品">
         <span class="menu-fill" id="menuHoldFill"></span>
         <span class="menu-label">删除</span>
-        <span class="menu-kbd">ctrl 点删</span>
+        <span class="menu-kbd" id="menuDeleteHint">ctrl 点删</span>
     </div>
     <div class="menu-row" id="menuCopy" title="把物品和数量一起复制下来，再去别的格子粘贴">
         <span class="menu-label">复制</span>
@@ -299,7 +299,7 @@
         <span class="menu-label">粘贴</span>
         <span class="menu-kbd">放进这一格</span>
     </div>
-    <div class="menu-sep"></div>
+    <div class="menu-sep" id="menuSep1"></div>
     <div class="menu-row" id="menuBrush" title="开关：开着时点格子/掉落连续放同一个物品（中键点物品也能直接开）">
         <span class="menu-check" id="menuBrushMark"></span>
         <span class="menu-label">连放</span>
@@ -315,7 +315,7 @@
         <input type="number" id="menuCount" min="1" max="64" value="1">
         <span class="menu-kbd" id="menuCountHint">滚轮调数</span>
     </div>
-    <div class="menu-sep"></div>
+    <div class="menu-sep" id="menuSep2"></div>
     <div class="menu-row" id="menuSniffResult" title="看看哪些配方拿它当产物、哪张战利品表会掉它">
         <span class="menu-label">嗅探 · 当结果</span>
         <span class="menu-kbd">它做产物</span>
