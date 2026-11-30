@@ -2420,10 +2420,14 @@
                     return;
                 }
                 applyWorkspace(result.data.state);
+                var 话 = result.data.message || '';
                 return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
                     renderAll();
                     renderPicker();
                     renderRecipeList();
+                    if (话) {
+                        $('banner').textContent = 话;
+                    }
                 });
             });
         });
