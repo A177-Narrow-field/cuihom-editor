@@ -9,7 +9,9 @@
     --ok: #7ddc8f;
     --warn: #ffb86b;
     --bad: #ff7b72;
-    --center: #b98bff;
+    /* 中心格用金色：和选中框的蓝色分开，跟游戏里中间那格的感觉对上 */
+    --center: #e6b64c;
+    --tag: #b98bff;
 }
 
 * { box-sizing: border-box; }
@@ -549,13 +551,13 @@ input[type="number"] { width: 64px; }
 
 .slot .tagmark {
     font-size: 13px;
-    color: var(--center);
+    color: var(--tag);
     font-weight: 700;
 }
 
 .slot:hover { border-color: #55617a; }
 .slot.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
-.slot.center { border-color: var(--center); background: #241d33; }
+.slot.center { border-color: var(--center); background: #2b2313; }
 .slot.center.sel { box-shadow: 0 0 0 1px var(--center) inset; }
 .slot.out { border-color: #4a6a4a; background: #1b231b; }
 .slot.big { width: 56px; height: 56px; }
@@ -567,31 +569,61 @@ input[type="number"] { width: 64px; }
     border: 1px dashed #3a4252;
     border-radius: 4px;
 }
-.slot.empty.center::after { border-color: #5b4a80; }
+.slot.empty.center::after { border-color: #7a6226; }
 
-.side { display: flex; flex-direction: column; gap: 10px; }
+.side { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-width: 0; }
 
 .center-opts { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
 .center-opts label { color: var(--dim); display: flex; align-items: center; gap: 4px; }
 
 .outputs { display: flex; gap: 8px; }
 
-/* 选中格子的操作条 */
-.cellbar {
+/* 产物那一格选中时，下面多一行：数量 + nbt（数量在格子上也看得到，nbt 只能这儿填） */
+.out-extra {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px 12px;
     align-items: center;
-    min-height: 34px;
-    padding: 6px 10px;
-    background: var(--panel);
-    border: 1px solid var(--line);
-    border-radius: 8px;
+    gap: 6px 10px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--dim);
 }
 
-.cellbar .where { color: var(--accent); }
-.cellbar .name { color: #fff; }
-.cellbar .dim { color: var(--dim); }
+.out-extra .oe-name {
+    color: #fff;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.out-extra label { display: flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
+.out-extra input[type="number"] { width: 52px; }
+.out-extra input#outNbt { width: 150px; }
+
+.dim { color: var(--dim); }
+
+.toolbar .pushRight { margin-left: auto; }
+
+/* 类型下拉里战利品那几项名字长，限一下宽度，别把文件名和「清空」挤到下一行 */
+#mode { max-width: 240px; }
+
+/* 编辑区左边的警告：只在真有问题时出来，平时不占地方 */
+.left-warn {
+    display: flex;
+    gap: 6px;
+    align-items: flex-start;
+    padding: 6px 10px;
+    background: #2a2317;
+    border: 1px solid #5d4a22;
+    border-radius: 8px;
+    color: var(--warn);
+    font-size: 12px;
+}
+
+.left-warn .warnicon { flex: none; }
+.left-warn ul { margin: 0; padding-left: 16px; }
+.left-warn li { margin: 0; }
 
 .chip {
     background: var(--panel-2);
@@ -657,6 +689,38 @@ input[type="number"] { width: 64px; }
 }
 .loot-group .gname { letter-spacing: .02em; }
 .loot-group .num { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--dim); }
+
+/* 三个大块（全部 / 原版 / 工作区）：比里面的类型组更醒目，一眼看得到有三块 */
+.loot-group.top {
+    margin-top: 12px;
+    padding: 7px 9px;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-left: 3px solid #3d4657;
+    border-radius: 6px;
+    color: var(--text);
+    font-size: 13px;
+}
+
+.loot-group.top:first-child { margin-top: 2px; }
+.loot-group.top:hover { border-color: var(--accent); border-left-color: var(--accent); }
+.loot-group.top.open { border-left-color: var(--accent); }
+.loot-group.top .num { font-size: 11px; }
+
+/* 原版里的类型组（考古 / 方块 / 箱子 …）：缩进一层，比大块轻一点 */
+.loot-group.sub {
+    margin-top: 6px;
+    margin-left: 12px;
+    padding: 3px 6px 2px;
+    font-weight: 400;
+}
+
+.loot-group.sub .num { font-size: 11px; }
+
+/* 大块展开后里面的行也往里收一点，看得出从属关系 */
+.loot-group.top.open + .recipe-row,
+.loot-rows.inside .recipe-row { margin-left: 6px; }
+.loot-rows { display: flex; flex-direction: column; gap: 2px; }
 #lootList .recipe-row .rname {
     flex: 1;
     min-width: 0;
@@ -743,7 +807,7 @@ pre.json { min-height: 120px; flex: 1; }
 .item img { width: 26px; height: 26px; image-rendering: pixelated; flex: none; }
 .item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .id { color: var(--dim); font-size: 11px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.item .tagmark { width: 24px; text-align: center; color: var(--center); font-weight: 700; }
+.item .tagmark { width: 24px; text-align: center; color: var(--tag); font-weight: 700; }
 .more { color: var(--dim); font-size: 12px; padding: 6px; text-align: center; }
 
 .hint { color: var(--dim); font-size: 12px; }
@@ -813,7 +877,7 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .item[draggable="true"] { cursor: grab; }
 
-/* 「已选：xxx」挤在备选模式/画笔那行里，高度不能变，长了就省略号 */
+/* 「已选：xxx」挤在备选/连放那行里，高度不能变，长了就省略号 */
 #pickTools { flex-wrap: nowrap; }
 #brushHint {
     min-width: 0;
@@ -1160,3 +1224,65 @@ pre.json { min-height: 120px; flex: 1; }
     padding-top: 10px;
     border-top: 1px dashed #333a4a;
 }
+/* 单独选中的一种物品（修理台目标里那排小框、格子里的“任意一种”）：右键/左键点它时亮一下 */
+.slot .strip i.pick {
+    border-color: var(--accent);
+    background: #223042;
+}
+.slot.pick { border-color: var(--accent); }
+
+/* 右键菜单：弹在鼠标右边，不挡住鼠标 */
+.item-menu {
+    position: fixed;
+    z-index: 60;
+    min-width: 196px;
+    padding: 5px;
+    background: var(--panel-2);
+    border: 1px solid #3a4254;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+    font-size: 12px;
+    user-select: none;
+}
+
+.item-menu .menu-head {
+    padding: 2px 8px 5px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--line);
+    color: #fff;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.item-menu .menu-head:empty { display: none; }
+
+.item-menu .menu-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border-radius: 5px;
+    cursor: pointer;
+    overflow: hidden;
+}
+
+.item-menu .menu-row:hover { background: #2c3343; }
+.item-menu .menu-row .menu-label { color: var(--text); }
+.item-menu .menu-row .menu-kbd { margin-left: auto; color: var(--dim); font-size: 11px; }
+.item-menu .menu-check { width: 12px; flex: none; color: var(--accent); font-weight: 700; }
+
+.item-menu .menu-row.hold .menu-label { color: #ffb0a8; }
+.item-menu .menu-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: #5a3030;
+    opacity: .6;
+    pointer-events: none;
+}
+.item-menu .menu-row > *:not(.menu-fill) { position: relative; }
+.item-menu .menu-row input[type="number"] { width: 56px; }
