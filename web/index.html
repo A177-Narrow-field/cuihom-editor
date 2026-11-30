@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
@@ -39,8 +39,8 @@
     <span id="gamePath" class="ws-path">还没设置</span>
     <button id="pickGame">选择…</button>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
-    <button id="pickJar" title="手动指定 1.20.1 客户端 jar；模组 jar / Forge 补丁 jar 会被拒绝">指定 jar…</button>
-    <button id="pickModJar" title="把模组 jar 当工作区挂进来（只读）：里面的配方、战利品表、贴图和中文名都能用">＋ jar</button>
+    <button id="pickJar" title="手动指定 1.20.1 客户端 jar；选成模组 jar 会自动当工作区挂上">指定客户端 jar…</button>
+    <button id="pickModJar" title="把模组 jar 当工作区挂进来（只读）：里面的配方、战利品表、贴图和中文名都能用">＋ 模组 jar</button>
     <span class="ws-gap"></span>
     <span id="wsStats" class="ws-stats"></span>
 </div>
@@ -171,7 +171,7 @@
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、备选、数量、反查</li>
                 <li>菜单里的「删除」要按住 1 秒才删；空位（还没选物品的那种）点一下就删；不想按住就按着 X 键点那件物品，一下就没</li>
-                <li>模组的配方也能直接看：点「＋ jar」挑一个模组 jar 当工作区挂进来（只读），里面的配方、战利品表、贴图和中文名都能用，想改就「保存到…」另存到文件夹；点小片上的 × 摘掉它</li>
+                <li>模组的配方也能直接看：点「＋ 模组 jar」挑一个模组 jar 当工作区挂进来（只读），里面的配方、战利品表、贴图和中文名都能用，想改就「保存到…」另存到文件夹；点小片上的 × 摘掉它</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；每行的 nbt 框填了就按 <code>forge:nbt</code> 写（配方里要这件物品带这个 nbt），留空就是普通物品</li>
                 <li>「反查」有四种：当结果、当材料、战利品、修理台——看这件物品被哪些配方用、哪几张战利品表会掉它、哪个修理台配方拿它修或当材料；点一条直接跳到那张表/那条配方</li>

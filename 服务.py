@@ -1319,9 +1319,22 @@ class Handler(BaseHTTPRequestHandler):
         if not chosen:
             return self.send_json({"ok": False, "canceled": True})
         if not 来源.原版jar._探测(chosen):
+            # 选错了按钮很常见：这其实是模组 jar，就顺手当工作区挂上，别只丢一句报错
+            数过 = 来源.模组资源._数命名空间(chosen) if chosen.lower().endswith((".jar", ".zip")) else None
+            if 数过 and (数过[0] or 数过[1]):
+                try:
+                    space = EDITOR.添加工作区(chosen)
+                except 工作区模块.工作区错误 as error:
+                    return self.send_json({"ok": False, "error": error.message}, 400)
+                配置.remember_workspace(EDITOR.配置, space.root if space else chosen)
+                配置.save(EDITOR.配置)
+                return self.send_json({
+                    "ok": True, "path": chosen, "state": EDITOR.状态(),
+                    "message": "这不是客户端 jar，已经当工作区挂上（只读）：%s"
+                               % os.path.basename(chosen)})
             return self.send_json(
-                {"ok": False, "error": "这个 jar 里没有 assets/minecraft/models/item/apple.json，"
-                                       "不像是客户端 jar（模组 jar 或 Forge 补丁 jar？）"}, 400)
+                {"ok": False, "error": "这个 jar 里既没有客户端 jar 的 assets/minecraft/models/item/apple.json，"
+                                       "也没有模组 jar 的 assets/ 或 data/"}, 400)
         EDITOR.设置客户端jar(chosen)
         配置.save(EDITOR.配置)
         return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态()})
