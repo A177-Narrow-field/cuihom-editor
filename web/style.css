@@ -1510,7 +1510,7 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     position: fixed;
     z-index: 65;
     width: 350px;
-    max-height: 420px;
+    max-height: min(420px, calc(100vh - 16px));
     display: flex;
     flex-direction: column;
     background: var(--panel);
@@ -1545,6 +1545,16 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
 }
 
 .sniff-sec .num { float: right; }
+
+/* 配方和战利品都 0 条时顶上给一句人话，别让人以为面板没开出来 */
+.sniff-none {
+    margin: 6px 2px 2px;
+    padding: 6px 8px;
+    border: 1px dashed #4a5568;
+    border-radius: 6px;
+    color: var(--dim);
+    line-height: 1.6;
+}
 
 .sniff-row {
     display: flex;

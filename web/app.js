@@ -2244,7 +2244,7 @@
                 renderAll();
             }
         });
-        // 点菜单/嗅探外面 / 改窗口大小 / 滚动 = 关掉它们
+        // 点菜单/嗅探外面 / 改窗口大小 / 滚动 = 关掉它们；但嗅探结果自己滚的时候别关
         document.addEventListener('mousedown', function (event) {
             if (!event.target.closest('#itemMenu')) {
                 关闭菜单();
@@ -2257,7 +2257,11 @@
             关闭菜单();
             关闭嗅探();
         });
-        window.addEventListener('scroll', function () {
+        window.addEventListener('scroll', function (event) {
+            var 目标 = event.target;
+            if (目标 && 目标.closest && 目标.closest('#sniffPanel, #itemMenu')) {
+                return;
+            }
             关闭菜单();
             关闭嗅探();
         }, true);
@@ -4629,18 +4633,9 @@
         打开嗅探(core.拆物品(目.id).id, 模式, 点);
     }
 
-    function 打开嗅探(物品, 模式, 点) {
-        if (!物品) {
-            return;
-        }
-        关闭菜单();
-        嗅探.物品 = 物品;
-        嗅探.模式 = 模式 === 'ingredient' ? 'ingredient' : 'result';
+    // 按面板实际大小摆一次：先在「正在找…」的时候量高会量小，内容长出来就跑出屏幕了
+    function 摆嗅探(点) {
         var 面板 = $('sniffPanel');
-        $('sniffTitle').textContent = '嗅探 · ' +
-            (嗅探.模式 === 'ingredient' ? '当材料' : '当结果') + ' · ' + displayName(物品);
-        $('sniffBody').innerHTML = '<div class="more">正在找…</div>';
-        面板.hidden = false;
         var 宽 = 面板.offsetWidth || 350;
         var 高 = 面板.offsetHeight || 200;
         var x = 点 ? 点.x : 40;
@@ -4653,17 +4648,39 @@
         }
         面板.style.left = x + 'px';
         面板.style.top = y + 'px';
-        var 模式 = 嗅探.模式;
-        getJson('/api/sniff?item=' + encodeURIComponent(物品) + '&mode=' + 模式)
+    }
+
+    function 打开嗅探(物品, 模式, 点) {
+        if (!物品) {
+            return;
+        }
+        关闭菜单();
+        嗅探.物品 = 物品;
+        嗅探.模式 = 模式 === 'ingredient' ? 'ingredient' : 'result';
+        var 面板 = $('sniffPanel');
+        $('sniffTitle').textContent = '嗅探 · ' +
+            (嗅探.模式 === 'ingredient' ? '当材料' : '当结果') + ' · ' + displayName(物品);
+        $('sniffBody').innerHTML = '<div class="more">正在找…</div>';
+        $('sniffBody').scrollTop = 0;
+        面板.hidden = false;
+        摆嗅探(点);
+        var 这次 = 嗅探.物品;
+        var 模式名 = 嗅探.模式;
+        getJson('/api/sniff?item=' + encodeURIComponent(物品) + '&mode=' + 模式名)
             .then(function (数据) {
-                if (!面板.hidden) {
-                    渲染嗅探(数据);
+                // 连着嗅探两件时，先发的请求可能后到：不是当前这一件就别画
+                if (嗅探.物品 !== 这次 || 嗅探.模式 !== 模式名 || 面板.hidden) {
+                    return;
                 }
+                渲染嗅探(数据);
+                摆嗅探(点);
             })
             .catch(function (错误) {
-                if (!面板.hidden) {
-                    $('sniffBody').innerHTML = '<div class="more">找不动：' + esc(错误.message) + '</div>';
+                if (嗅探.物品 !== 这次 || 面板.hidden) {
+                    return;
                 }
+                $('sniffBody').innerHTML = '<div class="more">找不动：' + esc(错误.message) + '</div>';
+                摆嗅探(点);
             });
     }
 
@@ -4686,7 +4703,12 @@
         var 配方 = (数据 && 数据.配方) || [];
         var 战利品 = (数据 && 数据.战利品) || [];
         var 怎么 = 嗅探.模式 === 'ingredient' ? '拿它当材料' : '它当产物';
-        var html = '<div class="sniff-sec">配方 · ' + 怎么 +
+        var html = '';
+        if (!配方.length && !战利品.length) {
+            html += '<div class="sniff-none">配方和战利品表里都没找到这个 id，' +
+                '可能它只是物品、还没写配方</div>';
+        }
+        html += '<div class="sniff-sec">配方 · ' + 怎么 +
             '<span class="num">' + 配方.length + ' 条</span></div>';
         html += 配方.length
             ? 配方.slice(0, 80).map(function (row) { return 嗅探行(row, '配方'); }).join('')
