@@ -426,6 +426,28 @@ input[type="number"] { width: 64px; }
 .loot-kid-line .loot-item { flex: 1; min-width: 0; }
 .loot-kid-line .loot-item img { width: 18px; height: 18px; }
 .loot-kid-line .loot-item .nm { font-size: 12px; }
+
+/* 子条目上挂的小标：这条有条件是「条件」，最后那条没条件的是「兜底」 */
+.loot-kid-line .kid-cond {
+    flex: none;
+    font-size: 10px;
+    color: #cfe0ff;
+    background: #2b4d7d;
+    border: 1px solid #3a6aa8;
+    border-radius: 4px;
+    padding: 0 4px;
+    line-height: 1.5;
+}
+.loot-kid-line .kid-cond.fallback {
+    color: var(--dim);
+    background: #1c2230;
+    border-color: #3a4356;
+}
+.loot-kid-line .kid-cond.pct {
+    color: #ffe2a6;
+    background: #3a2f16;
+    border-color: #c99a35;
+}
 .loot-kid-line.draggable { cursor: grab; }
 
 /* 选中子条目后展开的「附加」那一行 */

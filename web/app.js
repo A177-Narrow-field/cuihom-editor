@@ -4126,12 +4126,33 @@
             : '<span class="tagmark">' + (子.name ? '?' : '·') + '</span>';
         var 名前 = 子.name ? displayName(子.name) : '空位';
         var 提示 = 子.name ? 子.name : '这一条还是空的：右边选好物品再点这里';
+        // 其中一种按条件依次取：有 random_chance 就把它换算成百分数，别的一律标「条件 / 兜底」
+        var 条件们 = 子.raw && Array.isArray(子.raw.conditions) ? 子.raw.conditions : [];
+        var 机率 = null;
+        for (var 条号 = 0; 条号 < 条件们.length; 条号++) {
+            var 条 = 条件们[条号] || {};
+            if (条.condition === 'minecraft:random_chance' && typeof 条.chance === 'number') {
+                机率 = Math.max(0, Math.min(100, Math.round(条.chance * 100)));
+            }
+        }
+        var 父池 = lootEdit.model && lootEdit.model.pools[池号];
+        var 父条 = 父池 && 父池.entries[父号];
+        var 徽章 = '';
+        if (机率 !== null) {
+            徽章 = '<span class="kid-cond pct" title="这条上的 random_chance 条件命中概率约 ' +
+                机率 + '%；「其中一种」是按顺序取第一个条件满足的，所以这不是整条最终概率">' +
+                机率 + '%</span>';
+        } else if (条件们.length) {
+            徽章 = '<span class="kid-cond" title="这一条挂了条件，条件满足才会选到它">条件</span>';
+        } else if (父条 && 父条.kind === 'minecraft:alternatives') {
+            徽章 = '<span class="kid-cond fallback" title="前面几条的条件都不满足时用它；没有条件就是必定">兜底</span>';
+        }
         var 行 = '<div class="loot-kid-line' + (选中 ? ' sel' : '') + '" data-child="' + 子号 +
             '" draggable="' + (子.name ? 'true' : 'false') + '">' +
             '<span class="kid-dash">└</span>' +
             '<button class="loot-item" data-action="pick-child" data-entry="' + 父号 +
             '" data-child="' + 子号 + '" title="' + esc(提示) + '">' + 图标 +
-            '<span class="nm">' + esc(名前) + '</span></button>' +
+            '<span class="nm">' + esc(名前) + '</span></button>' + 徽章 +
             '<label class="x">数量 <input type="number" step="1" min="1" data-field="kidCountMin"' +
             ' data-entry="' + 父号 + '" data-child="' + 子号 + '" value="' + 子.countMin + '"> ~ ' +
             '<input type="number" step="1" min="1" data-field="kidCountMax" data-entry="' + 父号 +
@@ -4180,8 +4201,13 @@
                 '" title="先在右边选好物品，再点这里就填进来；按着 X 点是清空；' +
                 '这条空着不会写进 json" style="cursor:pointer">空位</span>';
         }
-        // 组类条目没有数量、也不挂函数，别给没用的输入框
+        // 组类条目没有数量、也不挂函数、也没有权重：都给组里那几条
         var 可改 = !分组 && entry.kind !== 'minecraft:empty';
+        var 组说明 = 分组 ? ({
+            'minecraft:alternatives': '按顺序取第一个条件满足的',
+            'minecraft:group': '全部都给',
+            'minecraft:sequence': '按顺序一个个给'
+        }[entry.kind] || '') : '';
         var 数量框 = 可改
             ? '<label class="x">数量 <input type="number" step="1" min="1" data-field="countMin" value="' +
               entry.countMin + '"> ~ <input type="number" step="1" min="1" data-field="countMax" value="' +
@@ -4199,10 +4225,12 @@
         return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
             '" data-pool="' + poolIndex + '" draggable="true">' +
             条目类型下拉(entry, rowIndex) + head +
-            '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
-            entry.weight + '"></label>' +
-            '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' + 概率文本(entry, 总权重) +
-            '</span>' + 数量框 +
+            (分组 ? '<span class="loot-pct-edit dim" title="这一条不是按权重抽的">' + 组说明 + '</span>'
+                : '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
+                  entry.weight + '"></label>' +
+                  '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' +
+                  概率文本(entry, 总权重) + '</span>') +
+            数量框 +
             '<button data-action="del-entry" data-entry="' + rowIndex + '" title="删掉这条">×</button>' +
             (可改 ? 附加条(entry, rowIndex) : '') + 子html + '</div>';
     }
