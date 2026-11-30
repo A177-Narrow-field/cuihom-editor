@@ -23,9 +23,12 @@
     }
     function X看着() {
         var el = 按着X键 && document.elementFromPoint(鼠位.x, 鼠位.y);
-        X是标的(el && el.closest
-            ? el.closest('.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry], .cand-row[data-alt]')
-            : null);
+        if (!el || !el.closest) {
+            X是标的(null);
+            return;
+        }
+        X是标的(el.closest('.loot-kid-line[data-child]') || el.closest(
+            '.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry], .cand-row[data-alt]'));
     }
     var state = {
         data: core.createState('workbench-shaped'),
@@ -2182,8 +2185,11 @@
         // 按着 X 的点击：先在捕获阶段定下"这一下是不是要删"，各处的点击处理只看 本击X；
         // 连放开着时按 X 点 = 关连放（点在那一格上就不填也不删）
         document.addEventListener('click', function (event) {
+            // 物品名那几处本身是 button（战利品的 pick、候选的 ×），不能一律当按钮挡掉
             var 可点 = event.target.closest &&
-                !event.target.closest('input, textarea, select, option, button, .modal');
+                !event.target.closest('input, textarea, select, option, .modal') &&
+                (!event.target.closest('button') ||
+                    event.target.closest('.slot, .shapeless-row, .loot-row, .loot-kid-line, .cand-row'));
             本击X = 按着X键 && 可点;
             if (!state.brushMode || !本击X) {
                 return;
@@ -2625,10 +2631,18 @@
             if (本击X && 点到的行 && !控件) {
                 var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
                 var 待清 = pool.entries[行号];
-                if (待清 && 清空物品(待清)) {
+                // 有物品才清物品（条目和权重留着）；空位、组条目没东西可清，X+点就是删掉这一条
+                if (待清 && String(待清.name || '').trim() && 清空物品(待清)) {
                     state.lootSel = { pool: poolIndex, entry: 行号 };
                     renderLootEdit();
                     updateJson();
+                    $('banner').textContent = '已清空这条的物品';
+                } else if (待清) {
+                    pool.entries.splice(行号, 1);
+                    state.lootSel = null;
+                    renderLootEdit();
+                    updateJson();
+                    $('banner').textContent = '已删掉这一条';
                 }
                 return;
             }
