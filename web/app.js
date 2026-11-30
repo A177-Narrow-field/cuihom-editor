@@ -1201,19 +1201,23 @@
     }
 
     // 点战利品条目：有选中的物品就填进这一条（拖动时把物品 id 直接传进来）
-    function 放置到掉落(poolIndex, rowIndex, 指定) {
+    function 放置到掉落(poolIndex, rowIndex, 指定, 子号) {
         var id = 指定 || state.选品;
         if (!id) {
             return false;
         }
         var 条 = 掉落条目({ pool: poolIndex, entry: rowIndex });
         var 组 = 条 && LootCore.是组(条.kind);
+        var 落在子条目 = 子号 !== undefined && 子号 !== null;
         state.选品 = null;
         state.lootSel = { pool: poolIndex, entry: rowIndex };
+        if (落在子条目) {
+            state.lootSel.child = 子号;
+        }
         assign(id);
         renderTools();
-        $('banner').textContent = (组 ? '已加进「' + 条目类型名(条.kind) + '」：' : '已放入：') +
-            displayName(id);
+        $('banner').textContent = (落在子条目 ? '已替换：'
+            : 组 ? '已加进「' + 条目类型名(条.kind) + '」：' : '已放入：') + displayName(id);
         return true;
     }
 
@@ -1242,7 +1246,7 @@
             return;
         }
         if (命中.pool !== undefined) {
-            放置到掉落(命中.pool, 命中.entry, id);
+            放置到掉落(命中.pool, 命中.entry, id, 命中.child);
             return;
         }
         selectTarget(命中.kind, 命中.index);
