@@ -505,6 +505,51 @@
         }).join('') + '</ul>';
     }
 
+    // 候选：把选中那一格里的物品逐行列出来（产物没有候选）
+    function 候选目标() {
+        var sel = state.data.sel;
+        if (isLootMode() || !sel || sel.kind === 'out') {
+            return null;
+        }
+        return sel;
+    }
+
+    function 候选在哪(sel) {
+        if (sel.kind === 'center') {
+            return '中心格';
+        }
+        if (sel.kind === 'shapeless') {
+            return '材料第 ' + (sel.index + 1) + ' 项';
+        }
+        return '第 ' + (sel.index + 1) + ' 格';
+    }
+
+    function renderCand() {
+        var sel = 候选目标();
+        $('candPanel').hidden = !sel;
+        if (!sel) {
+            return;
+        }
+        var cell = cellAt(sel.kind, sel.index);
+        var items = cell && cell.items ? cell.items : [];
+        var 项 = state.选中项;
+        $('candWhere').textContent = 候选在哪(sel) +
+            (items.length > 1 ? '　' + items.length + ' 种，任选一种' : '');
+        $('candHint').textContent = items.length
+            ? '点一行 = 选中它；× 单独删；按着 X 点这一格 = 全清'
+            : '这一格还空着：右边点一件物品，再点「＋ 加一种」';
+        $('candList').innerHTML = items.map(function (id, i) {
+            var 选中 = 项 && 项.kind === sel.kind && 项.index === sel.index && 项.alt === i;
+            var 图 = iconUrl(lookup(id));
+            return '<div class="cand-row' + (选中 ? ' sel' : '') + '" data-alt="' + i + '">' +
+                (id.charAt(0) === '#' ? '<span class="tagmark">#</span>' : '') +
+                (图 ? '<img src="' + esc(图) + '" alt="">' : '') +
+                '<span class="nm">' + esc(displayName(id)) + '</span>' +
+                '<span class="id">' + esc(id) + '</span>' +
+                '<button class="cand-del" data-del="' + i + '" title="只删这一种">×</button></div>';
+        }).join('') || '<div class="cand-empty">还没有物品</div>';
+    }
+
     function updateJson() {
         if (isLootMode()) {
             var lootJson = 战利品json();
@@ -964,6 +1009,7 @@
         if (looty) {
             $('reset').textContent = '清空';
             renderLootEdit();
+            renderCand();
             updateJson();
             renderSaveButtons();
             return;
@@ -984,6 +1030,7 @@
         renderOutputs();
         renderOutputExtra();
         renderShapeless();
+        renderCand();
         updateJson();
         标记选中项();
     }
@@ -2011,6 +2058,50 @@
             state.data.shapeless.push(null);
             state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
             renderAll();
+        });
+
+        // 候选那栏：点一行 = 选中它，× = 只删这一种，＋ = 把右边选中的物品加进来
+        $('candList').addEventListener('click', function (event) {
+            var row = event.target.closest('.cand-row');
+            var sel = 候选目标();
+            if (!row || !sel) {
+                return;
+            }
+            var i = parseInt(row.getAttribute('data-alt'), 10);
+            var cell = cellAt(sel.kind, sel.index);
+            if (!cell || !cell.items) {
+                return;
+            }
+            if (event.target.closest('[data-del]')) {
+                var 删的 = cell.items.splice(i, 1)[0];
+                if (!cell.items.length) {
+                    setCellAt(sel.kind, sel.index, null);
+                }
+                state.选中项 = null;
+                renderAll();
+                $('banner').textContent = '已删掉候选：' + displayName(删的);
+                return;
+            }
+            选物品项(sel.kind, sel.index, i);
+            $('banner').textContent = '选中候选：' + displayName(cell.items[i]);
+        });
+
+        $('candAdd').addEventListener('click', function () {
+            var sel = 候选目标();
+            if (!sel) {
+                return;
+            }
+            if (!state.选品) {
+                $('banner').textContent = '先在右边点一件物品，再加进来';
+                return;
+            }
+            var id = state.选品;
+            state.选品 = null;
+            state.data.sel = { kind: sel.kind, index: sel.index };
+            assign(id, true);
+            renderPicker();
+            renderTools();
+            $('banner').textContent = '已加进候选：' + displayName(id);
         });
 
         $('helpToggle').addEventListener('click', function () {
@@ -4094,6 +4185,18 @@
             return { 来源: '掉落', pool: 池号, entry: 条号, child: 基础.child,
                 id: '', 名: '', label: '' };
         }
+        var 候选行 = el.closest('.cand-row[data-alt]');
+        if (候选行) {
+            var 候目 = 候选目标();
+            if (!候目) {
+                return null;
+            }
+            var 候号 = parseInt(候选行.getAttribute('data-alt'), 10);
+            var 候格 = cellAt(候目.kind, 候目.index);
+            var 候id = 候格 && 候格.items ? 候格.items[候号] : '';
+            return { 来源: '候选', kind: 候目.kind, index: 候目.index, alt: 候号,
+                id: 候id || '', 名: displayName(候id), label: displayName(候id) };
+        }
         var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind]');
         if (slot) {
             var kind = slot.getAttribute('data-kind');
@@ -4182,7 +4285,7 @@
         if (目.来源 === '掉落') {
             state.lootSel = { pool: 目.pool, entry: 目.entry };
             renderLootEdit();
-        } else if (目.来源 === '格子') {
+        } else if (目.来源 === '格子' || 目.来源 === '候选') {
             state.选中项 = 目.alt === null || 目.alt === undefined ? null
                 : { kind: 目.kind, index: 目.index, alt: 目.alt };
             state.data.sel = { kind: 目.kind, index: 目.index };
@@ -4197,7 +4300,7 @@
         $('menuDeleteHint').textContent = 有物品 ? 'X 点删' : '点一下就删';
         $('menuDelete').classList.toggle('instant', !有物品);
         $('menuCopy').hidden = !有物品;
-        $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表';
+        $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表' || 目.来源 === '候选';
         $('menuBrush').hidden = !有物品;
         $('menuSniffResult').hidden = !有物品;
         $('menuSniffIngredient').hidden = !有物品;
@@ -4371,25 +4474,37 @@
         return { x: Math.round(框.left), y: Math.round(框.top) };
     }
 
-    // 复制：物品 + 数量一起记下来，去别的格子/掉落上「粘贴」
+    // 复制：整格（含全部候选）或单个物品 + 数量一起记下来，去别处「粘贴」
     function 菜单复制() {
         var 目 = 菜单.目标;
         if (!目) {
             return;
         }
         var 数 = 当前数量(目);
-        state.剪贴 = {
-            id: 目.id,
-            名: 目.名 || displayName(目.id),
-            数量: 数 ? 数.值 : 1
-        };
+        var 剪 = { 数量: 数 ? 数.值 : 1 };
+        var cell = 目.来源 === '格子' && 目.kind !== 'out' ? cellAt(目.kind, 目.index) : null;
+        var items = cell && cell.items ? cell.items.slice() : [];
+        // 右键的是某一枚小图标就只复制那一种；右键格子本体才是整格
+        var 单 = 目.alt !== null && 目.alt !== undefined && items[目.alt] ? items[目.alt] : null;
+        if (单) {
+            剪.id = 单;
+            剪.名 = displayName(单);
+        } else if (items.length) {
+            剪.物品 = items;
+            剪.数量 = cell.count || 1;
+            剪.名 = items.length > 1 ? items.length + ' 种候选' : displayName(items[0]);
+        } else {
+            剪.id = 目.id;
+            剪.名 = 目.名 || displayName(目.id);
+        }
         // 产物还带着 nbt，复制的时候一起记住
         if (目.来源 === '格子' && 目.kind === 'out') {
             var 出 = state.data.outputs[目.index];
-            state.剪贴.nbt = 出 && 出.nbt ? 出.nbt : '';
+            剪.nbt = 出 && 出.nbt ? 出.nbt : '';
         }
-        $('banner').textContent = '复制了：' + state.剪贴.名 +
-            (state.剪贴.数量 > 1 ? ' ×' + state.剪贴.数量 : '') + '，右键别的格子就能粘贴';
+        state.剪贴 = 剪;
+        $('banner').textContent = '复制了：' + 剪.名 +
+            (剪.数量 > 1 ? ' ×' + 剪.数量 : '') + '，右键别的格子就能粘贴';
         关闭菜单();
     }
 
@@ -4399,13 +4514,17 @@
         if (!目 || !剪 || 目.来源 === '列表') {
             return;
         }
+        var 物品 = 剪.物品 && 剪.物品.length ? 剪.物品.slice() : (剪.id ? [剪.id] : []);
+        if (!物品.length) {
+            return;
+        }
         var 数量 = Math.max(1, Math.min(64, 剪.数量 || 1));
         if (目.来源 === '掉落') {
             var 条 = 目标条目(目);
             if (!条) {
                 return;
             }
-            换物品(条, { kind: 'minecraft:item', name: 剪.id });
+            换物品(条, { kind: 'minecraft:item', name: 物品[0] });
             条.countMin = 数量;
             条.countMax = 数量;
             state.lootSel = { pool: 目.pool, entry: 目.entry };
@@ -4415,15 +4534,16 @@
             renderLootEdit();
             updateJson();
         } else if (目.kind === 'out') {
-            state.data.outputs[目.index] = { id: 剪.id, count: 数量, nbt: 剪.nbt || '' };
+            state.data.outputs[目.index] = { id: 物品[0], count: 数量, nbt: 剪.nbt || '' };
             state.选中项 = null;
             renderAll();
         } else {
-            setCellAt(目.kind, 目.index, { items: [剪.id], count: 数量 });
+            setCellAt(目.kind, 目.index, { items: 物品, count: 数量 });
             state.选中项 = null;
             renderAll();
         }
-        $('banner').textContent = '粘贴了：' + 剪.名 + (数量 > 1 ? ' ×' + 数量 : '');
+        $('banner').textContent = '粘贴了：' + (剪.物品 && 剪.物品.length ? 剪.物品.length + ' 种候选'
+            : 剪.名) + (物品.length === 1 && 数量 > 1 ? ' ×' + 数量 : '');
         关闭菜单();
     }
 
