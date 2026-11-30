@@ -62,7 +62,7 @@ def default_game_dir():
 def defaults():
     # workspaces 是列表：玩家可以同时挂好几份目录（数据包 + 模组 resources）
     return {"workspaces": [], "game_dir": default_game_dir(),
-            "client_jar": "", "recent": [], "check_update": True}
+            "client_jar": "", "mod_jars": [], "recent": [], "check_update": True}
 
 
 def load():
@@ -97,6 +97,17 @@ def load():
     if isinstance(jar, str) and os.path.isfile(jar.strip()):
         data["client_jar"] = os.path.normpath(jar.strip())
 
+    # 另外挑的模组 jar 同理：文件没了就不留
+    jars = []
+    stored_jars = raw.get("mod_jars")
+    if isinstance(stored_jars, list):
+        for item in stored_jars:
+            if isinstance(item, str) and os.path.isfile(item.strip()):
+                path = os.path.normpath(item.strip())
+                if path not in jars:
+                    jars.append(path)
+    data["mod_jars"] = jars
+
     game_dir = raw.get("game_dir")
     if isinstance(game_dir, str) and os.path.isdir(game_dir.strip()):
         data["game_dir"] = os.path.normpath(game_dir.strip())
@@ -125,6 +136,7 @@ def save(config):
         "workspaces": [str(item) for item in (config.get("workspaces") or []) if item],
         "game_dir": str(config.get("game_dir") or ""),
         "client_jar": str(config.get("client_jar") or ""),
+        "mod_jars": [str(item) for item in (config.get("mod_jars") or []) if item],
         "recent": [str(item) for item in (config.get("recent") or []) if item][:MAX_RECENT],
         "check_update": bool(config.get("check_update", True)),
     }

@@ -40,6 +40,8 @@
     <button id="pickGame">选择…</button>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
     <button id="pickJar" title="手动指定 1.20.1 客户端 jar；模组 jar / Forge 补丁 jar 会被拒绝">指定 jar…</button>
+    <button id="pickModJar" title="把不在 .minecraft/mods 里的模组 jar 也加进来：读它的贴图和中文名">＋ 模组 jar</button>
+    <span id="modJarChips" class="ws-list"></span>
     <span class="ws-gap"></span>
     <span id="wsStats" class="ws-stats"></span>
 </div>
@@ -170,6 +172,7 @@
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、备选、数量、反查</li>
                 <li>菜单里的「删除」要按住 1 秒才删；空位（还没选物品的那种）点一下就删；不想按住就按着 X 键点那件物品，一下就没</li>
+                <li>模组 jar 只在「游戏目录/mods」里找；放在别处的点上面「＋ 模组 jar」单独挂进来，贴图和中文名就从它里面读，点小片上的 × 就不再读</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；每行的 nbt 框填了就按 <code>forge:nbt</code> 写（配方里要这件物品带这个 nbt），留空就是普通物品</li>
                 <li>「反查」有四种：当结果、当材料、战利品、修理台——看这件物品被哪些配方用、哪几张战利品表会掉它、哪个修理台配方拿它修或当材料；点一条直接跳到那张表/那条配方</li>
