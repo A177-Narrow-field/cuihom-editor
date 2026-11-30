@@ -5,6 +5,27 @@
     var core = window.RecipeCore;
     var $ = function (id) { return document.getElementById(id); };
 
+    // X：按住再点 = 删掉点到的那一格（Shift+X 不算，那是右键）
+    var 按着X键 = false;
+    var 本击X = false;
+    var X标的 = null;
+    var 鼠位 = { x: 0, y: 0 };
+
+    function 是X键(event) { return event.key === 'x'; }
+    function X能按() {
+        var a = document.activeElement;
+        return !(a && a.closest && a.closest('input, textarea, select'));
+    }
+    function X是标的(el) {
+        if (X标的) { X标的.classList.remove('x-mark'); }
+        X标的 = el;
+        if (el) { el.classList.add('x-mark'); }
+    }
+    function X看着() {
+        var el = 按着X键 && document.elementFromPoint(鼠位.x, 鼠位.y);
+        X是标的(el && el.closest
+            ? el.closest('.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry]') : null);
+    }
     var state = {
         data: core.createState('workbench-shaped'),
         items: [],
@@ -206,7 +227,7 @@
         return !!(cell && cell.items && cell.items.length);
     }
 
-    // Ctrl+点：直接清掉这一格/这个产物，不用先选中再点“清空”
+    // X+点：直接清掉这一格/这个产物，不用先选中再点“清空”
     function clearTarget(kind, index) {
         if (kind === 'out') {
             state.data.outputs[index] = undefined;
@@ -1389,7 +1410,7 @@
         renderPicker();
         $('banner').textContent = '连放：' + displayName(id) +
             (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') +
-            '中键点空白处、或按住 Ctrl 点一下取消';
+            '中键点空白处、或按住 X 键点一下取消';
     }
 
     // 中键点空白处（空格子、池子背景……）= 关掉连放
@@ -1437,7 +1458,7 @@
             return;
         }
         var sel = state.data.sel;
-        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就 Ctrl+点
+        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就按 X 点
         if (core.layoutOf(state.data.mode) === 'repair' && sel.kind === 'cell') {
             asAlternative = true;
         }
@@ -1815,8 +1836,10 @@
             var index = slot.getAttribute('data-index');
             var target = kind === 'center' ? 0 : parseInt(index, 10);
             var box = event.target.closest('.strip i[data-alt]');
-            // Ctrl+点某个小框：单独删掉这一种（连放开着也照样删）
-            if (box && (event.ctrlKey || event.metaKey) &&
+            // 按着 X 就是“删”的意思：清空这一格，光放物品进去当然不对
+            var 要删 = 本击X;
+            // X+点某个小框：单独删掉这一种（连放开着也照样删）
+            if (box && 要删 &&
                 box.getAttribute('data-alt') !== 'add') {
                 var stripCell = cellAt(kind, target);
                 if (stripCell) {
@@ -1831,7 +1854,7 @@
                     return;
                 }
             }
-            if (state.brush) {
+            if (state.brush && !要删) {
                 // 连放：普通格子直接换；修理台目标是“再加一种”，别把已经有的冲掉
                 var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
                 var 目标格 = 修理目标 ? cellAt(kind, target) : null;
@@ -1865,8 +1888,8 @@
                 selectTarget(kind, target);
                 return;
             }
-            if ((event.ctrlKey || event.metaKey) && cellFilled(kind, target)) {
-                // Ctrl+点直接清空这一格，不用先选中再点“清空”
+            if (要删 && cellFilled(kind, target)) {
+                // X+点直接清空这一格，不用先选中再点“清空”
                 clearTarget(kind, target);
                 renderAll();
                 $('banner').textContent = '已清空这一格';
@@ -1892,10 +1915,14 @@
                 return;
             }
             var index = parseInt(slot.getAttribute('data-index'), 10);
-            if ((event.ctrlKey || event.metaKey) && cellFilled('out', index)) {
-                clearTarget('out', index);
-                renderAll();
-                $('banner').textContent = '已清空这个产物';
+            if (本击X) {
+                if (cellFilled('out', index)) {
+                    clearTarget('out', index);
+                    renderAll();
+                    $('banner').textContent = '已清空这个产物';
+                } else {
+                    selectTarget('out', index);
+                }
                 return;
             }
             if (放置选品('out', index, event)) {
@@ -1913,9 +1940,13 @@
         }, { passive: false });
 
         $('centerSlot').addEventListener('click', function (event) {
-            if ((event.ctrlKey || event.metaKey) && cellFilled('center', 0)) {
-                clearTarget('center', 0);
-                renderAll();
+            if (本击X) {
+                if (cellFilled('center', 0)) {
+                    clearTarget('center', 0);
+                    renderAll();
+                } else {
+                    selectTarget('center', 0);
+                }
                 return;
             }
             if (放置选品('center', 0, event)) {
@@ -1945,8 +1976,8 @@
                 return;
             }
             var index = parseInt(row.getAttribute('data-index'), 10);
-            if (event.ctrlKey || event.metaKey) {
-                // 无序材料是列表，Ctrl+点直接把这一项删掉
+            if (本击X) {
+                // 无序材料是列表，X+点直接把这一项删掉
                 state.data.shapeless.splice(index, 1);
                 state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
                 renderAll();
@@ -1987,14 +2018,19 @@
             list.hidden = !list.hidden;
             this.textContent = list.hidden ? '▸ 怎么用？' : '▾ 怎么用？';
         });
-        // 连放开着的时候，按住 Ctrl 点左键就直接关掉连放，不改任何东西；
-        // 连放没开时 Ctrl+点还是原来那个"清掉这一个"
+        // 按着 X 的点击：先在捕获阶段定下"这一下是不是要删"，各处的点击处理只看 本击X；
+        // 连放开着时按 X 点 = 关连放（点在那一格上就不填也不删）
         document.addEventListener('click', function (event) {
-            if (!state.brushMode || !event.ctrlKey) {
+            var 可点 = event.target.closest &&
+                !event.target.closest('input, textarea, select, option, button, .modal');
+            本击X = 按着X键 && 可点;
+            if (!state.brushMode || !本击X) {
                 return;
             }
-            event.preventDefault();
-            event.stopPropagation();
+            if (X标的 && X标的.contains(event.target)) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
             关连放();
         }, true);
         // 右键：浏览器菜单一律不弹；点在物品上就弹自己的菜单（弹在鼠标右边，不挡鼠标）
@@ -2398,7 +2434,7 @@
             if (!pool) {
                 return;
             }
-            // 组里的子条目：点它 = 填物品 / 选中它；Ctrl+点 = 删掉这一条
+            // 组里的子条目：点它 = 填物品 / 选中它；X+点 = 删掉这一条
             var 点到的行 = event.target.closest('.loot-row');
             var 控件 = event.target.closest(
                 'input, select, label, button:not([data-action="pick"], [data-action="pick-child"])');
@@ -2409,7 +2445,7 @@
                 var 子号 = parseInt(子行.getAttribute('data-child'), 10);
                 var 子 = 父条 && Array.isArray(父条.children) ? 父条.children[子号] : null;
                 if (子) {
-                    if (event.ctrlKey) {
+                    if (本击X) {
                         父条.children.splice(子号, 1);
                         state.lootSel = { pool: poolIndex, entry: 父号,
                             child: Math.max(0, 子号 - 1) };
@@ -2439,9 +2475,9 @@
                     return;
                 }
             }
-            // Ctrl+点某条掉落 = 只把它的物品清掉，这条（权重、数量、条件）留着
+            // X+点某条掉落 = 只把它的物品清掉，这条（权重、数量、条件）留着
             // 想整条不要就点右边的 ×；这样清空后能直接点右边物品重新填
-            if (event.ctrlKey && 点到的行 && !控件) {
+            if (本击X && 点到的行 && !控件) {
                 var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
                 var 待清 = pool.entries[行号];
                 if (待清 && 清空物品(待清)) {
@@ -2628,7 +2664,7 @@
                 }
                 return;
             }
-            // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 Ctrl+点 一个效果）
+            // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 X+点 一个效果）
             if (清空物品(条)) {
                 renderLootEdit();
                 updateJson();
@@ -2798,6 +2834,36 @@
         $('holdButton').addEventListener('pointerdown', 按住开始);
         window.addEventListener('pointerup', 按住结束);
         window.addEventListener('pointercancel', 按住结束);
+
+        // X 键：按住时光标变叉、鼠标底下那格描红，点下去就删
+        document.addEventListener('keydown', function (event) {
+            if (!是X键(event) || !X能按()) {
+                return;
+            }
+            按着X键 = true;
+            document.body.classList.add('x-held');
+            X看着();
+        }, true);
+        document.addEventListener('keyup', function (event) {
+            if (!是X键(event)) {
+                return;
+            }
+            按着X键 = false;
+            document.body.classList.remove('x-held');
+            X看着();
+        }, true);
+        window.addEventListener('blur', function () {
+            按着X键 = false;
+            document.body.classList.remove('x-held');
+            X看着();
+        });
+        document.addEventListener('mousemove', function (event) {
+            鼠位.x = event.clientX;
+            鼠位.y = event.clientY;
+            if (按着X键) {
+                X看着();
+            }
+        }, true);
 
         // Esc = 关掉右键菜单 / 嗅探 / 取消右边选中的物品
         document.addEventListener('keydown', function (event) {
@@ -3823,7 +3889,7 @@
             '<input type="number" step="1" min="1" data-field="kidCountMax" data-entry="' + 父号 +
             '" data-child="' + 子号 + '" value="' + 子.countMax + '"></label>' +
             '<button data-action="del-child" data-entry="' + 父号 + '" data-child="' + 子号 +
-            '" title="删掉这一条（Ctrl+点这一行也行）">×</button></div>';
+            '" title="删掉这一条（按着 X 点这一行也行）">×</button></div>';
         // 选中的那一条才展开「附加」，不然一堆子条目太占地方
         if (选中) {
             行 += '<div class="loot-kid-fn">' + 附加条(子, 父号, 子号) + '</div>';
@@ -3863,7 +3929,7 @@
         } else {
             // 文字尽量短：这行里还要放权重、概率、数量、×，长了会把它们挤到下一行
             head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
-                '" title="先在右边选好物品，再点这里就填进来；Ctrl+点是清空；' +
+                '" title="先在右边选好物品，再点这里就填进来；按着 X 点是清空；' +
                 '这条空着不会写进 json" style="cursor:pointer">空位</span>';
         }
         // 组类条目没有数量、也不挂函数，别给没用的输入框
@@ -4128,7 +4194,7 @@
         var 有物品 = !!目.id;
         // 空位也留「删除」：那条本来就没物品，删的就是这一条（整条或一行子条目）
         $('menuDelete').hidden = 目.来源 === '列表' || (!有物品 && 目.来源 !== '掉落');
-        $('menuDeleteHint').textContent = 有物品 ? 'ctrl 点删' : '点一下就删';
+        $('menuDeleteHint').textContent = 有物品 ? 'X 点删' : '点一下就删';
         $('menuDelete').classList.toggle('instant', !有物品);
         $('menuCopy').hidden = !有物品;
         $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表';
