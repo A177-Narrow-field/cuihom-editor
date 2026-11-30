@@ -1243,6 +1243,20 @@ pre.json { min-height: 120px; flex: 1; }
     font-style: normal;
 }
 
+/* jar 工作区：只读，名字前面标一个 jar，别和文件夹搞混 */
+.ws-chip.jar {
+    border-color: #4a5568;
+    background: #1a2230;
+}
+.ws-chip.jar em {
+    font-style: normal;
+    font-size: 10px;
+    color: #cfe0ff;
+    background: #2b4d7d;
+    border-radius: 4px;
+    padding: 0 4px;
+}
+
 .ws-chip button {
     padding: 0 5px;
     height: 16px;
