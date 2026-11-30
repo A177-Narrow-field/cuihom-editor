@@ -97,6 +97,15 @@
 
         <div id="leftWarn" class="left-warn" hidden></div>
 
+        <div class="panel" id="candPanel">
+            <div class="cand-head">
+                <h2>候选 <span class="hint" id="candWhere"></span></h2>
+                <button id="candAdd" class="mini" title="把右边选中的物品加进这一格；第二件起就是“其中任意一种”">＋ 加一种</button>
+            </div>
+            <div id="candList" class="cand-list"></div>
+            <div class="hint" id="candHint"></div>
+        </div>
+
         <div class="panel" id="cookingPanel" hidden>
             <div class="toolbar">
                 <label>经验 <input type="number" id="cookXp" step="0.05" min="0" style="width:80px"></label>
@@ -161,7 +170,8 @@
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、备选、数量、嗅探</li>
                 <li>菜单里的「删除」要按住 1 秒才删；空位（还没选物品的那种）点一下就删；不想按住就按着 X 键点那件物品，一下就没</li>
-                <li>「复制」会连数量一起记住，右键别的格子（空格子也行）再「粘贴」就放过去了</li>
+                <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了</li>
+                <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种（右边先选好物品）；一行里多种物品就是“其中任意一种”</li>
                 <li>「嗅探 · 当结果 / 当材料」：看这个物品在哪些配方里当产物、哪些拿它当材料，还会列出会掉它的战利品表；点一条直接跳到那张表/那条配方</li>
                 <li>「连放」开着时，点格子/掉落就连续填同一个物品；「备选」开着时放进去的是“其中任意一种”材料。两个开关菜单和右边按钮都能开关</li>
                 <li>中键点左边已经有的物品 = 直接开连放（中键连放），不用去右边列表翻；中键点空白处取消，或按住 X 键点左键也能关掉</li>
