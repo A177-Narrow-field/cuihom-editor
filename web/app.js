@@ -3810,12 +3810,13 @@
         var 图标 = 子.name && iconUrl(lookup(子.name))
             ? '<img src="' + esc(iconUrl(lookup(子.name))) + '" alt="">'
             : '<span class="tagmark">' + (子.name ? '?' : '·') + '</span>';
-        var 名前 = 子.name ? displayName(子.name) : '空位（右边选好物品再点这里）';
+        var 名前 = 子.name ? displayName(子.name) : '空位';
+        var 提示 = 子.name ? 子.name : '这一条还是空的：右边选好物品再点这里';
         var 行 = '<div class="loot-kid-line' + (选中 ? ' sel' : '') + '" data-child="' + 子号 +
             '" draggable="' + (子.name ? 'true' : 'false') + '">' +
             '<span class="kid-dash">└</span>' +
             '<button class="loot-item" data-action="pick-child" data-entry="' + 父号 +
-            '" data-child="' + 子号 + '" title="' + esc(子.name || 名前) + '">' + 图标 +
+            '" data-child="' + 子号 + '" title="' + esc(提示) + '">' + 图标 +
             '<span class="nm">' + esc(名前) + '</span></button>' +
             '<label class="x">数量 <input type="number" step="1" min="1" data-field="kidCountMin"' +
             ' data-entry="' + 父号 + '" data-child="' + 子号 + '" value="' + 子.countMin + '"> ~ ' +
@@ -4023,9 +4024,9 @@
                     child: 基础.child, id: 物件.name,
                     名: displayName(物件.name), label: displayName(物件.name) };
             }
-            return state.剪贴
-                ? { 来源: '掉落', pool: 池号, entry: 条号, child: 基础.child, id: '', 名: '', label: '' }
-                : null;
+            // 空位也认：右键照样能「删除」这一条（整条/这一行子条目），粘贴有东西才显示
+            return { 来源: '掉落', pool: 池号, entry: 条号, child: 基础.child,
+                id: '', 名: '', label: '' };
         }
         var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind]');
         if (slot) {
@@ -4125,15 +4126,21 @@
         }
         $('menuHead').textContent = 目.label || '';
         var 有物品 = !!目.id;
-        $('menuDelete').hidden = !有物品 || 目.来源 === '列表';
+        // 空位也留「删除」：那条本来就没物品，删的就是这一条（整条或一行子条目）
+        $('menuDelete').hidden = 目.来源 === '列表' || (!有物品 && 目.来源 !== '掉落');
+        $('menuDeleteHint').textContent = 有物品 ? 'ctrl 点删' : '点一下就删';
+        $('menuDelete').classList.toggle('instant', !有物品);
         $('menuCopy').hidden = !有物品;
         $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表';
         $('menuBrush').hidden = !有物品;
         $('menuSniffResult').hidden = !有物品;
         $('menuSniffIngredient').hidden = !有物品;
+        // 分隔条别在空位那种"只有删除"的菜单里留一条空带
+        $('menuSep1').hidden = !有物品 && !state.剪贴;
+        $('menuSep2').hidden = !有物品;
         $('menuBrushMark').textContent = state.brushMode ? '✓' : '';
         $('menuAltMark').textContent = state.altMode ? '✓' : '';
-        var 数 = 当前数量(目);
+        var 数 = 有物品 ? 当前数量(目) : null;
         $('menuCountRow').hidden = !数;
         if (数) {
             $('menuCount').value = 数.值;
@@ -4173,12 +4180,17 @@
         fill.style.width = '0%';
     }
 
-    // 删除要按住 1 秒：松开 / 移出去就前功尽弃，省得右键一滑就删了
+    // 删除要按住 1 秒：松开 / 移出去就前功尽弃，省得右键一滑就删了。
+    // 空位本来就没什么可丢的，点一下就删。
     function 按住删除开始(event) {
         if ($('menuDelete').hidden || !菜单.目标) {
             return;
         }
         event.preventDefault();
+        if (!菜单.目标.id) {
+            删除目标物品();
+            return;
+        }
         var fill = $('menuHoldFill');
         菜单.摁着 = true;
         $('menuDelete').classList.add('holding');
@@ -4221,6 +4233,17 @@
                     child: Math.max(0, 目.child - 1) };
                 renderLootEdit();
                 updateJson();
+            } else if (!String(父条.name || '').trim() || LootCore.是组(父条.kind)) {
+                // 这条本来就没物品（空位 / 其中一种这种组）：整条删掉，
+                // 不然「清空物品」对它没东西可清，看着就像删不动
+                var 池 = lootEdit.model && lootEdit.model.pools[目.pool];
+                if (!池) {
+                    return;
+                }
+                池.entries.splice(目.entry, 1);
+                state.lootSel = null;
+                renderLootEdit();
+                updateJson();
             } else if (清空物品(父条)) {
                 state.lootSel = { pool: 目.pool, entry: 目.entry };
                 renderLootEdit();
@@ -4243,7 +4266,7 @@
             state.选中项 = null;
             renderAll();
         }
-        $('banner').textContent = 名 ? '已删除：' + 名 : '已删除';
+        $('banner').textContent = 名 ? '已删除：' + 名 : '已删掉这一条';
         关闭菜单();
     }
 
