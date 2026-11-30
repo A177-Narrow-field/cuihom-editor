@@ -135,10 +135,11 @@
         if (!id) {
             return null;
         }
-        if (id.charAt(0) === '#') {
-            return state.tagMap.get(id) || { id: id, label: id, tag: true };
+        var 件 = core.拆物品(id);
+        if (件.id.charAt(0) === '#') {
+            return state.tagMap.get(件.id) || { id: 件.id, label: 件.id, tag: true };
         }
-        return state.itemMap.get(id) || { id: id, name: id, icon: null };
+        return state.itemMap.get(件.id) || { id: 件.id, name: 件.id, icon: null };
     }
 
     function displayName(id) {
@@ -146,10 +147,11 @@
         if (!entry) {
             return '';
         }
-        if (id.charAt(0) === '#') {
-            return (entry.label || id) + (entry.hint ? '（' + entry.hint + '）' : '');
+        var 件 = core.拆物品(id);
+        if (件.id.charAt(0) === '#') {
+            return (entry.label || 件.id) + (entry.hint ? '（' + entry.hint + '）' : '');
         }
-        return entry.name || id;
+        return entry.name || 件.id;
     }
 
     // 一个格子/槽位的 html。cell 形如 {items, count}，可以是 null。
@@ -536,16 +538,20 @@
         $('candWhere').textContent = 候选在哪(sel) +
             (items.length > 1 ? '　' + items.length + ' 种，任选一种' : '');
         $('candHint').textContent = items.length
-            ? '点一行 = 选中它；× 单独删；按着 X 点这一格 = 全清'
+            ? '点一行 = 选中它；nbt 写在行里；× 单独删；按着 X 点这一格 = 全清'
             : '这一格还空着：右边点一件物品，再点「＋ 加一种」';
-        $('candList').innerHTML = items.map(function (id, i) {
+        $('candList').innerHTML = items.map(function (key, i) {
             var 选中 = 项 && 项.kind === sel.kind && 项.index === sel.index && 项.alt === i;
-            var 图 = iconUrl(lookup(id));
-            return '<div class="cand-row' + (选中 ? ' sel' : '') + '" data-alt="' + i + '">' +
-                (id.charAt(0) === '#' ? '<span class="tagmark">#</span>' : '') +
+            var 件 = core.拆物品(key);
+            var 图 = iconUrl(lookup(key));
+            return '<div class="cand-row' + (选中 ? ' sel' : '') + '" data-alt="' + i +
+                '" title="' + esc(件.id) + '">' +
+                (件.id.charAt(0) === '#' ? '<span class="tagmark">#</span>' : '') +
                 (图 ? '<img src="' + esc(图) + '" alt="">' : '') +
-                '<span class="nm">' + esc(displayName(id)) + '</span>' +
-                '<span class="id">' + esc(id) + '</span>' +
+                '<span class="nm">' + esc(displayName(key)) + '</span>' +
+                (件.id.charAt(0) === '#' ? '' :
+                    '<input class="cand-nbt" data-nbt="' + i + '" placeholder="nbt" spellcheck="false"' +
+                    ' value="' + esc(件.nbt) + '">') +
                 '<button class="cand-del" data-del="' + i + '" title="只删这一种">×</button></div>';
         }).join('') || '<div class="cand-empty">还没有物品</div>';
     }
@@ -1422,6 +1428,7 @@
     }
 
     function pushRecent(id) {
+        id = core.拆物品(id).id;
         state.recent = [id].concat(state.recent.filter(function (each) {
             return each !== id;
         })).slice(0, 20);
@@ -2107,6 +2114,22 @@
             renderPicker();
             renderTools();
             $('banner').textContent = '已加进候选：' + displayName(id);
+        });
+
+        // 候选行里改 nbt：只改这一项，不重画面，光标不会跳
+        $('candList').addEventListener('input', function (event) {
+            var 框 = event.target.closest('.cand-nbt');
+            var sel = 候选目标();
+            if (!框 || !sel) {
+                return;
+            }
+            var i = parseInt(框.getAttribute('data-nbt'), 10);
+            var cell = cellAt(sel.kind, sel.index);
+            if (!cell || !cell.items || !cell.items[i]) {
+                return;
+            }
+            cell.items[i] = core.拼物品(core.拆物品(cell.items[i]).id, 框.value);
+            updateJson();
         });
 
         // 「已选」那条小叉：选中和连放一起取消
@@ -4572,7 +4595,7 @@
             if (!条) {
                 return;
             }
-            换物品(条, { kind: 'minecraft:item', name: 物品[0] });
+            换物品(条, { kind: 'minecraft:item', name: core.拆物品(物品[0]).id });
             条.countMin = 数量;
             条.countMax = 数量;
             state.lootSel = { pool: 目.pool, entry: 目.entry };
@@ -4582,7 +4605,7 @@
             renderLootEdit();
             updateJson();
         } else if (目.kind === 'out') {
-            state.data.outputs[目.index] = { id: 物品[0], count: 数量, nbt: 剪.nbt || '' };
+            state.data.outputs[目.index] = { id: core.拆物品(物品[0]).id, count: 数量, nbt: 剪.nbt || '' };
             state.选中项 = null;
             renderAll();
         } else {
@@ -4607,7 +4630,7 @@
             return;
         }
         var 点 = 菜单坐标();
-        打开嗅探(目.id, 模式, 点);
+        打开嗅探(core.拆物品(目.id).id, 模式, 点);
     }
 
     function 打开嗅探(物品, 模式, 点) {
