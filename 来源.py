@@ -338,13 +338,37 @@ class 模组资源:
     同时打开的句柄有上限，多了就关最久没用的，免得挡住玩家更新模组。
     """
 
-    def __init__(self, 模组目录):
+    def __init__(self, 模组目录, 额外jar=None):
         self.目录 = (模组目录 or "").strip()
+        # 玩家另外挑的 jar：不放在 .minecraft/mods 里的也能读
+        self.额外 = []
+        for path in (额外jar or []):
+            path = str(path or "").strip()
+            if path and os.path.isfile(path) and path not in self.额外:
+                self.额外.append(path)
         # [(jar 路径, {assets 命名空间}, {data 命名空间})]
         self.路径表 = []
         self.就绪 = False
         self._open = OrderedDict()  # 路径 -> ZipFile，最多 MAX_OPEN_JARS 个
         self._lock = threading.RLock()
+
+    @staticmethod
+    def _数命名空间(path):
+        assets = set()
+        data = set()
+        try:
+            with zipfile.ZipFile(path) as archive:
+                for entry in archive.namelist():
+                    parts = entry.split("/")
+                    if len(parts) < 3:
+                        continue
+                    if parts[0] == "assets":
+                        assets.add(parts[1])
+                    elif parts[0] == "data":
+                        data.add(parts[1])
+        except (OSError, zipfile.BadZipFile):
+            return None
+        return (assets, data)
 
     def _扫一遍(self):
         """第一次用到时统计每个 jar 的命名空间；之后只按结果挑 jar。"""
@@ -352,30 +376,23 @@ class 模组资源:
             if self.就绪:
                 return
             self.就绪 = True
-            if not self.目录 or not os.path.isdir(self.目录):
-                return
-            try:
-                names = sorted(os.listdir(self.目录))
-            except OSError:
-                return
-            for name in names:
-                if not name.lower().endswith(".jar"):
-                    continue
-                path = os.path.join(self.目录, name)
-                assets = set()
-                data = set()
+            候选 = []
+            if self.目录 and os.path.isdir(self.目录):
                 try:
-                    with zipfile.ZipFile(path) as archive:
-                        for entry in archive.namelist():
-                            parts = entry.split("/")
-                            if len(parts) < 3:
-                                continue
-                            if parts[0] == "assets":
-                                assets.add(parts[1])
-                            elif parts[0] == "data":
-                                data.add(parts[1])
-                except (OSError, zipfile.BadZipFile):
+                    names = sorted(os.listdir(self.目录))
+                except OSError:
+                    names = []
+                for name in names:
+                    if name.lower().endswith(".jar"):
+                        候选.append(os.path.join(self.目录, name))
+            for path in self.额外:
+                if path not in 候选:
+                    候选.append(path)
+            for path in 候选:
+                数过 = self._数命名空间(path)
+                if not 数过:
                     continue
+                assets, data = 数过
                 if assets or data:
                     self.路径表.append((path, assets, data))
 
@@ -499,12 +516,13 @@ class 模组资源:
 class 资源来源:
     """四路来源按优先级合起来用：工作区 > 原版 jar > 原版索引 > 模组 jar。"""
 
-    def __init__(self, 游戏目录="", 工作区目录="", 客户端jar="", 允许gradle兜底=True):
+    def __init__(self, 游戏目录="", 工作区目录="", 客户端jar="", 允许gradle兜底=True, 额外模组jar=None):
         self.游戏目录 = (游戏目录 or "").strip()
         self.工作区目录 = (工作区目录 or "").strip()
         self.原版索引 = 原版索引(self.游戏目录, 允许gradle兜底)
         self.原版jar = 原版jar(self.游戏目录, 客户端jar, 允许gradle兜底, self.工作区目录)
-        self.模组 = 模组资源(os.path.join(self.游戏目录, "mods") if self.游戏目录 else "")
+        self.模组 = 模组资源(os.path.join(self.游戏目录, "mods") if self.游戏目录 else "",
+                         额外模组jar)
         self.缓存 = 限量缓存()
         self.语言表 = {}
         self._ns_ok = {}

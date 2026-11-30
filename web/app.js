@@ -762,6 +762,14 @@
         $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
         $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
         $('jarInfo').className = version ? 'ws-path ok' : 'ws-path';
+        // 另外挑的模组 jar：一个 jar 一枚小片，点 × 拿走
+        var modJars = info.mod_jars || [];
+        $('modJarChips').innerHTML = modJars.map(function (path) {
+            var name = String(path).split(/[\\/]/).filter(Boolean).pop() || path;
+            return '<span class="ws-chip mod" title="' + esc(path) + '">' +
+                '<b>' + esc(name) + '</b>' +
+                '<button data-mod-jar="' + esc(path) + '" title="不再读这个 jar（不删文件）">×</button></span>';
+        }).join('');
         var parts = [];
         if (list.length) {
             parts.push('扫到 ' + (info.count || 0) + ' 条配方' +
@@ -2417,6 +2425,51 @@
                     renderRecipeList();
                 });
             });
+        });
+        // 另外挑模组 jar：外挂的库存放位置无所谓，读的是里面的 assets / data
+        function 读模组jar后() {
+            return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
+                renderAll();
+                renderPicker();
+                renderRecipeList();
+            });
+        }
+        $('pickModJar').addEventListener('click', function () {
+            postJson('/api/pick-mod-jar', {}).then(function (result) {
+                if (result.status !== 200 || !result.data.ok) {
+                    if (result.data && result.data.error) {
+                        $('banner').textContent = result.data.error;
+                    } else if (result.status !== 200) {
+                        $('banner').textContent = '加模组 jar 失败：' + result.status;
+                    }
+                    return;
+                }
+                applyWorkspace(result.data.state);
+                var 话 = result.data.message || '';
+                return 读模组jar后().then(function () {
+                    if (话) {
+                        $('banner').textContent = 话;
+                    }
+                });
+            });
+        });
+        $('modJarChips').addEventListener('click', function (event) {
+            var button = event.target.closest('button[data-mod-jar]');
+            if (!button) {
+                return;
+            }
+            postJson('/api/mod-jar/remove', { path: button.getAttribute('data-mod-jar') })
+                .then(function (result) {
+                    if (result.status !== 200) {
+                        $('banner').textContent = '移除失败：' +
+                            (result.data.error || result.status);
+                        return;
+                    }
+                    applyWorkspace(result.data.state);
+                    return 读模组jar后().then(function () {
+                        $('banner').textContent = '已经不再读这个 jar';
+                    });
+                });
         });
         $('cookXp').addEventListener('input', function () {
             state.data.cooking.experience = Number(this.value) || 0;

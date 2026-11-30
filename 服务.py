@@ -446,6 +446,20 @@ class Editor:
                 self._重建来源()
             return self.配置["game_dir"]
 
+    def 设置模组jar(self, paths):
+        """另外挑的模组 jar（列表）：换完重开来源，贴图和中文名马上能读到。"""
+        with self.锁:
+            干净 = []
+            for path in (paths or []):
+                path = str(path or "").strip()
+                if path and os.path.isfile(path) and path not in 干净:
+                    干净.append(os.path.normpath(path))
+            self.配置["mod_jars"] = 干净
+            self._重建来源()
+            self._原版配方 = None
+            self._原版战利品表 = None
+            return 干净
+
     def _重建来源(self):
         """资源来源跟着工作区与游戏目录重开一次；旧的要 close，否则 jar 句柄会攒着。"""
         old = self.来源
@@ -458,7 +472,8 @@ class Editor:
         if not workspace and self.工作区们:
             workspace = self.工作区们[0].root
         self.来源 = 来源.资源来源(self.配置.get("game_dir") or "", workspace,
-                                self.配置.get("client_jar") or "")
+                                self.配置.get("client_jar") or "",
+                                额外模组jar=self.配置.get("mod_jars") or [])
         self.资源 = Assets(self.来源)
         self._items = None
         self._tags = None
@@ -495,6 +510,7 @@ class Editor:
                 "base": spaces[0]["base"] if spaces else "",
                 "game_dir": self.配置.get("game_dir") or "",
                 "client_jar": self.配置.get("client_jar") or "",
+                "mod_jars": list(self.配置.get("mod_jars") or []),
                 "jar_path": (self.来源.原版jar.路径 if self.来源 else ""),
                 "vanilla_version": (self.来源.原版jar.版本 if self.来源 else ""),
                 "recent": list(self.配置.get("recent") or []),
@@ -1175,6 +1191,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._选文件夹(body)
             if route == "/api/pick-file":
                 return self._选客户端jar(body)
+            if route == "/api/pick-mod-jar":
+                return self._选模组jar(body)
+            if route == "/api/mod-jar/remove":
+                path = str(body.get("path") or "").strip()
+                剩下 = [item for item in (EDITOR.配置.get("mod_jars") or [])
+                        if os.path.normpath(item) != os.path.normpath(path)]
+                EDITOR.设置模组jar(剩下)
+                配置.save(EDITOR.配置)
+                return self.send_json({"ok": True, "state": EDITOR.状态()})
             if route == "/api/workspace/remove":
                 path = str(body.get("path") or "").strip()
                 if not path:
@@ -1279,6 +1304,26 @@ class Handler(BaseHTTPRequestHandler):
             EDITOR.设置客户端jar(jar)
         配置.save(EDITOR.配置)
         return self.send_json({"ok": True, "state": EDITOR.状态()})
+
+    def _选模组jar(self, body):
+        """挑一个模组 jar 加进来源：有没有 assets/ 或 data/ 说了算。"""
+        current = (EDITOR.配置.get("game_dir") or "")
+        初始 = os.path.join(current, "mods") if os.path.isdir(os.path.join(current, "mods")) else current
+        chosen = _在子进程里选文件夹("选模组 jar（带 assets/ 或 data/ 的那种）", 初始, "file")
+        if not chosen:
+            return self.send_json({"ok": False, "canceled": True})
+        if not chosen.lower().endswith(".jar"):
+            return self.send_json({"ok": False, "error": "选的不是 .jar 文件"}, 400)
+        数过 = 来源.模组资源._数命名空间(chosen)
+        if not 数过 or not (数过[0] or 数过[1]):
+            return self.send_json(
+                {"ok": False, "error": "这个 jar 里没有 assets/ 或 data/，不像是模组 jar"}, 400)
+        现有 = list(EDITOR.配置.get("mod_jars") or [])
+        现有.append(chosen)
+        EDITOR.设置模组jar(现有)
+        配置.save(EDITOR.配置)
+        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
+                               "message": "已经加上 %s" % os.path.basename(chosen)})
 
     def _选客户端jar(self, body):
         current = (EDITOR.配置.get("client_jar") or EDITOR.配置.get("game_dir") or "")
