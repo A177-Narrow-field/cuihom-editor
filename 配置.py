@@ -60,9 +60,16 @@ def default_game_dir():
 
 
 def defaults():
-    # workspaces 是列表：玩家可以同时挂好几份目录（数据包 + 模组 resources）
+    # workspaces 是列表：玩家可以同时挂好几份目录（数据包 + 模组 resources），也能挂 jar
     return {"workspaces": [], "game_dir": default_game_dir(),
-            "client_jar": "", "mod_jars": [], "recent": [], "check_update": True}
+            "client_jar": "", "recent": [], "check_update": True}
+
+
+def _像工作区(path):
+    """目录算工作区；.jar / .zip 也算（只读），别的不要。"""
+    if os.path.isdir(path):
+        return True
+    return os.path.isfile(path) and path.lower().endswith((".jar", ".zip"))
 
 
 def load():
@@ -81,12 +88,20 @@ def load():
     stored = raw.get("workspaces")
     if isinstance(stored, list):
         for item in stored:
-            if isinstance(item, str) and os.path.isdir(item):
+            if isinstance(item, str) and _像工作区(item):
+                path = os.path.normpath(item)
+                if path not in spaces:
+                    spaces.append(path)
+    # 上一版"另外挂的模组 jar"并进工作区，一样只读
+    extras = raw.get("mod_jars")
+    if isinstance(extras, list):
+        for item in extras:
+            if isinstance(item, str) and _像工作区(item):
                 path = os.path.normpath(item)
                 if path not in spaces:
                     spaces.append(path)
     legacy = raw.get("workspace")
-    if isinstance(legacy, str) and os.path.isdir(legacy):
+    if isinstance(legacy, str) and _像工作区(legacy):
         path = os.path.normpath(legacy)
         if path not in spaces:
             spaces.insert(0, path)
@@ -96,17 +111,6 @@ def load():
     jar = raw.get("client_jar")
     if isinstance(jar, str) and os.path.isfile(jar.strip()):
         data["client_jar"] = os.path.normpath(jar.strip())
-
-    # 另外挑的模组 jar 同理：文件没了就不留
-    jars = []
-    stored_jars = raw.get("mod_jars")
-    if isinstance(stored_jars, list):
-        for item in stored_jars:
-            if isinstance(item, str) and os.path.isfile(item.strip()):
-                path = os.path.normpath(item.strip())
-                if path not in jars:
-                    jars.append(path)
-    data["mod_jars"] = jars
 
     game_dir = raw.get("game_dir")
     if isinstance(game_dir, str) and os.path.isdir(game_dir.strip()):
@@ -136,7 +140,6 @@ def save(config):
         "workspaces": [str(item) for item in (config.get("workspaces") or []) if item],
         "game_dir": str(config.get("game_dir") or ""),
         "client_jar": str(config.get("client_jar") or ""),
-        "mod_jars": [str(item) for item in (config.get("mod_jars") or []) if item],
         "recent": [str(item) for item in (config.get("recent") or []) if item][:MAX_RECENT],
         "check_update": bool(config.get("check_update", True)),
     }

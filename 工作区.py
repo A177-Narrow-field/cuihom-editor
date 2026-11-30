@@ -18,6 +18,7 @@
 import json
 import os
 import time
+import zipfile
 
 # 这些目录一定不是配方，进去只是浪费时间；build/dist 是给开发仓库用的
 SKIP_DIRS = {
@@ -110,12 +111,21 @@ def 推测资源根(root):
 
 
 class 工作区:
-    """一个选中的文件夹 + 它的一次扫描摘要。"""
+    """一个选中的文件夹（或模组 jar）+ 它的一次扫描摘要。"""
 
     def __init__(self, root):
-        root = 推测资源根(root)
-        if not os.path.isdir(root):
-            raise 工作区错误(400, "这个文件夹不存在：%s" % root)
+        root = os.path.normpath(os.path.abspath(str(root or "")))
+        self.是jar = os.path.isfile(root) and root.lower().endswith((".jar", ".zip"))
+        if self.是jar:
+            try:
+                with zipfile.ZipFile(root) as archive:
+                    archive.namelist()
+            except (OSError, zipfile.BadZipFile):
+                raise 工作区错误(400, "这个 jar 打不开：%s" % root)
+        else:
+            root = 推测资源根(root)
+            if not os.path.isdir(root):
+                raise 工作区错误(400, "这个文件夹不存在：%s" % root)
         self.root = root
         self.清单 = []
         self.文件数 = 0
@@ -128,6 +138,8 @@ class 工作区:
 
     # 找到真正装配方的那一层：有 data 就用 data，没有就把自己当 data
     def _数据根(self):
+        if self.是jar:
+            return self.root
         data = os.path.join(self.root, "data")
         if os.path.isdir(data):
             return data
@@ -136,6 +148,69 @@ class 工作区:
     def 扫描(self):
         """遍历一次，重建清单；重复调用等于玩家点了刷新。"""
         start = time.time()
+        if self.是jar:
+            self._扫jar()
+        else:
+            self._扫目录()
+        self.扫描时刻 = time.time()
+        self.扫描用时 = time.time() - start
+        return self.状态()
+
+    def _扫jar(self):
+        """jar 里的配方：条目路径按 data/<ns>/recipes/... 认，只读，不写盘。"""
+        found = []
+        skipped = 0
+        truncated = False
+        try:
+            archive = zipfile.ZipFile(self.root)
+        except (OSError, zipfile.BadZipFile):
+            self.清单 = []
+            self.文件数 = 0
+            self.跳过数 = 1
+            self.截断 = False
+            return
+        with archive:
+            for name in archive.namelist():
+                if not name.lower().endswith(".json"):
+                    continue
+                if not name.startswith("data/"):
+                    continue
+                if not self._种类(name):
+                    continue
+                if len(found) >= MAX_FILES:
+                    truncated = True
+                    break
+                info = archive.getinfo(name)
+                if info.file_size > MAX_BYTES:
+                    skipped += 1
+                    continue
+                try:
+                    data = json.loads(archive.read(name).decode("utf-8-sig"))
+                except (ValueError, UnicodeDecodeError, OSError):
+                    skipped += 1
+                    continue
+                if not isinstance(data, dict):
+                    skipped += 1
+                    continue
+                ids = self._拆分(name)
+                if ids is None:
+                    skipped += 1
+                    continue
+                summary = 工作区.概括(ids[0], ids[1], data, ids[2])
+                summary["rel"] = name
+                summary["size"] = info.file_size
+                try:
+                    summary["mtime"] = int(time.mktime(info.date_time + (0, 0, -1)))
+                except (OverflowError, ValueError):
+                    summary["mtime"] = 0
+                found.append(summary)
+        found.sort(key=lambda entry: (entry["ns"] != "cuihom", entry["id"]))
+        self.清单 = found
+        self.文件数 = len(found)
+        self.跳过数 = skipped
+        self.截断 = truncated
+
+    def _扫目录(self):
         base = self._数据根()
         found = []
         files = 0
@@ -183,9 +258,6 @@ class 工作区:
         self.文件数 = len(found)
         self.跳过数 = skipped
         self.截断 = truncated
-        self.扫描时刻 = time.time()
-        self.扫描用时 = time.time() - start
-        return self.状态()
 
     def 状态(self):
         配方 = [item for item in self.清单 if item.get("kind") != "loot"]
@@ -193,6 +265,7 @@ class 工作区:
         return {
             "root": self.root,
             "base": self._数据根(),
+            "jar": self.是jar,
             "recipes": 配方,
             "loot": 战利品,
             "count": len(配方),
@@ -260,16 +333,20 @@ class 工作区:
 
     def 读(self, rel):
         """读一条配方的完整 JSON（只在点开时调用）。"""
-        full = self._路径(rel)
-        if not os.path.isfile(full):
-            raise 工作区错误(404, "这个配方文件不在了：%s" % rel)
-        try:
-            with open(full, encoding="utf-8-sig") as handle:
-                data = json.load(handle)
-        except OSError as error:
-            raise 工作区错误(500, "读不动这个文件：%s" % error)
-        except ValueError as error:
-            raise 工作区错误(400, "JSON 格式不对：%s" % error)
+        rel = str(rel or "").replace("\\", "/").strip("/")
+        if self.是jar:
+            data = self._读jar(rel)
+        else:
+            full = self._路径(rel)
+            if not os.path.isfile(full):
+                raise 工作区错误(404, "这个配方文件不在了：%s" % rel)
+            try:
+                with open(full, encoding="utf-8-sig") as handle:
+                    data = json.load(handle)
+            except OSError as error:
+                raise 工作区错误(500, "读不动这个文件：%s" % error)
+            except ValueError as error:
+                raise 工作区错误(400, "JSON 格式不对：%s" % error)
         if not isinstance(data, dict):
             raise 工作区错误(400, "这个文件不是一条配方")
         ids = self._拆分(rel)
@@ -280,8 +357,25 @@ class 工作区:
             "json": data,
         }
 
+    def _读jar(self, rel):
+        if not self.是jar:
+            return {}
+        try:
+            with zipfile.ZipFile(self.root) as archive:
+                if rel not in archive.namelist():
+                    raise 工作区错误(404, "这个配方文件不在了：%s" % rel)
+                raw = archive.read(rel)
+        except (OSError, zipfile.BadZipFile) as error:
+            raise 工作区错误(500, "读不动这个 jar：%s" % error)
+        try:
+            return json.loads(raw.decode("utf-8-sig"))
+        except (ValueError, UnicodeDecodeError) as error:
+            raise 工作区错误(400, "JSON 格式不对：%s" % error)
+
     def 保存(self, payload, overwrite=False, auto_suffix=False):
         """写一条配方或战利品表；rel 为空就按 ns/folder/name 新建一个。"""
+        if self.是jar:
+            raise 工作区错误(400, "jar 里的东西是只读的：要用「保存到…」另存到文件夹里")
         raw = payload.get("json")
         if not isinstance(raw, dict):
             raise 工作区错误(400, "内容不是 JSON 对象")
@@ -319,6 +413,8 @@ class 工作区:
 
     def 删除(self, rel):
         """删掉一个已经存在的配方 / 战利品表文件（只删这个 .json，目录和别的文件不碰）。"""
+        if self.是jar:
+            raise 工作区错误(400, "jar 里的东西是只读的，删不了")
         rel = self._检查相对路径(str(rel or "").replace("\\", "/").strip("/"))
         full = self._路径(rel)
         if not os.path.isfile(full):
