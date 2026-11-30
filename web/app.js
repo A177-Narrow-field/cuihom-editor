@@ -1206,11 +1206,14 @@
         if (!id) {
             return false;
         }
+        var 条 = 掉落条目({ pool: poolIndex, entry: rowIndex });
+        var 组 = 条 && LootCore.是组(条.kind);
         state.选品 = null;
         state.lootSel = { pool: poolIndex, entry: rowIndex };
         assign(id);
         renderTools();
-        $('banner').textContent = '已放入：' + displayName(id);
+        $('banner').textContent = (组 ? '已加进「' + 条目类型名(条.kind) + '」：' : '已放入：') +
+            displayName(id);
         return true;
     }
 
@@ -1518,9 +1521,16 @@
                 }
                 换物品(子, { kind: 'minecraft:item', name: id });
             } else if (LootCore.是组(entry.kind)) {
-                $('banner').textContent = '这一条是「' + 条目类型名(entry.kind) +
-                    '」，点里面那一行才放得进物品';
-                return;
+                // 组条目（其中一种 / 全都给 / 按顺序给）：扔物品进去 = 再加一条子条目
+                var 新条 = 新子条目();
+                换物品(新条, { kind: 'minecraft:item', name: id });
+                if (!Array.isArray(entry.children)) {
+                    entry.children = [];
+                }
+                entry.children.push(新条);
+                state.lootSel = { pool: state.lootSel.pool, entry: state.lootSel.entry,
+                    child: entry.children.length - 1 };
+                $('banner').textContent = '已加进「' + 条目类型名(entry.kind) + '」：' + displayName(id);
             } else {
                 换物品(entry, { kind: 'minecraft:item', name: id });
             }
