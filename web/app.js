@@ -1111,16 +1111,31 @@
     function renderTools() {
         $('altMode').classList.toggle('on', state.altMode);
         $('brushMode').classList.toggle('on', state.brushMode);
-        var hint = '';
-        // 「已选」挤在原来那行提示里：不多占一行，列表高度不会跳，手感稳定
-        if (state.选品) {
-            hint = '已选：' + displayName(state.选品) + '　点左边的格子放进去（Esc 取消）';
-        } else if (state.brushMode) {
-            hint = state.brush ? '连放：' + displayName(state.brush) : '先点一个物品开连放';
-        } else if (state.brush) {
-            hint = '连放：' + displayName(state.brush);
+        var 图 = state.选品 || state.brush;
+        var chip = $('pickChip');
+        chip.hidden = !图;
+        chip.classList.toggle('brush', !state.选品 && !!state.brush);
+        if (图) {
+            var url = iconUrl(lookup(图));
+            $('pickChipIcon').hidden = !url;
+            if (url) {
+                $('pickChipIcon').src = url;
+            }
+            $('pickTag').textContent = state.选品 ? '选' : '连放';
+            $('pickChipName').textContent = displayName(图);
+            chip.title = (state.选品 ? '选中：' : '连放：') + displayName(图) + '（× 取消）';
         }
-        $('brushHint').textContent = hint;
+        $('brushHint').textContent = !图 && state.brushMode ? '先点一个物品开连放' : '';
+    }
+
+    // Esc / 清空 / 载入配方：把两个开关和选中一起收掉，按钮不会亮着不动
+    function 关模式() {
+        state.altMode = false;
+        state.brushMode = false;
+        state.brush = null;
+        state.选品 = null;
+        renderPicker();
+        renderTools();
     }
 
     // 右边列表里点一件物品：只是选上它，还没放进格子（再点格子 / 拖过去才真放）
@@ -1139,16 +1154,6 @@
         }
         renderPicker();
         renderTools();
-    }
-
-    function 清选品() {
-        if (!state.选品) {
-            return;
-        }
-        state.选品 = null;
-        renderPicker();
-        renderTools();
-        $('banner').textContent = '取消选中';
     }
 
     // 点格子：有选中的物品就放进去（放完清掉选中，要连着放用连放）
@@ -2092,7 +2097,7 @@
                 return;
             }
             if (!state.选品) {
-                $('banner').textContent = '先在右边点一件物品，再加进来';
+                $('banner').textContent = '先在右边点一件物品，或者直接拖到这块里';
                 return;
             }
             var id = state.选品;
@@ -2102,6 +2107,56 @@
             renderPicker();
             renderTools();
             $('banner').textContent = '已加进候选：' + displayName(id);
+        });
+
+        // 「已选」那条小叉：选中和连放一起取消
+        $('pickChipClear').addEventListener('click', function (event) {
+            event.stopPropagation();
+            关模式();
+            $('banner').textContent = '已取消';
+        });
+
+        // 候选这块也是放物品的地方：从右边直接拖进来 = 加一种
+        var 候区 = $('candPanel');
+        function 加进候选(id) {
+            var sel = 候选目标();
+            if (!sel || !id) {
+                return;
+            }
+            var cell = cellAt(sel.kind, sel.index);
+            if (!cell || !cell.items) {
+                cell = { items: [], count: 1 };
+                setCellAt(sel.kind, sel.index, cell);
+            }
+            if (cell.items.indexOf(id) < 0) {
+                cell.items.push(id);
+            }
+            pushRecent(id);
+            renderAll();
+            renderRecent();
+            $('banner').textContent = '已加进候选：' + displayName(id);
+        }
+        候区.addEventListener('dragover', function (event) {
+            if (!候选目标()) {
+                return;
+            }
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = 'copy';
+            }
+            候区.classList.add('over');
+        });
+        候区.addEventListener('dragleave', function (event) {
+            if (!候区.contains(event.relatedTarget)) {
+                候区.classList.remove('over');
+            }
+        });
+        候区.addEventListener('drop', function (event) {
+            event.preventDefault();
+            候区.classList.remove('over');
+            var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
+            state.拖拽 = null;
+            加进候选(id);
         });
 
         $('helpToggle').addEventListener('click', function () {
@@ -2883,9 +2938,8 @@
             if (状态json.在编) {
                 切json编辑(false);
             }
-            state.选品 = null;
             state.选中项 = null;
-            renderTools();
+            关模式();
             if (isLootMode()) {
                 lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
                 lootEdit.rel = '';
@@ -2971,8 +3025,9 @@
                 切json编辑(false);
                 updateJson();
             }
-            if (state.选品) {
-                清选品();
+            // Esc 也把备选 / 连放 / 选中一起收掉，开关不会亮着不动
+            if (state.选品 || state.altMode || state.brushMode) {
+                关模式();
             }
         });
 
@@ -4918,9 +4973,7 @@
             切json编辑(false);
         }
         parsed.name = core.nameFromId(id);
-        state.选品 = null;
-        state.brush = null;
-        state.brushMode = false;
+        关模式();
         // 只有无形状才默认落在材料行；修理台的目标也是格子（cells[0]），别落到材料上
         parsed.sel = {
             kind: core.layoutOf(parsed.mode) === 'shapeless' ? 'shapeless' : 'cell',

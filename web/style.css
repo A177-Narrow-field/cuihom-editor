@@ -718,6 +718,17 @@ input[type="number"] { width: 64px; }
 }
 .cand-row .cand-del:hover { color: var(--bad); }
 .cand-empty { color: var(--dim); font-size: 12px; padding: 2px 0; }
+.cand-drop {
+    display: none;
+    padding: 8px;
+    border: 1px dashed #4a5568;
+    border-radius: 6px;
+    color: var(--dim);
+    font-size: 12px;
+    text-align: center;
+}
+#candPanel.over .cand-drop { display: block; border-color: var(--accent); color: var(--accent); }
+#candPanel.over .cand-list, #candPanel.over #candHint { display: none; }
 
 .chip {
     background: var(--panel-2);
@@ -1030,6 +1041,39 @@ pre.json { min-height: 120px; flex: 1; }
 }
 
 #pickTools button.modeBtn.on:hover { border-color: #e6b64c; color: #fff3d3; }
+
+/* 「已选 / 连放」用小条显示，比一行字省地方 */
+.pick-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 240px;
+    padding: 2px 4px 2px 3px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: #191d26;
+    font-size: 12px;
+}
+.pick-chip img { width: 18px; height: 18px; image-rendering: pixelated; flex: none; }
+.pick-chip .pick-tag {
+    flex: none;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #2b4d7d;
+    color: #dbe8ff;
+    font-size: 11px;
+}
+.pick-chip.brush .pick-tag { background: #3a2f16; color: #ffe2a6; }
+.pick-chip .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pick-chip button {
+    flex: none;
+    border: none;
+    background: none;
+    color: var(--dim);
+    padding: 0 3px;
+}
+.pick-chip button:hover { color: var(--bad); }
 
 /* 「已选：xxx」挤在备选/连放那行里，高度不能变，长了就省略号 */
 #brushHint {

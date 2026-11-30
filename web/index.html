@@ -104,6 +104,7 @@
             </div>
             <div id="candList" class="cand-list"></div>
             <div class="hint" id="candHint"></div>
+            <div class="cand-drop" id="candDrop">右边拖物品到这里也能加</div>
         </div>
 
         <div class="panel" id="cookingPanel" hidden>
@@ -171,7 +172,7 @@
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、备选、数量、嗅探</li>
                 <li>菜单里的「删除」要按住 1 秒才删；空位（还没选物品的那种）点一下就删；不想按住就按着 X 键点那件物品，一下就没</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了</li>
-                <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种（右边先选好物品）；一行里多种物品就是“其中任意一种”</li>
+                <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；一行里多种物品就是“其中任意一种”</li>
                 <li>「嗅探 · 当结果 / 当材料」：看这个物品在哪些配方里当产物、哪些拿它当材料，还会列出会掉它的战利品表；点一条直接跳到那张表/那条配方</li>
                 <li>「连放」开着时，点格子/掉落就连续填同一个物品；「备选」开着时放进去的是“其中任意一种”材料。两个开关菜单和右边按钮都能开关</li>
                 <li>中键点左边已经有的物品 = 直接开连放（中键连放），不用去右边列表翻；中键点空白处取消，或按住 X 键点左键也能关掉</li>
@@ -204,6 +205,12 @@
                     <button id="brushMode" class="modeBtn" title="连放：开着时点格子/掉落连续填同一个物品（中键点物品 = 直接开连放）">
                         连放
                     </button>
+                    <span id="pickChip" class="pick-chip" hidden>
+                        <span id="pickTag" class="pick-tag">选</span>
+                        <img id="pickChipIcon" alt="" hidden>
+                        <span id="pickChipName" class="nm"></span>
+                        <button id="pickChipClear" title="取消（Esc）">×</button>
+                    </span>
                     <span id="brushHint" class="hint"></span>
                 </div>
                 <div class="chips" id="recentChips"></div>
