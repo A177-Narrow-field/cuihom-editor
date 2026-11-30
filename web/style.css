@@ -1,4 +1,4 @@
-:root {
+﻿:root {
     --bg: #14161a;
     --panel: #1c1f26;
     --panel-2: #232733;
@@ -929,8 +929,7 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .item[draggable="true"] { cursor: grab; }
 
-/* 备选 / 连放是「开关模式」，跟上面那排分类筛选不是一回事：
-   上面一排是方的、选中变蓝；这两个单独隔开一条，做成圆头开关，左边一个小灯，点亮是暖金色 */
+/* 备选 / 连放是开关，和上面那排筛选分开：圆头、带小灯，点亮是暖金色 */
 #pickTools {
     flex-wrap: nowrap;
     align-items: center;
@@ -1339,6 +1338,12 @@ pre.json { min-height: 120px; flex: 1; }
     background: #223042;
 }
 .slot.pick { border-color: var(--accent); }
+
+/* 按着 X：光标变叉，鼠标底下那格描红 */
+body.x-held, body.x-held * { cursor: crosshair !important; }
+body.x-held .x-mark { box-shadow: 0 0 0 2px var(--bad) inset; }
+body.x-held .x-mark .strip i:not(.add) { border-color: var(--bad); }
+body.x-held .slot.x-mark:hover, body.x-held .shapeless-row.x-mark:hover { border-color: var(--bad); }
 
 /* 右键菜单：弹在鼠标右边，不挡住鼠标 */
 .item-menu {
