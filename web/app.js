@@ -2144,16 +2144,9 @@
             if (event.dataTransfer) {
                 event.dataTransfer.dropEffect = 'copy';
             }
-            候区.classList.add('over');
-        });
-        候区.addEventListener('dragleave', function (event) {
-            if (!候区.contains(event.relatedTarget)) {
-                候区.classList.remove('over');
-            }
         });
         候区.addEventListener('drop', function (event) {
             event.preventDefault();
-            候区.classList.remove('over');
             var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
             state.拖拽 = null;
             加进候选(id);
