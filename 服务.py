@@ -680,24 +680,40 @@ class Editor:
 
     # ---- 嗅探：这个物品在哪条配方里当结果 / 当材料，哪张战利品表会掉它 ----
 
-    def _行json(self, row, 种类):
-        """按列表里那一行读回原始 json（读不到就给空）。"""
-        if row.get("src") == "vanilla":
-            return self._读原版配方(row.get("rel") or "")
-        space = self.找工作区(row.get("root") or "")
-        if space is None:
-            return {}
-        try:
-            return space.读(row["rel"]).get("json") or {}
-        except Exception:
-            return {}
-
     def _建嗅探索引(self, 种类):
-        """真去读一遍建索引。不长时间拿锁：后台重建时不能把界面卡住。"""
+        """真去读一遍建索引。不长时间拿锁：后台重建时不能把界面卡住。
+
+        读文件这一步按工作区分批、多线程来（见 工作区.批量读）：一条一条直读 jar 的话，
+        每读一条都要重开一次 jar，物品一多反查就明显发慢。
+        """
         索引 = {"result": {}, "ingredient": {}, "item": {},
                 "repair_target": {}, "repair_material": {}}
-        for row in self.配方表(False, 种类):
-            data = self._行json(row, 种类)
+        rows = self.配方表(False, 种类)
+        # 先按来源分组：原版走常驻的 jar 句柄，工作区各自批量读
+        原版行 = []
+        分堆 = {}
+        for row in rows:
+            if row.get("src") == "vanilla":
+                原版行.append(row)
+            else:
+                分堆.setdefault(row.get("root") or "", []).append(row)
+        读好的 = {}
+        for root, 组 in 分堆.items():
+            space = self.找工作区(root)
+            if space is None:
+                continue
+            try:
+                结果 = space.批量读([row.get("rel") or "" for row in 组])
+            except Exception:
+                结果 = {}
+            for row in 组:
+                读好的[(root, row.get("rel") or "")] = 结果.get(row.get("rel") or "")
+            # 名称不对的（源里没有这个文件）给空，后面按空处理
+        for row in 原版行:
+            读好的[("", row.get("rel") or "")] = self._读原版配方(row.get("rel") or "")
+
+        for row in rows:
+            data = 读好的.get((row.get("root") or "", row.get("rel") or ""))
             if not isinstance(data, dict) or not data:
                 continue
             if 种类 == "loot":
@@ -706,22 +722,22 @@ class Editor:
                 for 名字 in 物品:
                     索引["item"].setdefault(名字, []).append(row)
                 continue
-            结果 = set()
-            _收结果值(data, 结果)
+            结果集 = set()
+            _收结果值(data, 结果集)
             # 修理台的 target 就是"被修的那个物品"，按结果算
             是修理 = str(data.get("type") or "") == "cuihom:repair"
             if 是修理:
-                _收物品值(data.get("target"), 结果)
+                _收物品值(data.get("target"), 结果集)
             材料 = set()
             剩余 = dict((k, v) for k, v in data.items() if k not in ("result", "results"))
             _收物品值(剩余, 材料)
-            for 名字 in 结果:
+            for 名字 in 结果集:
                 索引["result"].setdefault(名字, []).append(row)
-            for 名字 in 材料 - 结果:
+            for 名字 in 材料 - 结果集:
                 索引["ingredient"].setdefault(名字, []).append(row)
             # 修理台单独归档：目标 / 材料分开，反查时两种一起给
             if 是修理:
-                for 名字 in 结果:
+                for 名字 in 结果集:
                     索引["repair_target"].setdefault(名字, []).append(row)
                 for 名字 in 材料:
                     索引["repair_material"].setdefault(名字, []).append(row)
@@ -822,13 +838,90 @@ class Editor:
     # ---- 解锁进度（advancements/recipes/…）：它不进配方库，单独读写 ----
 
     def 保存进度(self, payload, overwrite=False):
-        space = self.找工作区(str(payload.get("root") or "")) or self.工作区
-        if space is None:
-            raise 工作区模块.工作区错误(400, "还没有选择工作区")
-        return space.保存进度(str(payload.get("rel") or ""), payload.get("json"), overwrite)
+        """写一条解锁进度。
 
-    def 读进度(self, root, rel):
+        默认落在 data/<命名空间>/advancements/recipes/…（跟配方路径一一对应，游戏必认）；
+        玩家想单独放一个文件夹也行：pick=True 时先弹「另存为」框让他挑位置，挑完存那儿。
+        位置挑过一次前端会记住，之后 Shift 点击直接把同一套文件写回去，不再弹框。
+        """
+        space = self.找工作区(str(payload.get("root") or "")) or self.工作区
+        rel = str(payload.get("rel") or "").replace("\\", "/").strip("/")
+        目标 = str(payload.get("abs") or "").strip()
+        if payload.get("pick"):
+            if space is None:
+                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            默认 = ""
+            if rel:
+                try:
+                    默认 = space._路径(space._检查进度路径(space._归一到数据根(rel)))
+                except (工作区模块.工作区错误, AttributeError):
+                    默认 = ""
+            if 默认:
+                初始目录 = os.path.dirname(默认)
+                try:
+                    os.makedirs(初始目录, exist_ok=True)
+                except OSError:
+                    初始目录 = _最近的目录(初始目录)
+                名字 = os.path.basename(默认)
+            else:
+                初始目录 = _最近的目录(space._数据根() if not space.是jar
+                                        else os.path.dirname(space.root))
+                名字 = str(payload.get("name") or "unlock") + ".json"
+            选中 = _在子进程里选文件夹("保存解锁进度到…", 初始目录, "save", 名字)
+            if not 选中:
+                return {"ok": False, "cancel": True}
+            目标 = 选中
+        if not 目标:
+            if space is None:
+                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            return space.保存进度(rel, payload.get("json"), overwrite)
+        # 框里挑的位置，系统那个「已存在，要覆盖吗」已经问过一遍了
+        结果 = self._写进度文件(目标, payload.get("json"),
+                                True if payload.get("pick") else overwrite, space)
+        return 结果
+
+    def _写进度文件(self, 路径, data, overwrite, space=None):
+        """往玩家挑的绝对路径写一条解锁进度（能落在工作区里就在返回值里带上 rel）。"""
+        if not isinstance(data, dict):
+            raise 工作区模块.工作区错误(400, "内容不是 JSON 对象")
+        真 = os.path.abspath(str(路径 or "").strip())
+        if not 真.lower().endswith(".json"):
+            raise 工作区模块.工作区错误(400, "解锁进度只能是 .json 文件")
+        if os.path.isdir(真):
+            raise 工作区模块.工作区错误(400, "这个位置是个文件夹：%s" % 真)
+        if os.path.exists(真) and not overwrite:
+            raise 工作区模块.工作区错误(409, "解锁进度文件已存在：%s" % 真,
+                                        exists=True, path=真, rel="")
+        try:
+            if os.path.dirname(真):
+                os.makedirs(os.path.dirname(真), exist_ok=True)
+            temp = 真 + ".tmp"
+            with open(temp, "w", encoding="utf-8", newline="\n") as handle:
+                json.dump(data, handle, ensure_ascii=False, indent=2)
+                handle.write("\n")
+            os.replace(temp, 真)
+        except OSError as error:
+            raise 工作区模块.工作区错误(500, "写不动这个位置：%s" % error)
+        rel = ""
+        if space is not None and not space.是jar:
+            基准 = os.path.realpath(space._数据根())
+            if os.path.realpath(真).startswith(基准 + os.sep):
+                rel = os.path.relpath(真, 基准).replace(os.sep, "/")
+        return {"ok": True, "path": 真, "rel": rel, "outside": not rel}
+
+    def 读进度(self, root, rel, 绝对=""):
         space = self.找工作区(root or "") or self.工作区
+        绝对 = str(绝对 or "").strip()
+        if 绝对:
+            真 = os.path.abspath(绝对)
+            if not os.path.isfile(真):
+                return {"exists": False, "path": 真}
+            try:
+                with open(真, encoding="utf-8-sig") as handle:
+                    data = json.load(handle)
+            except (OSError, ValueError):
+                return {"exists": False, "path": 真}
+            return {"exists": True, "json": data, "path": 真}
         if space is None or not rel:
             return {"exists": False}
         data = space.读进度(rel)
@@ -1090,6 +1183,17 @@ def 结束选文件夹():
     _选文件夹子进程.clear()
 
 
+def _最近的目录(path):
+    """往上找一层已经存在的目录（存档位置还没建出来时，对话框得有个能打开的起点）。"""
+    path = os.path.abspath(str(path or ""))
+    while path and not os.path.isdir(path):
+        上一级 = os.path.dirname(path)
+        if 上一级 == path:
+            break
+        path = 上一级
+    return path
+
+
 def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):
     """在子进程里弹原生对话框，父进程只读结果。
 
@@ -1297,7 +1401,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"id": 想要, "name": name or ""})
             if route == "/api/advancement":
                 return self.send_json(EDITOR.读进度(
-                    (query.get("root") or [""])[0], (query.get("rel") or [""])[0]))
+                    (query.get("root") or [""])[0], (query.get("rel") or [""])[0],
+                    (query.get("abs") or [""])[0]))
             if route == "/api/items":
                 return self.send_json({
                     "items": EDITOR.items("refresh" in query),

@@ -64,7 +64,7 @@
                 <label>类型 <select id="mode"></select></label>
                 <label>文件名 <input id="name" size="18" spellcheck="false"></label>
                 <button id="reset" class="danger pushRight holdreset"
-                        title="按住 1 秒才清空现在这条配方 / 这张战利品表；按着 X 键点一下也行">
+                        title="按住 1 秒才清空现在这条配方 / 这张战利品表">
                     <span id="resetFill" class="holdfill"></span>
                     <span class="holdlabel" id="resetLabel">清空</span>
                 </button>
@@ -118,12 +118,11 @@
             <div class="adv-head">
                 <h2>解锁进度 <span class="hint">玩家拿到材料后，配方书里解锁这条配方</span></h2>
                 <span style="flex:1"></span>
-                <button id="advSave" class="mini" title="写到 data/&lt;命名空间&gt;/advancements/recipes/… 下面">保存解锁进度</button>
-                <button id="advCopy" class="mini" title="把这段解锁进度 json 复制到剪贴板">复制 json</button>
+                <button id="advSave" class="mini"
+                        title="点一下弹「另存为」自己挑存哪个文件夹；按住 Shift 点 = 直接存到上次挑的位置（没挑过就存默认位置）">使用并保存解锁进度功能</button>
             </div>
             <div class="hint" id="advWhere"></div>
             <div class="hint" id="advState"></div>
-            <pre id="advJson" class="json adv-json"></pre>
         </div>
 
         <div class="panel" id="cookingPanel" hidden>
@@ -157,7 +156,7 @@
                     </select>
                 </label>
                 <label>数量 <input type="number" id="repairXp" min="0" style="width:70px" value="0"></label>
-                <span class="hint">目标里点物品 = 单独选中它；右键能删，按着 X 键点直接删</span>
+                <span class="hint">目标里点物品 = 单独选中它；右键能删，Shift 点直接删</span>
             </div>
         </div>
 
@@ -172,7 +171,7 @@
             <div id="lootPools" class="loot-pools"></div>
             <div class="hint">右边选好物品再点某条掉落就填进去（直接拖过来也行）。左边的类型能改成
                 「其中一种 / 全都给 / 按顺序给」，里面用「＋加一条」加子条目；组里那几行也能点、能拖、能右键。
-                条目之间拖着 = 只把物品挪过去，权重和数量留在原来那行；拖到外面就是丢掉。按着 X 键点 = 只清掉物品，点 × 才是删掉这一条</div>
+                条目之间拖着 = 只把物品挪过去，权重和数量留在原来那行；拖到外面就是丢掉。Shift 点 = 只清掉物品，点 × 才是删掉这一条</div>
         </div>
 
         <div class="panel" id="shapelessPanel" hidden>
@@ -188,28 +187,29 @@
             <button id="helpToggle" class="helpToggle" type="button">▸ 怎么用？</button>
             <ul class="help" id="helpList" hidden>
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
-                <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、备选、数量、反查</li>
-                <li>菜单里的「删除」要按住 1 秒才删；顶上的「清空」也一样，按住 1 秒才清（按着 X 键点一下就直接清）</li>
+                <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、候选、数量、反查搜索</li>
+                <li>菜单里的「删除」要按住 1 秒才删；顶上的「清空」也一样，按住 1 秒才清</li>
                 <li>顶部「＋ 加文件」一个按钮管全部：选文件夹是加数据包/项目目录，选 jar 是加客户端 jar（原版来源）或模组 jar（只读工作区）；模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就「保存到…」另存到文件夹</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；每行的 nbt 框填了就按 <code>forge:nbt</code> 写（配方里要这件物品带这个 nbt），留空就是普通物品</li>
-                <li>「反查」在右键菜单里只有一项：鼠标停在「反查」上，右边会弹出四种——当结果、当材料、战利品、修理台。索引是启动时就在后台建好的，右键基本是秒开；改完保存会在后台重建成新的，不用手动刷。反查窗口能拖到一边，点里面的记录跳过去它也不关，要关点它右上角的 ×</li>
-                <li>「连放」开着时，点格子/掉落就连续填同一个物品；「备选」开着时放进去的是“其中任意一种”材料。两个开关菜单和右边按钮都能开关</li>
-                <li>中键点左边已经有的物品 = 直接开连放（中键连放），不用去右边列表翻；中键点空白处取消，或按住 X 键点左键也能关掉</li>
+                <li>「反查搜索」在右键菜单里只有一项：鼠标停在「反查搜索」上，右边会弹出四种——当结果、当材料、战利品、修理台。索引是启动时就在后台建好的（按工作区分线程读，物品再多也是秒级），右键基本是秒开；改完保存会在后台重建成新的，不用手动刷。反查窗口能拖到一边，点里面的记录跳过去它也不关，要关点它右上角的 ×</li>
+                <li>「连放」开着时，点格子/掉落就连续填同一个物品；「候选」开着时放进去的是“其中任意一种”材料（两个一起开也照样追加，不会只剩连放生效）。两个开关菜单和右边按钮都能开关</li>
+                <li>中键点左边已经有的物品 = 直接开连放（中键连放），不用去右边列表翻；中键点空白处取消</li>
                 <li>格子里有东西时可以直接拖着换位置：拖到空格就挪过去，拖到有东西的格子就对调；松手落在格子缝里也算最近的那一格，不会丢东西；只有真拖出左边这块编辑区才当“丢掉这一格”</li>
+                <li>按住 Shift 点右边的物品 = 不用先选中，直接放进左边选中的那一格（没选格子就找第一个空位）；Shift+点已经放好的物品/掉落 = 直接删掉它，不用先右键再按住删</li>
                 <li>数量的两个办法：滚轮直接调（Shift+滚轮一次十个），或者右键菜单里填数字</li>
                 <li>无形状不用格子：材料一行一项，工匠台的中心格在右边</li>
                 <li>手动从 GitHub 下的安装包可以不放桌面：直接把它拖进这个窗口，按住 1.5 秒就静默覆盖安装</li>
                 <li>「修理台 · 修复规则」：目标格子放要修的东西（或填目标标签），材料在「材料」里一行一项；下面几个数字定每份修多少、几级台子、每份经验</li>
-                <li>修理台目标：右边选好物品再点那个「+」就多添一种；点某个物品就是单独选中它，按着 X 键点只删它一个</li>
+                <li>修理台目标：右边选好物品再点那个「+」就多添一种；点某个物品就是单独选中它，Shift 点它只删它一个</li>
                 <li>战利品表：点中一条掉落，它下面就铺开条件和 nbt（随机概率、被炸后还在、玩家击杀、精准采集……），池子也能挂条件；没点中的条目只用「条件 1 / 附加 2」小标提醒。「其中一种」是按顺序取第一个条件满足的，不是随机挑</li>
                 <li>战利品表：每条左边的类型能改成「其中一种 / 全都给 / 按顺序给」，里面用「＋加一条」加子条目；组里那几行也能点、能拖、能右键</li>
                 <li>右边「生成的 json」平时只读，点「编写」能直接改，改完点「应用」就按这段 json 重画界面（写错了会提示，不会动你正在改的内容）</li>
-                <li>按着 X 键点格子/产物/材料行 = 直接清掉那一个，不用先选中（按着 X 时光标变叉，鼠标底下那格描红，看准了再点）；战利品表里按着 X 点某条掉落只清掉它的物品，这一条还留着</li>
+                <li>Shift 点格子/产物/材料行/某条掉落 = 直接清掉那一个，不用先选中；战利品表里 Shift 点某条掉落只清掉它的物品，这一条还留着</li>
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
                 <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
-                <li>编辑配方时下面有「解锁进度」：玩家拿到材料后，配方书里解锁这条配方。点「保存解锁进度」写到 data/&lt;命名空间&gt;/advancements/recipes/…（不进配方库；已存在会先提示，再点一次才覆盖）</li>
-                <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查（四种）；左边那个列表只用来点选，不用右键</li>
+                <li>编辑配方时下面有「解锁进度」：玩家拿到材料后，配方书里解锁这条配方。点「使用并保存解锁进度功能」会弹「另存为」自己挑位置（想单独放一个文件夹就挑它），按住 Shift 点就是直接存到上次挑的位置；已存在会再问一次，不进配方库</li>
+                <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查搜索（四种）；左边那个列表只用来点选，不用右键</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
                 <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制 / 保存到… 不写工作区</li>
             </ul>
@@ -223,8 +223,8 @@
                 <div class="chips" id="chips"></div>
                 <div class="chips" id="pickTools">
                     <span class="modeTag" title="下面这两个是开关，点亮才生效；上面那排是筛选分类">模式</span>
-                    <button id="altMode" class="modeBtn" title="开着的时候，放进去的是给这一格再加一种“任意一种”材料">
-                        备选
+                    <button id="altMode" class="modeBtn" title="候选：开着的时候，放进去的是给这一格再加一种“任意一种”材料（和连放一起开也照样追加）">
+                        候选
                     </button>
                     <button id="brushMode" class="modeBtn" title="连放：开着时点格子/掉落连续填同一个物品（中键点物品 = 直接开连放）">
                         连放
@@ -259,6 +259,10 @@
                 </button>
             </div>
             <div class="hint" id="fileHint" style="margin-top:6px"></div>
+            <label class="adv-show" title="只是让你核对生成出来的解锁进度，不影响保存">
+                <input type="checkbox" id="advJsonToggle"> 显示解锁进度 json
+            </label>
+            <pre id="advJson" class="json adv-json" hidden></pre>
         </div>
     </div>
 </section>
@@ -327,10 +331,10 @@
 </div>
 <div id="itemMenu" class="item-menu" hidden>
     <div class="menu-head" id="menuHead"></div>
-    <div class="menu-row hold" id="menuDelete" title="按住 1 秒才删得掉；嫌慢就按着 X 键点那件物品">
+    <div class="menu-row hold" id="menuDelete" title="按住 1 秒才删得掉；嫌慢就按住 Shift 点那件物品">
         <span class="menu-fill" id="menuHoldFill"></span>
         <span class="menu-label">删除</span>
-        <span class="menu-kbd" id="menuDeleteHint">X 点删</span>
+        <span class="menu-kbd" id="menuDeleteHint">Shift 点删</span>
     </div>
     <div class="menu-row" id="menuCopy" title="把物品和数量一起复制下来，再去别的格子粘贴">
         <span class="menu-label">复制</span>
@@ -346,9 +350,9 @@
         <span class="menu-label">连放</span>
         <span class="menu-kbd">中键连放</span>
     </div>
-    <div class="menu-row" id="menuAlt" title="开关：放进去的是“任意一种”材料">
+    <div class="menu-row" id="menuAlt" title="开关：放进去的是“任意一种”材料（候选）">
         <span class="menu-check" id="menuAltMark"></span>
-        <span class="menu-label">备选</span>
+        <span class="menu-label">候选</span>
         <span class="menu-kbd">任意一种</span>
     </div>
     <div class="menu-row" id="menuCountRow">
@@ -357,8 +361,8 @@
         <span class="menu-kbd" id="menuCountHint">滚轮调数</span>
     </div>
     <div class="menu-sep" id="menuSep2"></div>
-    <div class="menu-row has-sub" id="menuSniff" title="看这件物品被哪些配方/战利品表/修理台用到；鼠标停一下看四种">
-        <span class="menu-label">反查</span>
+    <div class="menu-row has-sub" id="menuSniff" title="搜索这件物品被哪些配方/战利品表/修理台用到；鼠标停一下看四种">
+        <span class="menu-label">反查搜索</span>
         <span class="menu-kbd">▸ 四种</span>
     </div>
     <div class="menu-sub" id="sniffSub" hidden>
@@ -391,8 +395,8 @@
         <span class="menu-kbd">Ctrl+V</span>
     </div>
     <div class="menu-sep"></div>
-    <div class="menu-row has-sub" id="libSniff" title="看谁用它 / 哪张表会掉它；鼠标停一下看四种">
-        <span class="menu-label">反查</span>
+    <div class="menu-row has-sub" id="libSniff" title="搜索谁用它 / 哪张表会掉它；鼠标停一下看四种">
+        <span class="menu-label">反查搜索</span>
         <span class="menu-kbd">▸ 四种</span>
     </div>
     <div class="menu-sub" id="libSniffSub" hidden>
@@ -404,7 +408,7 @@
 </div>
 <div id="sniffPanel" class="sniff-panel" hidden>
     <div class="sniff-head" id="sniffHead" title="按住这里能拖动这个窗口">
-        <span id="sniffTitle">反查</span>
+        <span id="sniffTitle">反查搜索</span>
         <button id="sniffClose" class="mini" title="关掉">×</button>
     </div>
     <div id="sniffBody" class="sniff-body"></div>

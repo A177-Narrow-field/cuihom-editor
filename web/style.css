@@ -958,6 +958,27 @@ input[type="number"] { width: 64px; }
 
 .loot-group.sub .num { font-size: 11px; }
 
+/* 工作区里的模组那一层：比类型组醒目一点，缩进半层 */
+.loot-group.mod {
+    margin-top: 8px;
+    margin-left: 10px;
+    padding: 6px 8px;
+    border-left: 2px solid #3d4657;
+    border-radius: 4px;
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.loot-group.mod.open { border-left-color: #5a6478; }
+.loot-group.mod:hover { border-left-color: var(--accent); color: var(--text); }
+
+/* 模组里面的类型组再往右收一点，看得出是「工作区 → 模组 → 箱子/实体 → 表」 */
+.loot-group.sub[data-depth="2"] {
+    margin-left: 26px;
+    font-size: 12px;
+}
+
 /* 大块展开后里面的行也往里收一点，看得出从属关系 */
 .loot-group.top.open + .recipe-row,
 .loot-rows.inside .recipe-row { margin-left: 6px; }
@@ -1183,7 +1204,7 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .item[draggable="true"] { cursor: grab; }
 
-/* 备选 / 连放是开关，和上面那排筛选分开：圆头、带小灯，点亮是暖金色 */
+/* 候选 / 连放是开关，和上面那排筛选分开：圆头、带小灯，点亮是暖金色 */
 #pickTools {
     flex-wrap: nowrap;
     align-items: center;
@@ -1273,7 +1294,7 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .pick-chip button:hover { color: var(--bad); }
 
-/* 「已选：xxx」挤在备选/连放那行里，高度不能变，长了就省略号 */
+/* 「已选：xxx」挤在候选/连放那行里，高度不能变，长了就省略号 */
 #brushHint {
     min-width: 0;
     flex: 1 1 auto;
@@ -1691,6 +1712,17 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     font-size: 11px;
 }
 
+/* 右栏最下面「显示解锁进度 json」：默认不勾，只给想核对的人看 */
+.adv-show {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: var(--dim);
+    cursor: pointer;
+}
+
 /* 「＋ 加文件」点开的小菜单：文件夹 / jar */.add-menu {
     position: fixed;
     z-index: 70;
@@ -1786,7 +1818,7 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
 .item-menu .menu-row.has-sub { cursor: default; }
 .item-menu .menu-row.has-sub .menu-kbd { color: var(--accent); }
 
-/* 「反查」右边那四种：鼠标停在「反查」上才弹出来 */
+/* 「反查搜索」右边那四种：鼠标停在上面才弹出来 */
 .item-menu .menu-sub {
     position: absolute;
     z-index: 3;
