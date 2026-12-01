@@ -54,6 +54,25 @@ header .stats {
 
 header .spacer { flex: 1; }
 
+/* 点了就干活的那些行：Shift 点等于“删”，别让它顺手把字选中（看着像选中了别的什么） */
+.shapeless-row,
+.cand-row,
+.loot-row,
+.loot-kid-line,
+.loot-pool-head,
+#itemList .item,
+.recipe-row,
+.loot-head,
+.cand-head {
+    user-select: none;
+}
+
+/* 输入框里的字照样能拖选、Ctrl+A，别被上面那些“不让选字”的行带掉 */
+input,
+textarea {
+    user-select: text;
+}
+
 /* 顶栏按钮不换行、不被挤扁：窗口窄的时候宁可让提示文字先缩 */
 header button { white-space: nowrap; flex: none; }
 

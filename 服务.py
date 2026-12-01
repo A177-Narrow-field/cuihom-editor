@@ -724,23 +724,25 @@ class Editor:
                 continue
             结果集 = set()
             _收结果值(data, 结果集)
-            # 修理台的 target 就是"被修的那个物品"，按结果算
+            # 修理台是“拿材料修东西”，不是“拿材料做个新东西出来”：它的目标、材料只进「修理台」那一类，
+            # 别再混进「当结果 / 当材料」里（不然查一种材料的用处，会冒出一堆修理台模板）
             是修理 = str(data.get("type") or "") == "cuihom:repair"
-            if 是修理:
-                _收物品值(data.get("target"), 结果集)
+            目标集 = set()
             材料 = set()
             剩余 = dict((k, v) for k, v in data.items() if k not in ("result", "results"))
             _收物品值(剩余, 材料)
+            if 是修理:
+                结果集 = set()
+                _收物品值(data.get("target"), 目标集)
+                for 名字 in 目标集:
+                    索引["repair_target"].setdefault(名字, []).append(row)
+                for 名字 in 材料 - 目标集:
+                    索引["repair_material"].setdefault(名字, []).append(row)
+                continue
             for 名字 in 结果集:
                 索引["result"].setdefault(名字, []).append(row)
             for 名字 in 材料 - 结果集:
                 索引["ingredient"].setdefault(名字, []).append(row)
-            # 修理台单独归档：目标 / 材料分开，反查时两种一起给
-            if 是修理:
-                for 名字 in 结果集:
-                    索引["repair_target"].setdefault(名字, []).append(row)
-                for 名字 in 材料:
-                    索引["repair_material"].setdefault(名字, []).append(row)
         for 桶 in 索引.values():
             for 名字 in list(桶.keys()):
                 桶[名字] = _去重(桶[名字])
