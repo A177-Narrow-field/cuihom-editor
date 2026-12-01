@@ -10,6 +10,8 @@
     var 本击X = false;
     var X标的 = null;
     var 鼠位 = { x: 0, y: 0 };
+    // 方向键 / WASD 管哪一块：格子 / 掉落 / 候选 / 物品表（配方库、战利品库按页签算）
+    var 焦点 = { 区: '格子' };
 
     function 是X键(event) { return event.key === 'x'; }
     function X能按() {
@@ -1559,6 +1561,7 @@
                 $('banner').textContent = '先点一条掉落，或者点「加池子」加一张';
                 return false;
             }
+            焦点.区 = '掉落';
             return 放置到掉落(state.lootSel.pool, state.lootSel.entry, id, state.lootSel.child);
         }
         var sel = 候选目标();
@@ -1570,6 +1573,7 @@
             $('banner').textContent = '左边没有空位了：先点一个格子再 Shift 点物品';
             return false;
         }
+        焦点.区 = '格子';
         state.data.sel = { kind: sel.kind, index: sel.index };
         assign(id, state.altMode);
         renderAll();
@@ -1653,6 +1657,223 @@
             selectTarget('cell', 目标);
         }
         return true;
+    }
+
+    // 上下左右挪右边物品列表里高亮的那一件（只改高亮，不重画整张表）
+    function 挪选品(方向) {
+        var 行们 = document.querySelectorAll('#itemList .item');
+        if (!行们.length) {
+            return false;
+        }
+        var 现在 = -1;
+        for (var i = 0; i < 行们.length; i++) {
+            if (行们[i].getAttribute('data-id') === state.选品) {
+                现在 = i;
+                break;
+            }
+        }
+        var 步 = (方向 === 'up' || 方向 === 'left') ? -1 : 1;
+        var 目标 = 现在 < 0 ? 0 : 现在 + 步;
+        if (目标 < 0 || 目标 >= 行们.length) {
+            return false;
+        }
+        var id = 行们[目标].getAttribute('data-id');
+        if (state.brushMode) {
+            // 连放开着时，方向键就是换“连放的那一件”，和点一行一个意思
+            state.brush = id;
+        } else {
+            state.选品 = id;
+            state.brush = null;
+        }
+        刷选品高亮();
+        renderTools();
+        行们[目标].scrollIntoView({ block: 'nearest' });
+        $('banner').textContent = state.brushMode
+            ? '连放：' + displayName(id) + '，点格子/掉落就填它'
+            : '已选：' + displayName(id) + '，点左边的格子放进去';
+        return true;
+    }
+
+    // 候选栏：上下挪选中的那一种
+    function 挪候选(方向) {
+        var sel = 候选目标();
+        if (!sel || $('candPanel').hidden) {
+            return false;
+        }
+        var 行们 = document.querySelectorAll('#candList .cand-row');
+        if (!行们.length) {
+            return false;
+        }
+        var 项 = state.选中项;
+        var 现在 = 项 && 项.kind === sel.kind && 项.index === sel.index ? 项.alt : -1;
+        var 步 = (方向 === 'up' || 方向 === 'left') ? -1 : 1;
+        var 目标 = 现在 < 0 ? 0 : 现在 + 步;
+        if (目标 < 0 || 目标 >= 行们.length) {
+            return false;
+        }
+        选物品项(sel.kind, sel.index, 目标);
+        var cell = cellAt(sel.kind, sel.index);
+        if (cell && cell.items && cell.items[目标]) {
+            $('banner').textContent = '选中候选：' + displayName(cell.items[目标]);
+        }
+        return true;
+    }
+
+    // 选中了掉落以后，把那一行滚进看得见的地方
+    function 滚到掉落() {
+        var 选 = state.lootSel;
+        if (!选) {
+            return;
+        }
+        var 池 = document.querySelector('#lootPools .loot-pool[data-pool="' + 选.pool + '"]');
+        var 行 = 池 && 池.querySelector('.loot-row[data-entry="' + 选.entry + '"]');
+        if (行) {
+            行.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    // 战利品编辑：上下挪选中的那条掉落（跨池也能走；组里选中的子条目先在本组里走）
+    function 挪掉落(方向) {
+        var 模型 = lootEdit.model;
+        if (!isLootMode() || !模型 || !模型.pools) {
+            return false;
+        }
+        var 步 = (方向 === 'up' || 方向 === 'left') ? -1 : 1;
+        var 现在 = state.lootSel;
+        if (!现在) {
+            var 首 = 模型.pools[0] && 模型.pools[0].entries;
+            if (!首 || !首.length) {
+                return false;
+            }
+            state.lootSel = { pool: 0, entry: 0 };
+            renderLootEdit();
+            updateJson();
+            滚到掉落();
+            return true;
+        }
+        var 池 = 模型.pools[现在.pool];
+        var 条们 = (池 && 池.entries) || [];
+        var 有子 = 现在.child !== undefined && 现在.child !== null;
+        if (有子) {
+            var 条 = 条们[现在.entry];
+            var 子们 = (条 && 条.children) || [];
+            var 新子 = 现在.child + 步;
+            if (新子 >= 0 && 新子 < 子们.length) {
+                state.lootSel = { pool: 现在.pool, entry: 现在.entry, child: 新子 };
+                renderLootEdit();
+                updateJson();
+                滚到掉落();
+                return true;
+            }
+        }
+        var 新行 = 现在.entry + 步;
+        if (新行 >= 0 && 新行 < 条们.length) {
+            state.lootSel = { pool: 现在.pool, entry: 新行 };
+            renderLootEdit();
+            updateJson();
+            滚到掉落();
+            return true;
+        }
+        // 这一池到头了：跳上一池 / 下一池里第一个有东西的
+        var 新池 = 现在.pool + 步;
+        while (新池 >= 0 && 新池 < 模型.pools.length &&
+               !((模型.pools[新池] && 模型.pools[新池].entries) || []).length) {
+            新池 += 步;
+        }
+        if (新池 < 0 || 新池 >= 模型.pools.length) {
+            return false;
+        }
+        var 目标条们 = 模型.pools[新池].entries;
+        state.lootSel = { pool: 新池, entry: 步 > 0 ? 0 : 目标条们.length - 1 };
+        renderLootEdit();
+        updateJson();
+        滚到掉落();
+        return true;
+    }
+
+    // 战利品库列表里给当前预览那一行加个选中底（列表一般不重画，只换这个 class）
+    function 标战利品行(行) {
+        var 列表 = $('lootList');
+        if (!列表) {
+            return;
+        }
+        Array.prototype.forEach.call(列表.querySelectorAll('.recipe-row.sel'), function (老) {
+            老.classList.remove('sel');
+        });
+        if (行) {
+            行.classList.add('sel');
+            行.scrollIntoView({ block: 'nearest' });
+        }
+    }
+
+    // 配方库 / 战利品库：上下挪选中的那一行，右边预览跟着换，跟用鼠标点一下一样
+    function 挪库列表(方向, 列表id, 种类) {
+        var 列表 = $(列表id);
+        if (!列表) {
+            return false;
+        }
+        var 行们 = 列表.querySelectorAll('.recipe-row');
+        if (!行们.length) {
+            return false;
+        }
+        var 现在 = -1;
+        for (var i = 0; i < 行们.length; i++) {
+            if (行们[i].classList.contains('sel')) {
+                现在 = i;
+                break;
+            }
+        }
+        var 步 = (方向 === 'up' || 方向 === 'left') ? -1 : 1;
+        var 目标 = 现在 < 0 ? 0 : 现在 + 步;
+        if (目标 < 0 || 目标 >= 行们.length) {
+            return false;
+        }
+        var 行 = 行们[目标];
+        if (种类 === '配方') {
+            // 不重画整张表（配方库「全部」可能有几千行），只把选中那一行标出来
+            openRecipe(行.getAttribute('data-src'), 行.getAttribute('data-id'),
+                undefined, undefined, true);
+            Array.prototype.forEach.call(行们, function (r) {
+                r.classList.remove('sel');
+            });
+            行.classList.add('sel');
+            行.scrollIntoView({ block: 'nearest' });
+            return true;
+        }
+        var 存 = 列表.scrollTop;
+        var id = 行.getAttribute('data-id');
+        var src = 行.getAttribute('data-src');
+        var 全 = loot.list.filter(function (one) {
+            return one.id === id && one.src === src;
+        })[0];
+        openLootPreview(全 || {
+            src: src, id: id,
+            rel: 行.getAttribute('data-rel'),
+            root: 行.getAttribute('data-root')
+        });
+        列表.scrollTop = 存;
+        标战利品行(行);
+        return true;
+    }
+
+    // 现在方向键该管哪一块：看得见的那一页说了算，编辑页里按最后一次点的地方
+    function 当前区() {
+        if (!$('viewBrowse').hidden) {
+            return '配方库';
+        }
+        if (!$('viewLoot').hidden) {
+            return '战利品库';
+        }
+        if (isLootMode()) {
+            return 焦点.区 === '物品表' ? '物品表' : '掉落';
+        }
+        if (焦点.区 === '掉落') {
+            return '格子';
+        }
+        if (焦点.区 === '候选' && $('candPanel').hidden) {
+            return '格子';
+        }
+        return 焦点.区;
     }
 
     // 没选格子时 Shift 点物品：自己找第一个空位（无形状就补一行新材料）
@@ -2438,10 +2659,12 @@
         return 最 || 'cuihom';
     }
 
-    function openRecipe(src, id, rel, root) {
+    function openRecipe(src, id, rel, root, 不重画) {
         state.browse.src = src;
         state.browse.id = id;
-        renderRecipeList();
+        if (!不重画) {
+            renderRecipeList();
+        }
         getJson('/api/recipe?src=' + encodeURIComponent(src) + '&id=' + encodeURIComponent(id) +
                 (rel ? '&rel=' + encodeURIComponent(rel) : '') +
                 (root ? '&root=' + encodeURIComponent(root) : ''))
@@ -2486,6 +2709,7 @@
             state.lootActive = true;
             state.lootMode = mode;
             state.lootSel = null;
+            焦点.区 = '掉落';
             准备战利品模型(mode);
             $('name').value = lootEdit.name;
             $('name').dataset.loot = '1';
@@ -2494,6 +2718,9 @@
         }
         state.lootActive = false;
         state.lootMode = '';
+        if (焦点.区 === '掉落') {
+            焦点.区 = '格子';
+        }
         delete $('name').dataset.loot;
         $('name').value = state.data.name;
         if (state.data.mode === mode) {
@@ -2570,6 +2797,7 @@
             if (!slot) {
                 return;
             }
+            焦点.区 = '格子';
             var kind = slot.getAttribute('data-kind');
             var index = slot.getAttribute('data-index');
             var target = kind === 'center' ? 0 : parseInt(index, 10);
@@ -2652,6 +2880,7 @@
             if (!slot) {
                 return;
             }
+            焦点.区 = '格子';
             var index = parseInt(slot.getAttribute('data-index'), 10);
             if (要删点击(event)) {
                 if (cellFilled('out', index)) {
@@ -2678,6 +2907,7 @@
         }, { passive: false });
 
         $('centerSlot').addEventListener('click', function (event) {
+            焦点.区 = '格子';
             if (要删点击(event)) {
                 if (cellFilled('center', 0)) {
                     clearTarget('center', 0);
@@ -2713,6 +2943,7 @@
             if (!row) {
                 return;
             }
+            焦点.区 = '格子';
             var index = parseInt(row.getAttribute('data-index'), 10);
             if (要删点击(event)) {
                 // 无序材料是列表，Shift+点直接把这一项删掉
@@ -2779,6 +3010,7 @@
             if (!row || !sel || !document.contains(row)) {
                 return;
             }
+            焦点.区 = '候选';
             var i = parseInt(row.getAttribute('data-alt'), 10);
             if (要删点击(event) || event.target.closest('[data-del]')) {
                 删候选(i);
@@ -3058,6 +3290,7 @@
             if (!row) {
                 return;
             }
+            焦点.区 = '物品表';
             var id = row.getAttribute('data-id');
             // 按住 Shift 点物品 = 直接放进左边正在编的那一格，省掉"先选中、再点格子"两步
             if (event.shiftKey) {
@@ -3300,6 +3533,7 @@
             }
             var row = event.target.closest('.recipe-row');
             if (row) {
+                焦点.区 = '配方库';
                 openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
             }
         });
@@ -3355,6 +3589,7 @@
             }
             var row = event.target.closest('.recipe-row');
             if (row) {
+                焦点.区 = '战利品库';
                 var id = row.getAttribute('data-id');
                 var src = row.getAttribute('data-src');
                 // 用列表里那条完整数据（带 type / pools），别只拼个 id 出来
@@ -3367,6 +3602,7 @@
                     rel: row.getAttribute('data-rel'),
                     root: row.getAttribute('data-root')
                 });
+                标战利品行(row);
             }
         });
         $('loadLoot').addEventListener('click', loadLootIntoEditor);
@@ -3410,13 +3646,15 @@
         $('lootFolder').addEventListener('input', function () {
             $('lootWhere').textContent = '存到 ' + 战利品位置();
         });
-        $('lootPools').addEventListener('click', function (event) {            if (!isLootMode() || !lootEdit.model) {
+        $('lootPools').addEventListener('click', function (event) {
+            if (!isLootMode() || !lootEdit.model) {
                 return;
             }
             var poolNode = event.target.closest('.loot-pool');
             if (!poolNode) {
                 return;
             }
+            焦点.区 = '掉落';
             var poolIndex = parseInt(poolNode.getAttribute('data-pool'), 10);
             var pool = lootEdit.model.pools[poolIndex];
             if (!pool) {
@@ -4040,7 +4278,7 @@
             }
         });
 
-        // 方向键 / WASD 挪选中的那一格：网格按行列走，材料行上下走，烹饪 / 锻造 / 产物按一排左右走
+        // 方向键 / WASD 挪选中的那一格（还有掉落、候选、物品列表、两个库的列表）
         document.addEventListener('keydown', function (event) {
             if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
                 return;
@@ -4049,19 +4287,34 @@
             if (!方向) {
                 return;
             }
-            // 打字时方向键和字母还是给输入框用；菜单开着、人在配方库/战利品库也都不动左边
+            // 打字时方向键和字母还是给输入框用；菜单开着就不动后面的东西
             var 活 = document.activeElement;
             if (活 && 活.closest && 活.closest('input, textarea, select, [contenteditable]')) {
                 return;
             }
-            if ($('viewEdit').hidden || !$('itemMenu').hidden || !$('libMenu').hidden) {
+            if (!$('itemMenu').hidden || !$('libMenu').hidden) {
                 return;
             }
             // 弹着「文件已存在」那种框时，方向键不该去动后面的格子
             if (document.querySelector('#modal:not([hidden]), #quitModal:not([hidden])')) {
                 return;
             }
-            if (挪选中框(方向)) {
+            var 区 = 当前区();
+            var 管了 = false;
+            if (区 === '配方库') {
+                管了 = 挪库列表(方向, 'recipeList', '配方');
+            } else if (区 === '战利品库') {
+                管了 = 挪库列表(方向, 'lootList', '战利品');
+            } else if (区 === '掉落') {
+                管了 = 挪掉落(方向) || 挪选中框(方向);
+            } else if (区 === '候选') {
+                管了 = 挪候选(方向);
+            } else if (区 === '物品表') {
+                管了 = 挪选品(方向);
+            } else {
+                管了 = 挪选中框(方向);
+            }
+            if (管了) {
                 event.preventDefault();
             }
         });
@@ -4895,6 +5148,7 @@
         state.lootActive = true;
         state.lootMode = mode;
         state.lootSel = null;
+        焦点.区 = '掉落';
         $('name').value = lootEdit.name;
         $('name').dataset.loot = '1';
         goEditTab();
@@ -6678,6 +6932,7 @@
         state.lootActive = false;
         state.lootMode = '';
         state.lootSel = null;
+        焦点.区 = '格子';
         // 原版配方只读：rel 留空，保存时会当成新建写到工作区里
         state.source = { src: src || 'project', id: id, rel: rel || '', root: root || '' };
         state.nameAuto = false;
