@@ -38,8 +38,8 @@
         tagMap: new Map(),
         namespaces: [],
         recipes: [],
-        // 配方库 / 战利品库里点中的那一行：Ctrl+C 复制它，Ctrl+V 贴到编辑页
-        库选中: null,
+        // 配方库 / 战利品库右面板里点中一件物品：记下来，Ctrl+C 就复制它
+        预览物品: null,
         workspaces: [],
         filter: { text: '', ns: 'all' },
             browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
@@ -125,6 +125,7 @@
         }
         function 框(id, index, clickable) {
             return '<i' + (clickable ? ' data-alt="' + index + '"' : '') +
+                ' data-item="' + esc(id) + '"' +
                 ' title="' + esc(displayName(id)) + '">' + iconMark(id) + '</i>';
         }
         var html;
@@ -202,6 +203,10 @@
         }
         if (opts.index !== undefined && opts.index !== null) {
             attrs.push('data-index="' + opts.index + '"');
+        }
+        // 预览里的槽记下里面是哪些物品：右键能复制 / 反查
+        if (items.length) {
+            attrs.push('data-item="' + esc(items.join('|')) + '"');
         }
         var title = first ? displayName(first) + ' ×' + (cell.count || 1) : '';
         if (items.length > 1) {
@@ -2450,19 +2455,18 @@
             var 目 = 菜单目标(event.target);
             if (!目) {
                 关闭菜单();
-                关闭库菜单();
+                关闭预览菜单();
                 return;
             }
-            if (目.来源 === '库') {
-                开库菜单(event, 目);
+            if (目.来源 === '预览') {
+                state.预览物品 = { id: 目.id };
+                开预览菜单(event, 目);
                 return;
             }
             开物品菜单(event, 目);
         });
-        $('libLoad').addEventListener('click', 库载入);
         $('libCopyItem').addEventListener('click', 库复制物品);
         $('libPasteItem').addEventListener('click', 库粘贴物品);
-        $('libCopy').addEventListener('click', 库复制);
         $('libSniff').addEventListener('mouseenter', 摆库反查子菜单);
         $('libMenu').addEventListener('mouseleave', function () {
             $('libSniffSub').hidden = true;
@@ -2474,7 +2478,6 @@
             }
             库反查(行.getAttribute('data-libsniff'));
         });
-        $('libDelete').addEventListener('click', 库删除);
         $('menuDelete').addEventListener('pointerdown', 按住删除开始);
         window.addEventListener('pointerup', 按住删除结束);
         window.addEventListener('pointercancel', 按住删除结束);
@@ -2524,7 +2527,7 @@
                 关闭菜单();
             }
             if (!event.target.closest('#libMenu')) {
-                关闭库菜单();
+                关闭预览菜单();
             }
             if (!event.target.closest('#addMenu, #pickWorkspace')) {
                 加文件菜单(false);
@@ -2532,7 +2535,7 @@
         }, true);
         window.addEventListener('resize', function () {
             关闭菜单();
-            关闭库菜单();
+            关闭预览菜单();
         });
         window.addEventListener('scroll', function (event) {
             var 目标 = event.target;
@@ -2540,7 +2543,7 @@
                 return;
             }
             关闭菜单();
-            关闭库菜单();
+            关闭预览菜单();
         }, true);
         // 中键点左边已经放好的物品：直接拿它当连放，省得去右边列表里翻
         document.addEventListener('auxclick', function (event) {
@@ -2832,7 +2835,6 @@
             }
             var row = event.target.closest('.recipe-row');
             if (row) {
-                state.库选中 = 库整行(row);
                 openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
             }
         });
@@ -2894,7 +2896,6 @@
                 var full = loot.list.filter(function (one) {
                     return one.id === id && one.src === src;
                 })[0];
-                state.库选中 = full ? { 库: 'loot', row: full } : null;
                 openLootPreview(full || {
                     src: src,
                     id: id,
@@ -2904,6 +2905,30 @@
             }
         });
         $('loadLoot').addEventListener('click', loadLootIntoEditor);
+        // 右面板预览里点一下物品 = 选中它（右键也有菜单）
+        function 预览点选(event) {
+            var 物 = event.target.closest('[data-item]');
+            if (!物) {
+                return;
+            }
+            var 件们 = String(物.getAttribute('data-item') || '').split('|')
+                .filter(function (one) { return !!one; });
+            var 小框 = event.target.closest('i[data-alt]');
+            if (小框 && 件们.length > 1) {
+                var 号 = parseInt(小框.getAttribute('data-alt'), 10);
+                if (件们[号]) {
+                    件们 = [件们[号]];
+                }
+            }
+            if (!件们.length) {
+                return;
+            }
+            state.预览物品 = { id: 件们[0] };
+            $('banner').textContent = '选中：' + displayName(件们[0]) +
+                '（Ctrl+C 复制，右键更多）';
+        }
+        $('recipePreview').addEventListener('click', 预览点选);
+        $('lootPreview').addEventListener('click', 预览点选);
         $('copyLoot').addEventListener('click', function () {
             copyText($('lootJson').textContent);
         });
@@ -3498,12 +3523,12 @@
             if (选字) {
                 return;
             }
-            // 在配方库 / 战利品库里：Ctrl+C 复制这一行的物品，Ctrl+V 贴到编辑页
-            var 库选 = 当前库行();
-            if (库选) {
+            // 在配方库 / 战利品库里选中了右面板某件物品：Ctrl+C 复制它，Ctrl+V 贴到编辑页
+            var 预览物 = 当前预览物品();
+            if (预览物) {
                 event.preventDefault();
                 if (键 === 'c') {
-                    复制库行(库选);
+                    复制预览物品(预览物);
                 } else {
                     粘贴到编辑页();
                 }
@@ -3533,7 +3558,7 @@
                 关闭菜单();
             }
             if (!$('libMenu').hidden) {
-                关闭库菜单();
+                关闭预览菜单();
             }
             if (!$('sniffPanel').hidden) {
                 关闭嗅探();
@@ -4253,7 +4278,12 @@
                 概率html = '<span class="loot-pct">' + 概率字(pct) + '</span>';
             }
         }
-        var html = '<div class="loot-row" data-depth="' + (depth || 0) + '">' + icon +
+        var 条目物品 = '';
+        if ((kind === 'minecraft:item' || kind === 'minecraft:tag') && entry.name) {
+            条目物品 = kind === 'minecraft:tag' ? '#' + entry.name : entry.name;
+        }
+        var html = '<div class="loot-row" data-depth="' + (depth || 0) + '"' +
+            (条目物品 ? ' data-item="' + esc(条目物品) + '"' : '') + '>' + icon +
             '<span class="loot-name">' + esc(name) + '</span>' +
             (bits.length ? '<span class="loot-bits">' + esc(bits.join(' · ')) + '</span>' : '') +
             概率html + '</div>';
@@ -5053,28 +5083,14 @@
         return 条;
     }
 
-    // 列表里那一行对应的完整数据（带 result / result_item）
-    function 库整行(节点) {
-        var 是战利品 = !!节点.closest('#lootList');
-        var id = 节点.getAttribute('data-id');
-        var src = 节点.getAttribute('data-src');
-        var 列表 = 是战利品 ? loot.list : state.recipes;
-        for (var i = 0; i < 列表.length; i++) {
-            if (列表[i].id === id && 列表[i].src === src) {
-                return { 库: 是战利品 ? 'loot' : 'recipe', row: 列表[i] };
-            }
-        }
-        return null;
-    }
-
-    // 现在露出来的那个库里的选中行（Ctrl+C / Ctrl+V 用）
-    function 当前库行() {
-        var 选 = state.库选中;
-        if (!选) {
+    // 露出来的那个库右面板里选中的物品（Ctrl+C / Ctrl+V 用）
+    function 当前预览物品() {
+        var 物 = state.预览物品;
+        if (!物) {
             return null;
         }
-        var 视图 = 选.库 === 'loot' ? $('viewLoot') : $('viewBrowse');
-        return 视图 && !视图.hidden ? 选 : null;
+        var 在库里 = (!$('viewBrowse').hidden) || (!$('viewLoot').hidden);
+        return 在库里 ? 物 : null;
     }
 
     // 右键点在哪儿？认格子 / 产物 / 材料行 / 战利品条目 / 右边物品列表
@@ -5084,11 +5100,24 @@
         if (el.closest('input, select, textarea')) {
             return null;
         }
-        // 配方库 / 战利品库里的行：右键给“载入、复制、粘贴、反查、删文件”
-        var 库行 = el.closest('.recipe-row');
-        if (库行 && (库行.closest('#recipeList') || 库行.closest('#lootList'))) {
-            var 整 = 库整行(库行);
-            return 整 ? { 来源: '库', 库: 整.库, row: 整.row } : null;
+        // 配方库 / 战利品库右面板里的具体物品：右键给「复制 / 反查」，左边列表不给右键
+        if (el.closest('#recipePreview, #lootPreview')) {
+            var 物节点 = el.closest('[data-item]');
+            if (!物节点) {
+                return null;
+            }
+            var 件们 = String(物节点.getAttribute('data-item') || '').split('|')
+                .filter(function (one) { return !!one; });
+            var 小框 = el.closest('i[data-alt]');
+            if (小框 && 件们.length > 1) {
+                var 框号 = parseInt(小框.getAttribute('data-alt'), 10);
+                if (件们[框号]) {
+                    件们 = [件们[框号]];
+                }
+            }
+            var 物id = 件们[0];
+            return 物id ? { 来源: '预览', id: 物id, 名: displayName(物id),
+                label: displayName(物id) } : null;
         }
         var 行 = el.closest('.loot-row[data-entry]');
         if (行 && isLootMode() && lootEdit.model) {
@@ -5271,30 +5300,27 @@
         菜单.目标 = null;
     }
 
-    // ==================== 两个库的右键菜单 ====================
-    // 跟编辑页那边的物品菜单一套：载入、复制物品、粘贴到编辑页、复制 json、反查（四种）、删文件
+    // ==================== 库右面板上那件物品的右键菜单 ====================
+    // 只对右面板预览里的具体物品生效（复制物品、粘贴到编辑页、反查四种），左边列表不给右键
 
-    var 库菜单 = { 目标: null, 点: null };
+    var 预览菜单 = { 目标: null, 点: null };
 
-    function 关闭库菜单() {
+    function 关闭预览菜单() {
         $('libMenu').hidden = true;
         $('libSniffSub').hidden = true;
-        库菜单.目标 = null;
+        预览菜单.目标 = null;
     }
 
-    function 开库菜单(事件, 目) {
+    function 开预览菜单(事件, 目) {
         关闭菜单();
-        关闭库菜单();
-        库菜单.目标 = 目;
-        库菜单.点 = { x: 事件.clientX, y: 事件.clientY };
-        var 行 = 目.row;
-        $('libMenuHead').textContent = 行.id + (行.src === 'vanilla' ? '（原版只读）' : '');
-        $('libCopyItem').hidden = !行物品(行);
+        关闭预览菜单();
+        预览菜单.目标 = 目;
+        预览菜单.点 = { x: 事件.clientX, y: 事件.clientY };
+        $('libMenuHead').textContent = 目.label || 目.id;
+        $('libCopyItem').hidden = !目.id;
         $('libPasteItem').hidden = !state.剪贴;
-        $('libSniff').hidden = !行物品(行);
+        $('libSniff').hidden = !目.id;
         $('libSniffSub').hidden = true;
-        $('libDelete').hidden = !(行.src === 'project' && !行.readonly && 行.rel);
-        $('libSep').hidden = $('libDelete').hidden;
         var 菜单框 = $('libMenu');
         菜单框.hidden = false;
         var w = 菜单框.offsetWidth;
@@ -5327,51 +5353,22 @@
         子.hidden = false;
     }
 
-    function 库详情(目) {
-        if (!目) {
-            return Promise.reject(new Error('没有选中'));
-        }
-        var 行 = 目.row;
-        return getJson('/api/recipe?kind=' + (目.库 === 'loot' ? 'loot' : 'recipe') +
-            '&src=' + encodeURIComponent(行.src || 'project') +
-            '&rel=' + encodeURIComponent(行.rel || '') +
-            '&root=' + encodeURIComponent(行.root || ''));
-    }
-
-    function 库载入() {
-        var 目 = 库菜单.目标;
-        if (!目) {
+    // 复制预览里的那件物品，到编辑页 Ctrl+V 就能贴进格子
+    function 复制预览物品(物) {
+        var id = 物 && (物.id || '');
+        if (!id) {
+            $('banner').textContent = '这里没有可以复制的物品';
             return;
         }
-        关闭库菜单();
-        库详情(目).then(function (detail) {
-            if (目.库 === 'loot') {
-                装入战利品(LootCore.解析(detail.json || {}), detail, 目.row);
-            } else {
-                loadIntoEditor(detail.json, detail.id || 目.row.id, detail.rel,
-                    detail.src, detail.root);
-            }
-        }).catch(function (错误) {
-            $('banner').textContent = '载入失败：' + 错误.message;
-        });
-    }
-
-    // 复制这一行的物品（产物 / 掉落物），到编辑页 Ctrl+V 就能贴进格子
-    function 复制库行(目) {
-        var 物 = 行物品(目 && 目.row);
-        if (!物) {
-            $('banner').textContent = '这一行没有可以复制的物品';
-            return;
-        }
-        var id = core.拆物品(物).id;
+        id = core.拆物品(id).id;
         state.剪贴 = { id: id, 名: displayName(id), 数量: 1 };
         $('banner').textContent = '复制了：' + displayName(id) + '，去编辑页 Ctrl+V 贴进格子';
     }
 
     function 库复制物品() {
-        var 目 = 库菜单.目标;
-        关闭库菜单();
-        复制库行(目);
+        var 目 = 预览菜单.目标;
+        关闭预览菜单();
+        复制预览物品(目);
     }
 
     // 把剪贴板里的物品贴到编辑页当前选中的格子 / 掉落上
@@ -5391,48 +5388,19 @@
     }
 
     function 库粘贴物品() {
-        关闭库菜单();
+        关闭预览菜单();
         粘贴到编辑页();
     }
 
-    function 库复制() {
-        var 目 = 库菜单.目标;
-        if (!目) {
-            return;
-        }
-        关闭库菜单();
-        库详情(目).then(function (detail) {
-            copyText(JSON.stringify(detail.json || {}, null, 2));
-            $('banner').textContent = '已复制：' + 目.row.id + ' 的 json';
-        }).catch(function (错误) {
-            $('banner').textContent = '复制失败：' + 错误.message;
-        });
-    }
-
     function 库反查(模式) {
-        var 目 = 库菜单.目标;
-        var 物 = 行物品(目 && 目.row);
-        if (!物) {
+        var 目 = 预览菜单.目标;
+        if (!目 || !目.id) {
             return;
         }
-        var 点 = 库菜单.点 || { x: 40, y: 40 };
-        var 物品 = core.拆物品(物).id;
-        关闭库菜单();
-        打开嗅探(物品, 模式 || (目.库 === 'loot' ? 'loot' : 'result'), 点);
-    }
-
-    function 库删除() {
-        var 目 = 库菜单.目标;
-        if (!目) {
-            return;
-        }
-        var 目标 = { rel: 目.row.rel || '', root: 目.row.root || '',
-            kind: 目.库 === 'loot' ? 'loot' : 'recipe' };
-        关闭库菜单();
-        按住确认('删除这个文件？',
-            '会把工作区里的 ' + 目标.rel + ' 删掉——文件一起没了，不是只从列表里移除。\n' +
-            '删掉以后想回来只能去 git 或回收站找。\n\n按住下面的按钮 1 秒才真删。',
-            1000, function () { 执行删除(目标); });
+        var 点 = 预览菜单.点 || { x: 40, y: 40 };
+        var 物品 = core.拆物品(目.id).id;
+        关闭预览菜单();
+        打开嗅探(物品, 模式 || 'result', 点);
     }
 
     function 取消按住() {
