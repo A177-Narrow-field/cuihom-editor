@@ -259,6 +259,12 @@ class 工作区:
         self.跳过数 = skipped
         self.截断 = truncated
 
+    def rel带data(self):
+        """清单里的 rel 是不是以 data/ 开头（jar 是，直接选 data 文件夹的不是）。"""
+        if self.清单:
+            return str(self.清单[0].get("rel") or "").startswith("data/")
+        return bool(self.是jar)
+
     def 状态(self):
         配方 = [item for item in self.清单 if item.get("kind") != "loot"]
         战利品 = [item for item in self.清单 if item.get("kind") == "loot"]
@@ -411,6 +417,64 @@ class 工作区:
         ids = self._拆分(rel)
         return {"ok": True, "rel": rel, "id": "%s:%s" % (ids[0], ids[1]) if ids else "",
                 "kind": ids[2] if ids else "recipe"}
+
+    # ---- 解锁进度（advancements/recipes/…）----
+    # 它不进配方库清单（扫描只认 recipes / loot_tables），单独读写
+
+    def _检查进度路径(self, rel):
+        rel = str(rel or "").replace("\\", "/").strip("/")
+        if not rel.endswith(".json"):
+            raise 工作区错误(400, "只能写 .json 文件")
+        parts = rel.split("/")
+        if parts and parts[0] == "data":
+            parts = parts[1:]
+        if len(parts) < 4 or parts[1] != "advancements" or parts[2] != "recipes":
+            raise 工作区错误(400, "解锁进度要放在 data/<命名空间>/advancements/recipes/ 下面")
+        if not _可能是命名空间(parts[0]):
+            raise 工作区错误(400, "命名空间不合法")
+        for 段 in parts[3:-1]:
+            if not _可能是命名空间(段):
+                raise 工作区错误(400, "子目录只能用 小写字母、数字、下划线、点、减号")
+        if not _可能是命名空间(parts[-1][:-5]):
+            raise 工作区错误(400, "文件名只能用 小写字母、数字、下划线、点、减号")
+        return rel
+
+    def 读进度(self, rel):
+        """读一条解锁进度；文件不在返回 None。"""
+        if self.是jar:
+            try:
+                return self._读jar(self._检查进度路径(rel))
+            except 工作区错误:
+                return None
+        try:
+            full = self._路径(self._检查进度路径(rel))
+        except 工作区错误:
+            return None
+        if not os.path.isfile(full):
+            return None
+        try:
+            with open(full, encoding="utf-8-sig") as handle:
+                return json.load(handle)
+        except (OSError, ValueError):
+            return None
+
+    def 保存进度(self, rel, data, overwrite=False):
+        """写一条解锁进度（data/<ns>/advancements/recipes/...）；只碰这个目录。"""
+        if self.是jar:
+            raise 工作区错误(400, "jar 里的东西是只读的：先「保存到…」另存到文件夹里")
+        if not isinstance(data, dict):
+            raise 工作区错误(400, "内容不是 JSON 对象")
+        rel = self._检查进度路径(rel)
+        full = self._路径(rel)
+        if os.path.exists(full) and not overwrite:
+            raise 工作区错误(409, "解锁进度文件已存在：%s" % rel, exists=True, rel=rel)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        temp = full + ".tmp"
+        with open(temp, "w", encoding="utf-8", newline="\n") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        os.replace(temp, full)
+        return {"ok": True, "rel": rel}
 
     def 删除(self, rel):
         """删掉一个已经存在的配方 / 战利品表文件（只删这个 .json，目录和别的文件不碰）。"""
