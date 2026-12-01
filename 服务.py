@@ -363,6 +363,9 @@ class Editor:
         self._原版战利品表 = None
         # 嗅探索引：物品 id -> 哪些配方拿它当结果 / 当材料、哪张战利品表会掉它
         self._嗅探缓存 = {}
+        self._嗅探旧了 = set()      # 数据改过、后台正在重建的种类
+        self._嗅探建造中 = set()
+        self._嗅探代 = 0            # 来源换过就 +1，旧的建造结果直接丢掉
         self.打开工作区们(config.get("workspaces") or [])
         self.设置游戏目录(config.get("game_dir") or "", 重建=True)
 
@@ -437,6 +440,9 @@ class Editor:
             self._原版配方 = None
             self._原版战利品表 = None
             self._嗅探缓存 = {}
+            self._嗅探旧了.clear()
+            self._嗅探代 += 1
+            self.预热嗅探()
             return self.状态()
 
     def 设置客户端jar(self, path):
@@ -480,7 +486,10 @@ class Editor:
         self._tags = None
         self._命名空间名 = None
         self._原版配方 = None
+        self._原版战利品表 = None
         self._嗅探缓存 = {}
+        self._嗅探旧了.clear()
+        self._嗅探代 += 1
         if old is not None:
             old.close()
 
@@ -682,56 +691,94 @@ class Editor:
         except Exception:
             return {}
 
-    def _嗅探索引(self, 种类):
-        """一次扫完建索引：物品 id -> 行。刷新/保存/删文件时整份丢掉重建。"""
-        with self.锁:
-            if 种类 in self._嗅探缓存:
-                return self._嗅探缓存[种类]
-            索引 = {"result": {}, "ingredient": {}, "item": {},
-                    "repair_target": {}, "repair_material": {}}
-            for row in self.配方表(False, 种类):
-                data = self._行json(row, 种类)
-                if not isinstance(data, dict) or not data:
-                    continue
-                if 种类 == "loot":
-                    物品 = set()
-                    _收物品值(data.get("pools"), 物品)
-                    for 名字 in 物品:
-                        索引["item"].setdefault(名字, []).append(row)
-                    continue
-                结果 = set()
-                _收结果值(data, 结果)
-                # 修理台的 target 就是"被修的那个物品"，按结果算
-                是修理 = str(data.get("type") or "") == "cuihom:repair"
-                if 是修理:
-                    _收物品值(data.get("target"), 结果)
-                材料 = set()
-                剩余 = dict((k, v) for k, v in data.items() if k not in ("result", "results"))
-                _收物品值(剩余, 材料)
+    def _建嗅探索引(self, 种类):
+        """真去读一遍建索引。不长时间拿锁：后台重建时不能把界面卡住。"""
+        索引 = {"result": {}, "ingredient": {}, "item": {},
+                "repair_target": {}, "repair_material": {}}
+        for row in self.配方表(False, 种类):
+            data = self._行json(row, 种类)
+            if not isinstance(data, dict) or not data:
+                continue
+            if 种类 == "loot":
+                物品 = set()
+                _收物品值(data.get("pools"), 物品)
+                for 名字 in 物品:
+                    索引["item"].setdefault(名字, []).append(row)
+                continue
+            结果 = set()
+            _收结果值(data, 结果)
+            # 修理台的 target 就是"被修的那个物品"，按结果算
+            是修理 = str(data.get("type") or "") == "cuihom:repair"
+            if 是修理:
+                _收物品值(data.get("target"), 结果)
+            材料 = set()
+            剩余 = dict((k, v) for k, v in data.items() if k not in ("result", "results"))
+            _收物品值(剩余, 材料)
+            for 名字 in 结果:
+                索引["result"].setdefault(名字, []).append(row)
+            for 名字 in 材料 - 结果:
+                索引["ingredient"].setdefault(名字, []).append(row)
+            # 修理台单独归档：目标 / 材料分开，反查时两种一起给
+            if 是修理:
                 for 名字 in 结果:
-                    索引["result"].setdefault(名字, []).append(row)
-                for 名字 in 材料 - 结果:
-                    索引["ingredient"].setdefault(名字, []).append(row)
-                # 修理台单独归档：目标 / 材料分开，反查时两种一起给
-                if 是修理:
-                    for 名字 in 结果:
-                        索引["repair_target"].setdefault(名字, []).append(row)
-                    for 名字 in 材料:
-                        索引["repair_material"].setdefault(名字, []).append(row)
-            for 桶 in 索引.values():
-                for 名字 in list(桶.keys()):
-                    桶[名字] = _去重(桶[名字])
-            self._嗅探缓存[种类] = 索引
-            return 索引
+                    索引["repair_target"].setdefault(名字, []).append(row)
+                for 名字 in 材料:
+                    索引["repair_material"].setdefault(名字, []).append(row)
+        for 桶 in 索引.values():
+            for 名字 in list(桶.keys()):
+                桶[名字] = _去重(桶[名字])
+        return 索引
 
-    def 预热嗅探(self):
-        """后台先把反查索引建好（第一次右键要现读一遍，几百上千张表约 0.7 秒）。"""
+    def _嗅探索引(self, 种类):
+        """拿现成的索引；没有就现建一份（建的时候不占着大锁）。"""
+        with self.锁:
+            已有 = self._嗅探缓存.get(种类)
+        if 已有 is not None:
+            return 已有
+        代 = self._嗅探代
+        索引 = self._建嗅探索引(种类)
+        with self.锁:
+            if 代 == self._嗅探代:
+                self._嗅探缓存.setdefault(种类, 索引)
+                self._嗅探旧了.discard(种类)
+            return self._嗅探缓存.get(种类) or 索引
+
+    def 嗅探过时(self, 种类=None):
+        """数据改过了：旧索引先留着照常秒回，后台重建成新的再换上去。"""
+        with self.锁:
+            for 名 in ([种类] if 种类 else list(self._嗅探缓存.keys())):
+                if 名 in self._嗅探缓存:
+                    self._嗅探旧了.add(名)
+        self.预热嗅探((种类,) if 种类 else None)
+
+    def 预热嗅探(self, 种类们=None):
+        """后台建索引：只建缺的 / 过时的那些，建完换上去。"""
+        要建 = []
+        with self.锁:
+            for 名 in (种类们 or ("recipe", "loot")):
+                if 名 in self._嗅探建造中:
+                    continue
+                if 名 in self._嗅探缓存 and 名 not in self._嗅探旧了:
+                    continue
+                self._嗅探建造中.add(名)
+                要建.append(名)
+        if not 要建:
+            return
+        代 = self._嗅探代
+
         def 跑():
-            try:
-                self._嗅探索引("recipe")
-                self._嗅探索引("loot")
-            except Exception:
-                pass
+            for 名 in 要建:
+                索引 = None
+                try:
+                    索引 = self._建嗅探索引(名)
+                except Exception:
+                    索引 = None
+                with self.锁:
+                    self._嗅探建造中.discard(名)
+                    # 建的过程中来源换过了（换了工作区 / 重新扫描）：这份结果作废
+                    if 索引 is not None and 代 == self._嗅探代:
+                        self._嗅探缓存[名] = 索引
+                        self._嗅探旧了.discard(名)
 
         threading.Thread(target=跑, daemon=True).start()
 
@@ -741,19 +788,16 @@ class Editor:
         if not 物品:
             return {"配方": [], "战利品": []}
         模式 = 模式 if 模式 in ("result", "ingredient", "loot", "repair") else "result"
-        with self.锁:
-            配方索引 = self._嗅探索引("recipe")
-            战利品索引 = self._嗅探索引("loot")
-            if 模式 == "loot":
-                return {"配方": [], "战利品": list(战利品索引.get("item", {}).get(物品, []))}
-            if 模式 == "repair":
-                行们 = 配方索引.get("repair_target", {}).get(物品, []) + \
-                    配方索引.get("repair_material", {}).get(物品, [])
-                return {"配方": _去重(行们), "战利品": []}
-            return {
-                "配方": list(配方索引.get(模式, {}).get(物品, [])),
-                "战利品": list(战利品索引.get("item", {}).get(物品, [])),
-            }
+        # 只建这次真用得到的那份索引：当结果/当材料不用读战利品表，战利品也不用读配方
+        if 模式 == "loot":
+            return {"配方": [],
+                    "战利品": list(self._嗅探索引("loot").get("item", {}).get(物品, []))}
+        配方索引 = self._嗅探索引("recipe")
+        if 模式 == "repair":
+            行们 = 配方索引.get("repair_target", {}).get(物品, []) + \
+                配方索引.get("repair_material", {}).get(物品, [])
+            return {"配方": _去重(行们), "战利品": []}
+        return {"配方": list(配方索引.get(模式, {}).get(物品, [])), "战利品": []}
 
     def 保存(self, payload, overwrite=False, auto_suffix=False):
         with self.锁:
@@ -771,7 +815,7 @@ class Editor:
                 raise 工作区模块.工作区错误(400, "还没有选择工作区")
             result = space.保存(payload, overwrite, auto_suffix)
             result["root"] = space.root
-            self._嗅探缓存 = {}
+            self.嗅探过时("loot" if str(payload.get("kind") or "") == "loot" else "recipe")
             return result
 
     def 删除(self, payload):
@@ -787,7 +831,7 @@ class Editor:
                 space = hits[0] if hits else (self.工作区们[0] if self.工作区们 else None)
             if space is None:
                 raise 工作区模块.工作区错误(400, "还没有选择工作区")
-            self._嗅探缓存 = {}
+            self.嗅探过时("loot" if str(payload.get("kind") or "") == "loot" else "recipe")
             return space.删除(rel)
 
     def 另存为(self, payload):
