@@ -283,9 +283,6 @@ class 工作区:
             "elapsed_ms": int(self.扫描用时 * 1000),
         }
 
-    @staticmethod
-    def _在配方目录下(rel):
-        return bool(工作区._种类(rel))
 
     @staticmethod
     def _种类(rel):

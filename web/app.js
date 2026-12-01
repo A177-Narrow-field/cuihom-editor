@@ -5800,32 +5800,6 @@
             子html + '</div>';
     }
 
-    // 子条目（alternatives / group 里的东西）说成一句短的：图标 + 名字 ×数量
-    function 子条目说明(raw) {
-        var 条 = LootCore.解析条目(raw || {});
-        var 名 = '';
-        var 图标 = '';
-        if (条.kind === 'minecraft:item') {
-            名 = displayName(条.name);
-            图标 = iconMark(条.name);
-        } else if (条.kind === 'minecraft:tag') {
-            名 = displayName('#' + 条.name);
-            图标 = iconMark('#' + 条.name);
-        } else if (条.kind === 'minecraft:loot_table') {
-            名 = '引用 ' + 条.name;
-            图标 = '<span class="tagmark">↪</span>';
-        } else if (条.kind === 'minecraft:empty') {
-            名 = '空（不掉东西）';
-        } else {
-            名 = (条.kind || '').replace('minecraft:', '');
-        }
-        var 数 = '';
-        if (条.countMin !== 1 || 条.countMax !== 1) {
-            数 = ' ×' + 条.countMin + (条.countMax !== 条.countMin ? '~' + 条.countMax : '');
-        }
-        return '<span class="loot-kid" title="' + esc(条.name || '') + '">' + 图标 +
-            esc(名 + 数) + '</span>';
-    }
 
     // 池子里按权重算单次抽中的概率
     function 概率文本(entry, 总权重) {
@@ -5849,20 +5823,6 @@
         return LootCore.拼(lootEdit.model);
     }
 
-    function 保存战利品(payload) {
-        postJson('/api/save', payload).then(function (result) {
-            if (result.status === 200 && result.data.ok) {
-                $('banner').textContent = '已保存：' + result.data.rel;
-                lootEdit.rel = result.data.rel;
-                lootEdit.root = result.data.root || lootEdit.root;
-                $('lootWhere').textContent = '存到 ' + result.data.rel;
-                return loadLoot(false);
-            }
-            $('banner').textContent = '保存失败：' + (result.data.error || result.status);
-        }).catch(function (error) {
-            $('banner').textContent = '保存失败：' + error.message;
-        });
-    }
 
     function 战利品payload() {
         var name = ($('name').value || '').trim() || 'loot_table';

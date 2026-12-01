@@ -4,10 +4,10 @@
 
 三件事，各管一段，全部可选：
     检查   GET api.github.com/repos/<仓库>/releases/latest，超时 6 秒，连不上就当没网
-    下载   把 release 里那个安装包下到 %TEMP%\\Cuihom更新\\，边下边回调进度
+    下载   把 release 里那个安装包下到 %TEMP%\\工匠编辑器更新\\，边下边回调进度
     安装   静默覆盖安装（AppId 不变，配置不会丢），装完由启动器自己退出
 
-结果是缓存的：%APPDATA%\\Cuihom配方编辑器\\更新.json，24 小时内不重复打接口，
+结果是缓存的：%APPDATA%\\工匠编辑器\\更新.json，24 小时内不重复打接口，
 所以启动时检查一次不会变成每次开都联网。
 """
 
@@ -28,7 +28,7 @@ import 版本
 资产名 = "Cuihom-Editor-Setup.exe"
 缓存名 = "更新.json"
 缓存秒数 = 24 * 3600
-下载目录名 = "Cuihom更新"
+下载目录名 = "工匠编辑器更新"
 
 
 def 拆版本(文本):
@@ -135,7 +135,7 @@ def 检查(强制=False, 取数据=None):
 
 
 def 下载(地址, 进度=None, 超时=60, 目录=""):
-    """下到 %TEMP%\\Cuihom更新\\Cuihom-Editor-Setup.exe，先写 .part 再换名。"""
+    """下到 %TEMP%\\工匠编辑器更新\\Cuihom-Editor-Setup.exe，先写 .part 再换名。"""
     if not 地址:
         raise ValueError("没有下载地址（Release 里少了 %s？）" % 资产名)
     if not 目录:
