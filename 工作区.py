@@ -595,6 +595,20 @@ class 工作区:
         pools = pools if isinstance(pools, list) else []
         条目 = 0
         物品 = []
+        图标物品 = []
+
+        def 收代表(entries):
+            # 「其中一种」这类组本身没物品，得往 children 里找（只用来挑图标）
+            for entry in entries or []:
+                if not isinstance(entry, dict):
+                    continue
+                名字 = entry.get("name") or entry.get("value") or ""
+                if isinstance(名字, str) and 名字 and len(图标物品) < 3:
+                    图标物品.append(名字)
+                子 = entry.get("children")
+                if isinstance(子, list):
+                    收代表(子)
+
         for pool in pools:
             if not isinstance(pool, dict):
                 continue
@@ -605,11 +619,18 @@ class 工作区:
                 名字 = entry.get("name") or entry.get("value") or ""
                 if isinstance(名字, str) and 名字 and len(物品) < 3:
                     物品.append(名字)
+            收代表(pool.get("entries"))
         # 考古表里常是「每条一个物品」，列表里显示第一条就够了
         代表 = ""
         for 名字 in 物品:
             if ":" in 名字:
                 代表 = 名字
+                break
+        # 组条目（其中一种）没有 name，图标就退回 children 里的第一件
+        图标 = ""
+        for 名字 in 图标物品:
+            if ":" in 名字:
+                图标 = 名字
                 break
         return {
             "src": "project",
@@ -620,6 +641,7 @@ class 工作区:
             "type": str(data.get("type") or ""),
             "result": "%d 池 · %d 条" % (len(pools), 条目),
             "result_item": 代表,
+            "icon_item": 图标 or 代表,
             "pools": len(pools),
             "entries": 条目,
             "formula": "",

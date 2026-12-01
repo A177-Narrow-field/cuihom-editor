@@ -38,6 +38,8 @@
         tagMap: new Map(),
         namespaces: [],
         recipes: [],
+        // 配方库 / 战利品库里点中的那一行：Ctrl+C 复制它，Ctrl+V 贴到编辑页
+        库选中: null,
         workspaces: [],
         filter: { text: '', ns: 'all' },
             browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
@@ -843,15 +845,34 @@
 
     // 重新扫描是唯一会真的去扫目录的按钮，其它时候一律用内存里的清单
     function rescan() {
+        var 按钮 = $('reload');
+        var 原文 = 按钮.textContent;
+        按钮.disabled = true;
+        按钮.textContent = '正在扫描…';
+        $('wsProgress').hidden = false;
         $('wsStats').textContent = '正在扫描…';
+        $('banner').textContent = '正在扫描…';
+        function 收工() {
+            按钮.disabled = false;
+            按钮.textContent = 原文 || '重新扫描';
+            $('wsProgress').hidden = true;
+        }
         return postJson('/api/refresh', {}).then(function (result) {
             if (result.status !== 200) {
                 $('banner').textContent = '扫描失败：' + (result.data.error || result.status);
-                return loadWorkspace();
+                收工();
+                return loadWorkspace().then(function () { return false; });
             }
             return loadWorkspace().then(function () {
                 return 刷新两个库();
+            }).then(function () {
+                收工();
+                return true;
             });
+        }).catch(function (错误) {
+            $('banner').textContent = '扫描失败：' + 错误.message;
+            收工();
+            return false;
         });
     }
 
@@ -1831,6 +1852,58 @@
         return 出;
     }
 
+    // 模组的显示名（跟筛选片一致）；没登记过的就写命名空间
+    function 模组标签(ns) {
+        var 表 = state.namespaces || [];
+        for (var i = 0; i < 表.length; i++) {
+            if (表[i].ns === ns) {
+                return 表[i].label || ns;
+            }
+        }
+        return ns || '其它';
+    }
+
+    // 按模组分堆：萃纮放最底下，其余按条数排
+    function 分模组堆(rows) {
+        var 组 = {};
+        rows.forEach(function (row) {
+            var ns = row.ns || 'minecraft';
+            if (!组[ns]) {
+                组[ns] = [];
+            }
+            组[ns].push(row);
+        });
+        var 键们 = Object.keys(组);
+        键们.sort(function (甲, 乙) {
+            if (甲 === 'cuihom') {
+                return 1;
+            }
+            if (乙 === 'cuihom') {
+                return -1;
+            }
+            return (组[乙].length - 组[甲].length) || 甲.localeCompare(乙);
+        });
+        return 键们.map(function (ns) {
+            return { 名: 模组标签(ns), 行: 组[ns] };
+        });
+    }
+
+    // 配方库的分组默认：搜东西时全展开；类型堆（原版/工作区下面的合成、熔炼…）收着，模组堆展开
+    function 配方收着(键) {
+        if (state.browse.query.trim()) {
+            return false;
+        }
+        if (Object.prototype.hasOwnProperty.call(配方库.收起, 键)) {
+            return !!配方库.收起[键];
+        }
+        return 键.indexOf('原版/') === 0 || 键.indexOf('工作区/') === 0 ||
+            键.indexOf('工作区模组/') === 0;
+    }
+
+    // 配方库的分组跟着上面的片走：
+    //   全部 = 平铺不折叠；工匠台/修理台/要配方纸 = 只按模组分；
+    //   工作区 = 先按类型（合成/熔炼/切石/锻造），别的模组各成一堆；
+    //   原版工作台 = 只按类型分
     function renderRecipeList() {
         var text = state.browse.query.trim().toLowerCase();
         var kind = state.browse.kind;
@@ -1857,66 +1930,78 @@
                 (recipe.result || '').toLowerCase().indexOf(text) >= 0;
         });
         var 上限 = 400;
-        var 工作区行 = [];
-        var 原版行 = [];
-        var 萃纮行 = [];
-        list.forEach(function (row) {
-            if (row.ns === 'cuihom') {
-                萃纮行.push(row);
-            }
-            if (row.src === 'project') {
-                工作区行.push(row);
-            } else {
-                原版行.push(row);
-            }
-        });
-        // 每块最多铺 400 行，剩下的提示缩小范围；分组数量按整份算，别少算
-        function 行们(rows) {
-            var 显示 = rows.slice(0, 上限);
+        function 行们(rows, 最多) {
+            var 限 = 最多 || 上限;
+            var 显示 = rows.slice(0, 限);
             return '<div class="loot-rows inside">' + 显示.map(配方行).join('') +
                 (rows.length > 显示.length
                     ? '<div class="more">还有 ' + (rows.length - 显示.length) + ' 条，输点字缩小范围</div>'
                     : '') + '</div>';
         }
         function 收(键) {
-            return text ? 键 !== '全部' : 库收着(配方库, 键);
+            return 配方收着(键);
         }
-        function 小块(前缀, 组们) {
+        function 组们(前缀, 小堆, 单位) {
             var html = '';
-            组们.forEach(function (组) {
-                var 键 = 前缀 + '/' + 组.名;
-                var 子收 = text ? true : 库收着(配方库, 键);
-                html += 组头(键, 组.名, 组.行.length, '类型', 子收, '条');
-                if (!子收) {
-                    html += 行们(组.行);
+            小堆.forEach(function (堆) {
+                var 键 = 前缀 + '/' + 堆.名;
+                var 收起 = 收(键);
+                html += 组头(键, 堆.名, 堆.行.length, '类型', 收起, 单位 || '条');
+                if (!收起) {
+                    html += 行们(堆.行);
                 }
             });
             return html;
         }
-        var 萃纮组 = 分小堆(萃纮行, ['工匠台', '修理台', '合成', '熔炼', '切石', '锻造', '其它']);
-        var 原版组 = 分小堆(原版行, ['合成', '熔炼', '切石', '锻造', '其它']);
 
+        if (!list.length) {
+            $('recipeList').innerHTML = '<div class="more">没搜到</div>';
+            return;
+        }
         var html = '';
-        html += 组头('全部', '全部', list.length, '块', 收('全部'), '条');
-        if (!收('全部')) {
-            html += list.length ? 行们(list) : '<div class="more">没搜到</div>';
-        }
-        html += 组头('萃纮', '萃纮', 萃纮行.length, '块', 收('萃纮'), '条');
-        if (!收('萃纮')) {
-            html += 萃纮组.length ? 小块('萃纮', 萃纮组)
-                : '<div class="more">工作区里还没有 cuihom 的配方</div>';
-        }
-        html += 组头('原版', '原版', 原版行.length, '块', 收('原版'), '条');
-        if (!收('原版')) {
-            html += 原版组.length ? 小块('原版', 原版组)
-                : '<div class="more">原版这边没有符合的配方</div>';
-        }
-        html += 组头('工作区', '工作区', 工作区行.length, '块', 收('工作区'), '条');
-        if (!收('工作区')) {
-            html += 工作区行.length ? 行们(工作区行)
-                : '<div class="more">工作区里还没有配方</div>';
+        if (kind === 'all') {
+            // 全部就是全部：不折叠、也不截断
+            html = 行们(list, 5000);
+        } else if (kind === 'vanilla') {
+            html = 组们('原版', 分小堆(list, ['合成', '熔炼', '切石', '锻造', '其它']));
+        } else if (kind === 'project') {
+            // 工作区：主模组（含 data/minecraft 这种原版命名空间）按类型分，别的模组各自一堆
+            var 主 = list.some(function (row) { return row.ns === 'cuihom'; }) ? 'cuihom'
+                : 最多命名空间(list);
+            var 主行 = list.filter(function (row) {
+                return row.ns === 主 || row.ns === 'minecraft';
+            });
+            var 别行 = list.filter(function (row) {
+                return row.ns !== 主 && row.ns !== 'minecraft';
+            });
+            html += 组们('工作区', 分小堆(主行, ['合成', '熔炼', '切石', '锻造', '工匠台', '修理台', '其它']));
+            html += 组们('工作区模组', 分模组堆(别行));
+            if (!主行.length && !别行.length) {
+                html = '<div class="more">工作区里还没有配方</div>';
+            }
+        } else {
+            // 工匠台 / 修理台 / 要配方纸：只按模组分（萃纮最下）
+            html = 组们(kind, 分模组堆(list));
         }
         $('recipeList').innerHTML = html;
+    }
+
+    // 一堆行里哪个命名空间最多：没装别的模组时就只有它
+    function 最多命名空间(rows) {
+        var 计数 = {};
+        rows.forEach(function (row) {
+            var ns = row.ns || 'minecraft';
+            计数[ns] = (计数[ns] || 0) + 1;
+        });
+        var 最 = '';
+        var 最多 = -1;
+        Object.keys(计数).forEach(function (ns) {
+            if (计数[ns] > 最多) {
+                最多 = 计数[ns];
+                最 = ns;
+            }
+        });
+        return 最 || 'cuihom';
     }
 
     function openRecipe(src, id, rel, root) {
@@ -2375,8 +2460,20 @@
             开物品菜单(event, 目);
         });
         $('libLoad').addEventListener('click', 库载入);
+        $('libCopyItem').addEventListener('click', 库复制物品);
+        $('libPasteItem').addEventListener('click', 库粘贴物品);
         $('libCopy').addEventListener('click', 库复制);
-        $('libSniff').addEventListener('click', 库反查);
+        $('libSniff').addEventListener('mouseenter', 摆库反查子菜单);
+        $('libMenu').addEventListener('mouseleave', function () {
+            $('libSniffSub').hidden = true;
+        });
+        $('libSniffSub').addEventListener('click', function (event) {
+            var 行 = event.target.closest('[data-libsniff]');
+            if (!行) {
+                return;
+            }
+            库反查(行.getAttribute('data-libsniff'));
+        });
         $('libDelete').addEventListener('click', 库删除);
         $('menuDelete').addEventListener('pointerdown', 按住删除开始);
         window.addEventListener('pointerup', 按住删除结束);
@@ -2555,13 +2652,16 @@
         $('reload').addEventListener('click', function () {
             $('stats').textContent = '正在重新读物品表…';
             // 先扫描（会把磁盘上没了的目录摘掉），再读物品表，不然读到的还是旧命名空间
-            rescan().then(function () {
-                return loadItems(true);
-            }).then(function () {
-                renderAll();
-                renderPicker();
-                renderRecipeList();
-                renderChips();
+            rescan().then(function (好了) {
+                var 话 = 好了 ? '扫描完成：' + ($('wsStats').textContent || '没有工作区')
+                    : $('banner').textContent;
+                return loadItems(true).then(function () {
+                    renderAll();
+                    renderPicker();
+                    renderRecipeList();
+                    renderChips();
+                    $('banner').textContent = 话;
+                });
             });
         });
 
@@ -2726,12 +2826,13 @@
             var 组 = event.target.closest('.loot-group');
             if (组) {
                 var 键 = 组.getAttribute('data-group');
-                配方库.收起[键] = !库收着(配方库, 键);
+                配方库.收起[键] = !配方收着(键);
                 renderRecipeList();
                 return;
             }
             var row = event.target.closest('.recipe-row');
             if (row) {
+                state.库选中 = 库整行(row);
                 openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
             }
         });
@@ -2793,6 +2894,7 @@
                 var full = loot.list.filter(function (one) {
                     return one.id === id && one.src === src;
                 })[0];
+                state.库选中 = full ? { 库: 'loot', row: full } : null;
                 openLootPreview(full || {
                     src: src,
                     id: id,
@@ -3396,6 +3498,17 @@
             if (选字) {
                 return;
             }
+            // 在配方库 / 战利品库里：Ctrl+C 复制这一行的物品，Ctrl+V 贴到编辑页
+            var 库选 = 当前库行();
+            if (库选) {
+                event.preventDefault();
+                if (键 === 'c') {
+                    复制库行(库选);
+                } else {
+                    粘贴到编辑页();
+                }
+                return;
+            }
             var 目 = 快捷键目标();
             if (!目) {
                 $('banner').textContent = 键 === 'c'
@@ -3653,10 +3766,19 @@
         return 物 === 短 || 物 === 表;
     }
 
+    // 列表行拿哪个物品当图标 / 反查目标：普通表用 result_item，组表退回 icon_item
+    function 行物品(行) {
+        if (!行) {
+            return '';
+        }
+        return 行.result_item || 行.icon_item || '';
+    }
+
     // 列表里的一行战利品表
     function 行html(row) {
-        var icon = row.result_item && iconUrl(lookup(row.result_item))
-            ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
+        var 图标物 = 行物品(row);
+        var icon = 图标物 && iconUrl(lookup(图标物))
+            ? '<img class="rico" src="' + esc(iconUrl(lookup(图标物))) + '" alt="">'
             : '<span class="rico tagmark">◇</span>';
         var 交易 = 是交易表(row);
         return '<div class="recipe-row' + (交易 ? ' trade' : '') +
@@ -4931,6 +5053,30 @@
         return 条;
     }
 
+    // 列表里那一行对应的完整数据（带 result / result_item）
+    function 库整行(节点) {
+        var 是战利品 = !!节点.closest('#lootList');
+        var id = 节点.getAttribute('data-id');
+        var src = 节点.getAttribute('data-src');
+        var 列表 = 是战利品 ? loot.list : state.recipes;
+        for (var i = 0; i < 列表.length; i++) {
+            if (列表[i].id === id && 列表[i].src === src) {
+                return { 库: 是战利品 ? 'loot' : 'recipe', row: 列表[i] };
+            }
+        }
+        return null;
+    }
+
+    // 现在露出来的那个库里的选中行（Ctrl+C / Ctrl+V 用）
+    function 当前库行() {
+        var 选 = state.库选中;
+        if (!选) {
+            return null;
+        }
+        var 视图 = 选.库 === 'loot' ? $('viewLoot') : $('viewBrowse');
+        return 视图 && !视图.hidden ? 选 : null;
+    }
+
     // 右键点在哪儿？认格子 / 产物 / 材料行 / 战利品条目 / 右边物品列表
     // 空格子也认（只有粘贴能用）——不然复制了东西没处粘
     function 菜单目标(el) {
@@ -4938,21 +5084,11 @@
         if (el.closest('input, select, textarea')) {
             return null;
         }
-        // 配方库 / 战利品库里的行：右键给“载入、复制 json、反查、删文件”
+        // 配方库 / 战利品库里的行：右键给“载入、复制、粘贴、反查、删文件”
         var 库行 = el.closest('.recipe-row');
         if (库行 && (库行.closest('#recipeList') || 库行.closest('#lootList'))) {
-            var 是战利品 = !!库行.closest('#lootList');
-            var 源名 = 库行.getAttribute('data-src');
-            var 行id = 库行.getAttribute('data-id');
-            var 列表 = 是战利品 ? loot.list : state.recipes;
-            var 整行 = null;
-            for (var i = 0; i < 列表.length; i++) {
-                if (列表[i].id === 行id && 列表[i].src === 源名) {
-                    整行 = 列表[i];
-                    break;
-                }
-            }
-            return 整行 ? { 来源: '库', 库: 是战利品 ? 'loot' : 'recipe', row: 整行 } : null;
+            var 整 = 库整行(库行);
+            return 整 ? { 来源: '库', 库: 整.库, row: 整.row } : null;
         }
         var 行 = el.closest('.loot-row[data-entry]');
         if (行 && isLootMode() && lootEdit.model) {
@@ -5136,12 +5272,13 @@
     }
 
     // ==================== 两个库的右键菜单 ====================
-    // 配方库 / 战利品库那两列以前右键没反应，现在给：载入、复制 json、反查、删文件
+    // 跟编辑页那边的物品菜单一套：载入、复制物品、粘贴到编辑页、复制 json、反查（四种）、删文件
 
     var 库菜单 = { 目标: null, 点: null };
 
     function 关闭库菜单() {
         $('libMenu').hidden = true;
+        $('libSniffSub').hidden = true;
         库菜单.目标 = null;
     }
 
@@ -5152,7 +5289,10 @@
         库菜单.点 = { x: 事件.clientX, y: 事件.clientY };
         var 行 = 目.row;
         $('libMenuHead').textContent = 行.id + (行.src === 'vanilla' ? '（原版只读）' : '');
-        $('libSniff').hidden = !行.result_item;
+        $('libCopyItem').hidden = !行物品(行);
+        $('libPasteItem').hidden = !state.剪贴;
+        $('libSniff').hidden = !行物品(行);
+        $('libSniffSub').hidden = true;
         $('libDelete').hidden = !(行.src === 'project' && !行.readonly && 行.rel);
         $('libSep').hidden = $('libDelete').hidden;
         var 菜单框 = $('libMenu');
@@ -5169,6 +5309,22 @@
         }
         菜单框.style.left = x + 'px';
         菜单框.style.top = y + 'px';
+    }
+
+    // 「反查」右边的四种：鼠标停在上面才弹出来
+    function 摆库反查子菜单() {
+        var 行 = $('libSniff');
+        var 子 = $('libSniffSub');
+        var 框 = $('libMenu').getBoundingClientRect();
+        子.style.top = (行.offsetTop || 0) + 'px';
+        if (框.right + 168 > window.innerWidth - 6) {
+            子.style.left = 'auto';
+            子.style.right = '100%';
+        } else {
+            子.style.right = 'auto';
+            子.style.left = '100%';
+        }
+        子.hidden = false;
     }
 
     function 库详情(目) {
@@ -5200,6 +5356,45 @@
         });
     }
 
+    // 复制这一行的物品（产物 / 掉落物），到编辑页 Ctrl+V 就能贴进格子
+    function 复制库行(目) {
+        var 物 = 行物品(目 && 目.row);
+        if (!物) {
+            $('banner').textContent = '这一行没有可以复制的物品';
+            return;
+        }
+        var id = core.拆物品(物).id;
+        state.剪贴 = { id: id, 名: displayName(id), 数量: 1 };
+        $('banner').textContent = '复制了：' + displayName(id) + '，去编辑页 Ctrl+V 贴进格子';
+    }
+
+    function 库复制物品() {
+        var 目 = 库菜单.目标;
+        关闭库菜单();
+        复制库行(目);
+    }
+
+    // 把剪贴板里的物品贴到编辑页当前选中的格子 / 掉落上
+    function 粘贴到编辑页() {
+        if (!state.剪贴) {
+            $('banner').textContent = '还没复制东西：先在库里右键「复制物品」或 Ctrl+C';
+            return;
+        }
+        var 目 = 快捷键目标();
+        if (!目) {
+            $('banner').textContent = '先在编辑页点一个格子（或一条掉落），再 Ctrl+V';
+            goEditTab();
+            return;
+        }
+        goEditTab();
+        粘贴目(目);
+    }
+
+    function 库粘贴物品() {
+        关闭库菜单();
+        粘贴到编辑页();
+    }
+
     function 库复制() {
         var 目 = 库菜单.目标;
         if (!目) {
@@ -5214,15 +5409,16 @@
         });
     }
 
-    function 库反查() {
+    function 库反查(模式) {
         var 目 = 库菜单.目标;
-        if (!目 || !目.row.result_item) {
+        var 物 = 行物品(目 && 目.row);
+        if (!物) {
             return;
         }
         var 点 = 库菜单.点 || { x: 40, y: 40 };
-        var 物品 = core.拆物品(目.row.result_item).id;
+        var 物品 = core.拆物品(物).id;
         关闭库菜单();
-        打开嗅探(物品, 目.库 === 'loot' ? 'loot' : 'result', 点);
+        打开嗅探(物品, 模式 || (目.库 === 'loot' ? 'loot' : 'result'), 点);
     }
 
     function 库删除() {
@@ -5622,8 +5818,9 @@
     }
 
     function 嗅探行(row, 类型) {
-        var 图 = row.result_item && iconUrl(lookup(row.result_item))
-            ? '<img class="rico" src="' + esc(iconUrl(lookup(row.result_item))) + '" alt="">'
+        var 物 = 行物品(row);
+        var 图 = 物 && iconUrl(lookup(物))
+            ? '<img class="rico" src="' + esc(iconUrl(lookup(物))) + '" alt="">'
             : '<span class="rico"></span>';
         return '<div class="sniff-row" data-kind="' + 类型 + '" data-src="' + esc(row.src || '') +
             '" data-id="' + esc(row.id) + '" data-rel="' + esc(row.rel || '') +
@@ -5954,7 +6151,7 @@
     function renderRecipeChips() {
         var chips = [
             ['all', '全部'], ['workbench', '工匠台'], ['repair', '修理台'], ['gated', '要配方纸'],
-            ['project', '工作区'], ['vanilla', '原版']
+            ['project', '工作区'], ['vanilla', '原版工作台']
         ];
         $('rchips').innerHTML = chips.map(function (pair) {
             return '<button data-kind="' + pair[0] + '"' +

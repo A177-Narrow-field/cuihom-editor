@@ -46,6 +46,7 @@
     <span class="ws-gap"></span>
     <span id="wsStats" class="ws-stats"></span>
 </div>
+<div id="wsProgress" class="ws-progress" hidden><i></i></div>
 
 <div id="wsEmpty" class="ws-empty" hidden>
     <h2>先选一个文件夹</h2>
@@ -195,7 +196,7 @@
                 <li>按着 X 键点格子/产物/材料行 = 直接清掉那一个，不用先选中（按着 X 时光标变叉，鼠标底下那格描红，看准了再点）；战利品表里按着 X 点某条掉落只清掉它的物品，这一条还留着</li>
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
                 <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
-                <li>“配方库”和“战利品库”的列表里也能右键：载入编辑器、复制这条 json、反查、删除文件（删文件按住 1 秒）</li>
+                <li>“配方库”和“战利品库”的列表里也能右键：载入编辑器、复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、复制这条 json、反查（四种）、删除文件（按住 1 秒）</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
                 <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制 / 保存到… 不写工作区</li>
             </ul>
@@ -372,12 +373,27 @@
         <span class="menu-label">载入编辑器</span>
         <span class="menu-kbd">改它</span>
     </div>
+    <div class="menu-row" id="libCopyItem" title="把这件物品（产物 / 掉落的物品）复制下来，去编辑页 Ctrl+V 贴">
+        <span class="menu-label">复制物品</span>
+        <span class="menu-kbd">Ctrl+C</span>
+    </div>
+    <div class="menu-row" id="libPasteItem" title="把刚才复制的物品贴到编辑页选中的格子上">
+        <span class="menu-label">粘贴到编辑页</span>
+        <span class="menu-kbd">Ctrl+V</span>
+    </div>
     <div class="menu-row" id="libCopy" title="把这条的整段 json 复制到剪贴板">
         <span class="menu-label">复制这条 json</span>
     </div>
-    <div class="menu-row" id="libSniff" title="看谁会用到它 / 哪张表会掉它">
+    <div class="menu-sep"></div>
+    <div class="menu-row has-sub" id="libSniff" title="看谁用它 / 哪张表会掉它；鼠标停一下看四种">
         <span class="menu-label">反查</span>
-        <span class="menu-kbd">谁用它</span>
+        <span class="menu-kbd">▸ 四种</span>
+    </div>
+    <div class="menu-sub" id="libSniffSub" hidden>
+        <div class="menu-row" data-libsniff="result"><span class="menu-label">当结果</span><span class="menu-kbd">它做产物</span></div>
+        <div class="menu-row" data-libsniff="ingredient"><span class="menu-label">当材料</span><span class="menu-kbd">它做材料</span></div>
+        <div class="menu-row" data-libsniff="loot"><span class="menu-label">战利品</span><span class="menu-kbd">会掉它</span></div>
+        <div class="menu-row" data-libsniff="repair"><span class="menu-label">修理台</span><span class="menu-kbd">拿它修</span></div>
     </div>
     <div class="menu-sep" id="libSep"></div>
     <div class="menu-row" id="libDelete" title="连同工作区里的文件一起删掉，要按住 1 秒">
