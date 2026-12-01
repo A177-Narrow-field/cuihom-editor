@@ -1885,15 +1885,20 @@ pre.json { min-height: 120px; flex: 1; }
     white-space: nowrap;
 }
 
-/* 标题右边那点空：放一句很轻的提示（Shift点物品不留菜单）。
-   flex: 0 0 auto —— 提示永远整句显示，宁可让左边的标题省略 */
-.sniff-head .sniff-tip {
-    flex: 0 0 auto;
+/* 标题下面那一条：很轻的一句提示（Shift点物品不留菜单）。
+   单独占一条，不跟标题抢宽度——标题再长也只是自己省略，提示不会被挤掉 */
+.sniff-tip {
+    flex: none;
+    padding: 3px 9px 4px;
+    background: #0e1c22;
+    border-bottom: 1px solid rgba(44, 107, 125, .35);
     color: #7fb2c2;
-    opacity: .5;
+    opacity: .45;
     font-size: 11px;
-    font-weight: 400;
     text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     user-select: none;
     pointer-events: none;
 }
