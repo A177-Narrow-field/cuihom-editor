@@ -851,7 +851,8 @@ class Editor:
             if space is None:
                 raise 工作区模块.工作区错误(400, "还没有选择工作区")
             默认 = ""
-            if rel:
+            # jar 工作区里写不进去：直接让玩家从 jar 旁边（或上次的位置）开始挑
+            if rel and not space.是jar:
                 try:
                     默认 = space._路径(space._检查进度路径(space._归一到数据根(rel)))
                 except (工作区模块.工作区错误, AttributeError):
@@ -907,7 +908,10 @@ class Editor:
             基准 = os.path.realpath(space._数据根())
             if os.path.realpath(真).startswith(基准 + os.sep):
                 rel = os.path.relpath(真, 基准).replace(os.sep, "/")
-        return {"ok": True, "path": 真, "rel": rel, "outside": not rel}
+        # 游戏只认 data/<命名空间>/advancements/recipes/…：挑到别处也照写，但得提醒玩家
+        规范 = os.path.realpath(真).replace(os.sep, "/")
+        像进度 = "/data/" in 规范 and "/advancements/recipes/" in 规范
+        return {"ok": True, "path": 真, "rel": rel, "outside": not 像进度}
 
     def 读进度(self, root, rel, 绝对=""):
         space = self.找工作区(root or "") or self.工作区

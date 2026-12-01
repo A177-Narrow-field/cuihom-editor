@@ -812,6 +812,11 @@
         return '存到 ' + (rel.indexOf('data/') === 0 ? rel : 'data/' + rel);
     }
 
+    // 这条配方是不是从 jar 里读的：jar 写不进去，进度得挑个别的地方存
+    function 进度只读() {
+        return !!(state.source && 来自jar(state.source.root));
+    }
+
     function renderAdv(配方json) {
         var 面板 = $('advPanel');
         if (!面板) {
@@ -826,16 +831,24 @@
         面板.hidden = false;
         var json = 进度json(配方json);
         var rel = 进度rel();
-        var 只读jar = !!(state.source && 来自jar(state.source.root));
-        $('advWhere').textContent = rel
-            ? 进度位置话() + '（Shift 点击直接存这里）'
-            : '算不出存放位置（文件名还没填？）';
+        var 只读jar = 进度只读();
+        var 目录 = 进度目录();
+        if (只读jar) {
+            $('advWhere').textContent = 目录
+                ? '存到 ' + 目录 + '\\' + 进度文件名() + '（Shift 点击直接存这里）'
+                : '这条配方在 jar 里：点一下按钮自己挑个文件夹存（挑过一次以后 Shift 点就直接存）';
+        } else {
+            $('advWhere').textContent = rel
+                ? 进度位置话() + '（Shift 点击直接存这里）'
+                : '算不出存放位置（文件名还没填？）';
+        }
         $('advJson').textContent = json ? JSON.stringify(json, null, 2)
             : '（这条配方还没有材料，先往格子里放东西）';
         $('advJson').hidden = !进度.显json;
-        $('advSave').disabled = !json || !rel || 只读jar;
+        $('advSave').disabled = !json || (!rel && !只读jar);
         $('advState').textContent = 只读jar
-            ? '这条配方来自 jar（只读）：先「保存到…」存进工作区，再写解锁进度'
+            ? (进度.已有 ? '上次挑的位置里已经有这条解锁进度了，再存会覆盖它'
+                : '这条配方在 jar 里（只读）：解锁进度挑个数据包的 data/<命名空间>/advancements/recipes/… 存进去')
             : (进度.已有 ? '这条配方的解锁进度已经存在，点「使用并保存解锁进度功能」会覆盖它'
                 : '玩家拿到材料后，配方书里会出现并解锁这条配方');
     }
@@ -849,6 +862,9 @@
             return;
         }
         var 目录 = 进度目录();
+        if (进度只读() && !目录) {
+            return;     // jar 里的配方只能自己挑位置，没挑过就没什么可查的
+        }
         var url = '/api/advancement?root=' +
             encodeURIComponent((state.source && state.source.root) || '');
         if (目录) {
@@ -870,13 +886,14 @@
         var built = core.build(state.data);
         var json = 进度json(built.json);
         var rel = 进度rel();
-        if (!json || !rel) {
+        var 只读jar = 进度只读();
+        if (!json || (!rel && !只读jar)) {
             $('banner').textContent = '还没法生成解锁进度：先填文件名、放材料';
             return;
         }
         var 载荷 = {
             json: json,
-            rel: rel,
+            rel: rel || '',
             name: 进度文件名().replace(/\.json$/i, ''),
             root: (state.source && state.source.root) || ''
         };
@@ -887,6 +904,11 @@
             var 目录 = 进度目录();
             if (目录) {
                 载荷.abs = 目录.replace(/[\\/]+$/, '') + '/' + 进度文件名();
+            } else if (只读jar) {
+                // jar 里那条写不进去，还没挑过位置：直接提示，别发一个注定失败的请求
+                $('banner').textContent =
+                    '这条配方在 jar 里：先点一下按钮挑个保存位置（挑过一次以后 Shift 点就直接存那儿）';
+                return;
             }
             载荷.overwrite = 进度.覆盖;
         }
@@ -1893,10 +1915,8 @@
         if (state.搬) {
             var 源 = state.搬;
             state.搬 = null;
-            if (搬动(源, 命中)) {
-                return;
-            }
-            $('banner').textContent = '没挪动，东西还在原来的地方';
+            // 搬不成的情况 搬动 自己会把原因写在横幅上，这里别再盖掉
+            搬动(源, 命中);
             return;
         }
         if (state.搬掉落) {
@@ -1921,21 +1941,21 @@
         $('banner').textContent = '已放入：' + displayName(id);
     }
 
-    // 槽位之间拖动 = 换位置：目标空就搬过去，目标有东西就两边对调
+    // 槽位之间拖动 = 换位置：目标空就搬过去，目标有东西就两边对调。
+    // 格子 / 中心格 / 材料行都是 {items, count}，随便换；产物是 {id, nbt, count}，
+    // 中间转一道形状就行（一格有好几种候选时挪不进产物，产物里本来就只能放一件）。
     function 搬动(源, 命中) {
         if (!源 || !命中 || 命中.pool !== undefined) {
+            $('banner').textContent = '这里放不了，东西还在原来的地方';
             return false;
         }
-        var 同类 = (源.kind === 'cell' || 源.kind === 'center') &&
-            (命中.kind === 'cell' || 命中.kind === 'center');
-        if (!同类) {
-            同类 = 源.kind === 命中.kind && (源.kind === 'out' || 源.kind === 'shapeless');
-        }
-        if (!同类 || (源.kind === 命中.kind && 源.index === 命中.index)) {
+        if (源.kind === 命中.kind && 源.index === 命中.index) {
+            $('banner').textContent = '还放在原来那一格，没动';
             return false;
         }
         // 修理台只有一格目标，搬来搬去没意义
         if (core.layoutOf(state.data.mode) === 'repair') {
+            $('banner').textContent = '修理台的目标只有一格，拖不动';
             return false;
         }
         function 取(位) {
@@ -1948,13 +1968,52 @@
                 setCellAt(位.kind, 位.index, 值);
             }
         }
+        // 产物 -> 格子形状
+        function 当格(值) {
+            if (!值) {
+                return null;
+            }
+            if (值.items) {
+                return 值;
+            }
+            if (!值.id) {
+                return null;
+            }
+            return { items: [core.拼物品(值.id, 值.nbt)], count: 值.count || 1 };
+        }
+        // 格子 -> 产物形状（一格有好几种就挪不进去）
+        function 当产物(值) {
+            if (!值) {
+                return null;
+            }
+            if (值.id) {
+                return 值;
+            }
+            if (!值.items || !值.items.length || 值.items.length > 1) {
+                return null;
+            }
+            var 件 = core.拆物品(值.items[0]);
+            return { id: 件.id, nbt: 件.nbt, count: 值.count || 1 };
+        }
         var 甲 = 取(源);
         var 乙 = 取(命中);
-        if (!甲) {
+        if (!甲 || (!甲.items && !甲.id)) {
+            $('banner').textContent = '原来那一格已经空了，没动';
             return false;
         }
-        放(源, 乙 || null);
-        放(命中, 甲);
+        var 跨产物 = 源.kind === 'out' || 命中.kind === 'out';
+        var 甲换 = 跨产物 ? (命中.kind === 'out' ? 当产物(甲) : 当格(甲)) : 甲;
+        var 乙换 = 跨产物 ? (源.kind === 'out' ? 当产物(乙) : 当格(乙)) : 乙;
+        if (!甲换) {
+            $('banner').textContent = '这一格有好几种候选，产物里只能放一种：先删到只剩一种再拖';
+            return false;
+        }
+        if (乙 && 跨产物 && !乙换) {
+            $('banner').textContent = '那一格有好几种候选，换不进产物；先删到只剩一种再拖';
+            return false;
+        }
+        放(源, 乙换 || null);
+        放(命中, 甲换);
         state.data.sel = { kind: 命中.kind, index: 命中.index };
         renderAll();
         updateJson();

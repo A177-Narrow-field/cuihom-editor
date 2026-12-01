@@ -206,6 +206,11 @@ button {
 
 button:hover { border-color: var(--accent); color: #fff; }
 button:active { transform: translateY(1px); }
+/* 被禁掉的按钮要一眼看出来，别点了以为"没反应" */
+button:disabled {
+    opacity: .45;
+    cursor: not-allowed;
+}
 button.primary { background: #2b4d7d; border-color: #3a6aa8; }
 button.danger { border-color: #5a3030; color: #ffb0a8; }
 
