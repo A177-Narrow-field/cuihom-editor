@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
@@ -64,7 +64,7 @@
                 <label>类型 <select id="mode"></select></label>
                 <label>文件名 <input id="name" size="18" spellcheck="false"></label>
                 <button id="reset" class="danger pushRight holdreset"
-                        title="按住 1 秒才清空现在这条配方 / 这张战利品表">
+                        title="按住 1 秒才清空现在这条配方 / 这张战利品表；按住 Shift 点一下 = 立刻清">
                     <span id="resetFill" class="holdfill"></span>
                     <span class="holdlabel" id="resetLabel">清空</span>
                 </button>
@@ -188,11 +188,11 @@
             <ul class="help" id="helpList" hidden>
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、候选、数量、反查搜索</li>
-                <li>菜单里的「删除」要按住 1 秒才删；顶上的「清空」也一样，按住 1 秒才清</li>
+                <li>菜单里的「删除」要按住 1 秒才删；顶上的「清空」也一样，按住 1 秒才清（按住 Shift 点它就是立刻清）</li>
                 <li>顶部「＋ 加文件」一个按钮管全部：选文件夹是加数据包/项目目录，选 jar 是加客户端 jar（原版来源）或模组 jar（只读工作区）；模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就「保存到…」另存到文件夹</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；每行的 nbt 框填了就按 <code>forge:nbt</code> 写（配方里要这件物品带这个 nbt），留空就是普通物品</li>
-                <li>「反查搜索」在右键菜单里只有一项：鼠标停在「反查搜索」上，右边会弹出四种——当结果、当材料、战利品、修理台。修理台单独算一类：它在“修理台”里出现，不会混进「当结果 / 当材料」（不然查一种材料的用处会冒出一堆修理模板）。索引用的是启动时就在后台建好的那一份（按工作区分线程读，物品再多也是秒级），右键基本是秒开；改完保存会在后台重建成新的，不用手动刷。反查窗口能拖到一边，点里面的记录跳过去它也不关（按住 Shift 点 = 跳过去顺便把面板关掉），要关点它右上角的 ×</li>
+                <li>「反查搜索」在右键菜单里只有一项：鼠标停在「反查搜索」上，右边会弹出五种——当结果、当材料、战利品、修理结果、修理材料。修理台分两种算：被修的那件看「修理结果」，拿来修别的东西的看「修理材料」，都不会混进「当结果 / 当材料」（不然查一种材料的用处会冒出一堆修理模板）。索引用的是启动时就在后台建好的那一份（按工作区分线程读，物品再多也是秒级），右键基本是秒开；改完保存会在后台重建成新的，不用手动刷。反查窗口能拖到一边，点里面的记录跳过去它也不关（按住 Shift 点 = 跳过去顺便把面板关掉，标题右边那句小字就是这么提醒的），要关点它右上角的 ×</li>
                 <li>「连放」开着时，点格子 / 中心格 / 材料行 / 产物 / 掉落就连续填同一个物品，放完手上还举着那件；换成别的物品点一下就换刷子，顶上那条小条会跟着换成新刷的那件。「候选」开着时放进去的是“其中任意一种”材料（两个一起开也照样追加，不会只剩连放生效）。两个开关菜单和右边按钮都能开关</li>
                 <li>中键点左边已经有的物品 = 直接开连放（中键连放），不用去右边列表翻；中键点右边列表里的物品也是同一个意思；中键点空白处取消</li>
                 <li>方向键（WASD 也行）挪选中的东西，管的是最后一次点过的那一块，按屏幕上谁挨着谁走：左边格子、中心格、材料行、产物能一路挪过去（格子最右边再按右就到产物，产物按左回格子）、战利品表的掉落（这一池到头会跳到上一池/下一池）、候选行、配方库和战利品库的列表（右边预览跟着换）；右边物品列表不用键盘挪，光标在输入框里时按键还是打字的</li>
@@ -362,9 +362,9 @@
         <span class="menu-kbd" id="menuCountHint">滚轮调数</span>
     </div>
     <div class="menu-sep" id="menuSep2"></div>
-    <div class="menu-row has-sub" id="menuSniff" title="搜索这件物品被哪些配方/战利品表/修理台用到；鼠标停一下看四种">
+    <div class="menu-row has-sub" id="menuSniff" title="搜索这件物品被哪些配方/战利品表/修理台用到；鼠标停一下看五种">
         <span class="menu-label">反查搜索</span>
-        <span class="menu-kbd">▸ 四种</span>
+        <span class="menu-kbd">▸ 五种</span>
     </div>
     <div class="menu-sub" id="sniffSub" hidden>
         <div class="menu-row" data-sniff="result" title="哪些配方把它当产物">
@@ -379,8 +379,12 @@
             <span class="menu-label">战利品</span>
             <span class="menu-kbd">会掉它</span>
         </div>
-        <div class="menu-row" data-sniff="repair" title="哪些修理台配方拿它当目标或材料">
-            <span class="menu-label">修理台</span>
+        <div class="menu-row" data-sniff="repair_result" title="哪些修理台配方把这一件当要修的东西">
+            <span class="menu-label">修理结果</span>
+            <span class="menu-kbd">修的是它</span>
+        </div>
+        <div class="menu-row" data-sniff="repair_material" title="哪些修理台配方拿它当修别的东西的材料">
+            <span class="menu-label">修理材料</span>
             <span class="menu-kbd">拿它修</span>
         </div>
     </div>
@@ -396,20 +400,22 @@
         <span class="menu-kbd">Ctrl+V</span>
     </div>
     <div class="menu-sep"></div>
-    <div class="menu-row has-sub" id="libSniff" title="搜索谁用它 / 哪张表会掉它；鼠标停一下看四种">
+    <div class="menu-row has-sub" id="libSniff" title="搜索谁用它 / 哪张表会掉它；鼠标停一下看五种">
         <span class="menu-label">反查搜索</span>
-        <span class="menu-kbd">▸ 四种</span>
+        <span class="menu-kbd">▸ 五种</span>
     </div>
     <div class="menu-sub" id="libSniffSub" hidden>
         <div class="menu-row" data-libsniff="result"><span class="menu-label">当结果</span><span class="menu-kbd">它做产物</span></div>
         <div class="menu-row" data-libsniff="ingredient"><span class="menu-label">当材料</span><span class="menu-kbd">它做材料</span></div>
         <div class="menu-row" data-libsniff="loot"><span class="menu-label">战利品</span><span class="menu-kbd">会掉它</span></div>
-        <div class="menu-row" data-libsniff="repair"><span class="menu-label">修理台</span><span class="menu-kbd">拿它修</span></div>
+        <div class="menu-row" data-libsniff="repair_result"><span class="menu-label">修理结果</span><span class="menu-kbd">修的是它</span></div>
+        <div class="menu-row" data-libsniff="repair_material"><span class="menu-label">修理材料</span><span class="menu-kbd">拿它修</span></div>
     </div>
 </div>
 <div id="sniffPanel" class="sniff-panel" hidden>
     <div class="sniff-head" id="sniffHead" title="按住这里能拖动这个窗口">
         <span id="sniffTitle">反查搜索</span>
+        <span class="sniff-tip">Shift 点一条 = 跳过去，不留这个面板</span>
         <button id="sniffClose" class="mini" title="关掉">×</button>
     </div>
     <div id="sniffBody" class="sniff-body"></div>

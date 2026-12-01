@@ -802,21 +802,29 @@ class Editor:
         threading.Thread(target=跑, daemon=True).start()
 
     def 嗅探(self, 物品, 模式="result"):
-        """这个物品在哪当结果 / 当材料、哪张战利品表会掉它、哪个修理台配方用得到它。"""
+        """这个物品在哪当结果 / 当材料、哪张战利品表会掉它、哪个修理台配方修它 / 拿它修。"""
         物品 = (物品 or "").strip()
         if not 物品:
             return {"配方": [], "战利品": []}
-        模式 = 模式 if 模式 in ("result", "ingredient", "loot", "repair") else "result"
+        模式 = 模式 if 模式 in ("result", "ingredient", "loot",
+                              "repair", "repair_result", "repair_material") else "result"
         # 只建这次真用得到的那份索引：当结果/当材料不用读战利品表，战利品也不用读配方
         if 模式 == "loot":
             return {"配方": [],
                     "战利品": list(self._嗅探索引("loot").get("item", {}).get(物品, []))}
         配方索引 = self._嗅探索引("recipe")
-        if 模式 == "repair":
+        # 修理台分两种查：它是要修的那个（修理结果），还是拿来修别人的材料（修理材料）。
+        # 老的 repair = 两种合起来，留着免得旧链接查不到
+        if 模式 == "repair_result":
+            行们 = 配方索引.get("repair_target", {}).get(物品, [])
+        elif 模式 == "repair_material":
+            行们 = 配方索引.get("repair_material", {}).get(物品, [])
+        elif 模式 == "repair":
             行们 = 配方索引.get("repair_target", {}).get(物品, []) + \
                 配方索引.get("repair_material", {}).get(物品, [])
-            return {"配方": _去重(行们), "战利品": []}
-        return {"配方": list(配方索引.get(模式, {}).get(物品, [])), "战利品": []}
+        else:
+            return {"配方": list(配方索引.get(模式, {}).get(物品, [])), "战利品": []}
+        return {"配方": _去重(行们), "战利品": []}
 
     def 保存(self, payload, overwrite=False, auto_suffix=False):
         with self.锁:
