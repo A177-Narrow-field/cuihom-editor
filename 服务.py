@@ -504,6 +504,7 @@ class Editor:
                     "root": space.root,
                     "base": space._数据根(),
                     "jar": bool(space.是jar),
+                    "rel_data": space.rel带data(),
                     "count": state["count"],
                     "loot_count": state["loot_count"],
                     "skipped": space.跳过数,
@@ -817,6 +818,21 @@ class Editor:
             result["root"] = space.root
             self.嗅探过时("loot" if str(payload.get("kind") or "") == "loot" else "recipe")
             return result
+
+    # ---- 解锁进度（advancements/recipes/…）：它不进配方库，单独读写 ----
+
+    def 保存进度(self, payload, overwrite=False):
+        space = self.找工作区(str(payload.get("root") or "")) or self.工作区
+        if space is None:
+            raise 工作区模块.工作区错误(400, "还没有选择工作区")
+        return space.保存进度(str(payload.get("rel") or ""), payload.get("json"), overwrite)
+
+    def 读进度(self, root, rel):
+        space = self.找工作区(root or "") or self.工作区
+        if space is None or not rel:
+            return {"exists": False}
+        data = space.读进度(rel)
+        return {"exists": data is not None, "json": data}
 
     def 删除(self, payload):
         """删掉工作区里那个已经存在的 json（界面上"删除"按钮长按 1 秒后走这里）。"""
@@ -1279,6 +1295,9 @@ class Handler(BaseHTTPRequestHandler):
                 ns, path = split_id(想要)
                 name = EDITOR.资源.item_name(ns, path) if EDITOR.资源 else None
                 return self.send_json({"id": 想要, "name": name or ""})
+            if route == "/api/advancement":
+                return self.send_json(EDITOR.读进度(
+                    (query.get("root") or [""])[0], (query.get("rel") or [""])[0]))
             if route == "/api/items":
                 return self.send_json({
                     "items": EDITOR.items("refresh" in query),
@@ -1348,6 +1367,8 @@ class Handler(BaseHTTPRequestHandler):
                                      overwrite=bool(body.get("overwrite")),
                                      auto_suffix=bool(body.get("auto_suffix")))
                 return self.send_json(result)
+            if route == "/api/save-advancement":
+                return self.send_json(EDITOR.保存进度(body, bool(body.get("overwrite"))))
             if route == "/api/save-as":
                 return self.send_json(EDITOR.另存为(body))
             if route == "/api/delete":

@@ -643,7 +643,208 @@
             ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
             : '存到 data/cuihom/recipes/' + sub + esc(name) + '.json';
         renderSaveButtons();
+        renderAdv(built.json);
         return built;
+    }
+
+    // ==================== 解锁进度（advancement） ====================
+    // 玩家拿到材料时，配方书里解锁这条配方。文件按配方的 rel 镜像到 advancements/recipes/ 下
+
+    var 进度 = { 覆盖: false, 已有: false };
+
+    function 进度基准rel() {
+        if (state.source && state.source.rel) {
+            return state.source.rel;
+        }
+        // 工作区里的 rel 带不带 data/ 前缀看工作区自己（jar 带，直接选 data 文件夹的不带）
+        var 前缀 = '';
+        var 空间 = (state.workspaces || [])[0];
+        if (空间 && 空间.rel_data) {
+            前缀 = 'data/';
+        }
+        var def = core.MODES[state.data.mode] || {};
+        var folder = (def.folder === 'workbench' || def.folder === 'repair') ? def.folder : '';
+        var name = (state.data.name || '').trim() || 'new_recipe';
+        return 前缀 + 'cuihom/recipes/' + (folder ? folder + '/' : '') + name + '.json';
+    }
+
+    // data/x/recipes/a/b.json → data/x/advancements/recipes/a/b.json
+    function 进度rel() {
+        var base = 进度基准rel();
+        var at = base.indexOf('/recipes/');
+        if (at < 0) {
+            return '';
+        }
+        return base.slice(0, at) + '/advancements/recipes/' + base.slice(at + 9);
+    }
+
+    // 从配方 json 里挑第一个材料当解锁条件（原版解锁进度也只认一个代表材料）
+    function 进度材料(配方json) {
+        if (!配方json) {
+            return [];
+        }
+        if (Array.isArray(配方json.ingredients) && 配方json.ingredients.length) {
+            return core.ingredientIds(配方json.ingredients[0].ingredient || 配方json.ingredients[0]);
+        }
+        if (配方json.key && Array.isArray(配方json.pattern)) {
+            for (var i = 0; i < 配方json.pattern.length; i++) {
+                var 行 = String(配方json.pattern[i]);
+                for (var j = 0; j < 行.length; j++) {
+                    var 符 = 行.charAt(j);
+                    if (符 !== ' ' && 配方json.key[符]) {
+                        return core.ingredientIds(配方json.key[符].ingredient || 配方json.key[符]);
+                    }
+                }
+            }
+        }
+        if (配方json.ingredient) {
+            return core.ingredientIds(配方json.ingredient);
+        }
+        if (配方json.base) {
+            return core.ingredientIds(配方json.base);
+        }
+        if (配方json.template) {
+            return core.ingredientIds(配方json.template);
+        }
+        return [];
+    }
+
+    function 进度配方id() {
+        if (state.source && state.source.id) {
+            return state.source.id;
+        }
+        // 新配方按落地路径反推 id：data/<ns>/recipes/workbench/x.json → <ns>:workbench/x
+        var base = 进度基准rel();
+        var at = base.indexOf('/recipes/');
+        if (at < 0) {
+            return '';
+        }
+        var ns = base.slice(0, at).split('/').pop();
+        var rest = base.slice(at + 9).replace(/\.json$/i, '');
+        return ns && rest ? ns + ':' + rest : '';
+    }
+
+    function 进度json(配方json) {
+        var 配方id = 进度配方id();
+        var 材料 = 进度材料(配方json);
+        if (!配方id || !材料.length) {
+            return null;
+        }
+        var 简称 = 材料[0].replace(/^#/, '').split(':').pop()
+            .toLowerCase().replace(/[^a-z0-9_]/g, '_');
+        var 条件名 = 'has_' + (简称 || 'item');
+        if (条件名 === 'has_the_recipe') {
+            条件名 = 'has_item';
+        }
+        var 标签 = [];
+        var 物品 = [];
+        材料.forEach(function (id) {
+            if (id.charAt(0) === '#') {
+                标签.push(id.slice(1));
+            } else {
+                物品.push(id);
+            }
+        });
+        var 谓词 = 标签.map(function (tag) { return { tag: tag }; });
+        if (物品.length) {
+            谓词.push({ items: 物品 });
+        }
+        var 条件 = {};
+        条件[条件名] = {
+            conditions: { items: 谓词 },
+            trigger: 'minecraft:inventory_changed'
+        };
+        条件['has_the_recipe'] = {
+            conditions: { recipe: 配方id },
+            trigger: 'minecraft:recipe_unlocked'
+        };
+        return {
+            parent: 'minecraft:recipes/root',
+            criteria: 条件,
+            requirements: [[条件名, 'has_the_recipe']],
+            rewards: { recipes: [配方id] },
+            sends_telemetry_event: false
+        };
+    }
+
+    function renderAdv(配方json) {
+        var 面板 = $('advPanel');
+        if (!面板) {
+            return;
+        }
+        var 布局 = core.layoutOf(state.data.mode);
+        if (isLootMode() || 布局 === 'repair') {
+            面板.hidden = true;
+            return;
+        }
+        面板.hidden = false;
+        var json = 进度json(配方json);
+        var rel = 进度rel();
+        var 只读jar = !!(state.source && 来自jar(state.source.root));
+        $('advWhere').textContent = rel
+            ? '存到 ' + (rel.indexOf('data/') === 0 ? rel : 'data/' + rel)
+            : '算不出存放位置（文件名还没填？）';
+        $('advJson').textContent = json ? JSON.stringify(json, null, 2)
+            : '（这条配方还没有材料，先往格子里放东西）';
+        $('advSave').disabled = !json || !rel || 只读jar;
+        $('advCopy').disabled = !json;
+        $('advState').textContent = 只读jar
+            ? '这条配方来自 jar（只读）：先「保存到…」存进工作区，再写解锁进度'
+            : (进度.已有 ? '这条配方的解锁进度已经存在，点「保存解锁进度」会覆盖它'
+                : '玩家拿到材料后，配方书里会出现并解锁这条配方');
+    }
+
+    // 只是查一下有没有现成的解锁进度，用来提示"会覆盖"
+    function 查进度() {
+        var rel = 进度rel();
+        进度.已有 = false;
+        进度.覆盖 = false;
+        if (!rel || isLootMode()) {
+            return;
+        }
+        getJson('/api/advancement?rel=' + encodeURIComponent(rel) +
+                '&root=' + encodeURIComponent((state.source && state.source.root) || ''))
+            .then(function (数据) {
+                进度.已有 = !!(数据 && 数据.exists);
+                renderAdv(core.build(state.data).json);
+            }).catch(function () {
+                renderAdv(core.build(state.data).json);
+            });
+    }
+
+    function 保存进度() {
+        var built = core.build(state.data);
+        var json = 进度json(built.json);
+        var rel = 进度rel();
+        if (!json || !rel) {
+            $('banner').textContent = '还没法生成解锁进度：先填文件名、放材料';
+            return;
+        }
+        postJson('/api/save-advancement', {
+            rel: rel,
+            root: (state.source && state.source.root) || '',
+            json: json,
+            overwrite: 进度.覆盖
+        }).then(function (result) {
+            if (result.status === 200 && result.data.ok) {
+                进度.覆盖 = false;
+                进度.已有 = true;
+                $('banner').textContent = '已写入解锁进度：' + result.data.rel;
+                renderAdv(built.json);
+                return;
+            }
+            if (result.status === 409) {
+                进度.覆盖 = true;
+                进度.已有 = true;
+                $('banner').textContent = '解锁进度已存在：再点一次「保存解锁进度」就覆盖';
+                renderAdv(built.json);
+                return;
+            }
+            $('banner').textContent = '保存解锁进度失败：' +
+                ((result.data && result.data.error) || result.status);
+        }).catch(function (错误) {
+            $('banner').textContent = '保存解锁进度失败：' + 错误.message;
+        });
     }
 
     // ==================== 右边 json 直接编写 ====================
@@ -1088,6 +1289,7 @@
         $('cookingPanel').hidden = looty ? true : $('cookingPanel').hidden;
         $('repairPanel').hidden = looty ? true : $('repairPanel').hidden;
         if (looty) {
+            $('advPanel').hidden = true;
             renderLootEdit();
             renderCand();
             updateJson();
@@ -2315,6 +2517,17 @@
             }
         });
 
+        // 解锁进度：生成 / 保存 / 复制
+        $('advSave').addEventListener('click', 保存进度);
+        $('advCopy').addEventListener('click', function () {
+            var json = 进度json(core.build(state.data).json);
+            if (!json) {
+                return;
+            }
+            copyText(JSON.stringify(json, null, 2));
+            $('banner').textContent = '已复制解锁进度 json';
+        });
+
         $('addShapeless').addEventListener('click', function () {
             state.data.shapeless.push(null);
             state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
@@ -3396,6 +3609,8 @@
             }
             清空收手();
             state.选中项 = null;
+            进度.覆盖 = false;
+            进度.已有 = false;
             关模式();
             if (isLootMode()) {
                 lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
@@ -6152,6 +6367,7 @@
         state.nameAuto = false;
         renderModeSelect();
         renderAll();
+        查进度();
         $('viewEdit').hidden = false;
         $('viewBrowse').hidden = true;
         $('viewLoot').hidden = true;

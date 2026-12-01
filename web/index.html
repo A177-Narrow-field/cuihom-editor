@@ -114,6 +114,18 @@
             <div class="hint" id="candHint"></div>
         </div>
 
+        <div class="panel" id="advPanel" hidden>
+            <div class="adv-head">
+                <h2>解锁进度 <span class="hint">玩家拿到材料后，配方书里解锁这条配方</span></h2>
+                <span style="flex:1"></span>
+                <button id="advSave" class="mini" title="写到 data/&lt;命名空间&gt;/advancements/recipes/… 下面">保存解锁进度</button>
+                <button id="advCopy" class="mini" title="把这段解锁进度 json 复制到剪贴板">复制 json</button>
+            </div>
+            <div class="hint" id="advWhere"></div>
+            <div class="hint" id="advState"></div>
+            <pre id="advJson" class="json adv-json"></pre>
+        </div>
+
         <div class="panel" id="cookingPanel" hidden>
             <div class="toolbar">
                 <label>经验 <input type="number" id="cookXp" step="0.05" min="0" style="width:80px"></label>
@@ -196,7 +208,8 @@
                 <li>按着 X 键点格子/产物/材料行 = 直接清掉那一个，不用先选中（按着 X 时光标变叉，鼠标底下那格描红，看准了再点）；战利品表里按着 X 点某条掉落只清掉它的物品，这一条还留着</li>
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
                 <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
-                <li>“配方库”“战利品库”右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查（四种）；左边那个列表只用来点选，不用右键</li>
+                <li>编辑配方时下面有「解锁进度」：玩家拿到材料后，配方书里解锁这条配方。点「保存解锁进度」写到 data/&lt;命名空间&gt;/advancements/recipes/…（不进配方库；已存在会先提示，再点一次才覆盖）</li>
+                <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查（四种）；左边那个列表只用来点选，不用右键</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
                 <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制 / 保存到… 不写工作区</li>
             </ul>
