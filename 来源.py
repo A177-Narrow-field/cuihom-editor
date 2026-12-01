@@ -21,6 +21,7 @@ import json
 import os
 import re
 import threading
+import tomllib
 import zipfile
 from collections import OrderedDict
 
@@ -331,6 +332,112 @@ class 原版jar:
         return {"路径": self.路径, "版本": self.版本, "就绪": self._jar is not None}
 
 
+# ==================== 模组显示名 ====================
+# 物品列表的筛选片要写"萃纮"而不是"本模组"，名字从 mods.toml / fabric.mod.json 读
+
+在jar里的元数据 = ("META-INF/mods.toml", "META-INF/neoforge.mods.toml", "fabric.mod.json")
+
+
+def 读jar文本(path, 名字们=在jar里的元数据):
+    """从 jar 里读几个小文件的原始字节；没有的就跳过。"""
+    out = []
+    try:
+        with zipfile.ZipFile(path) as archive:
+            for name in 名字们:
+                try:
+                    out.append((name, archive.read(name)))
+                except KeyError:
+                    continue
+    except (OSError, zipfile.BadZipFile):
+        return []
+    return out
+
+
+def 解析模组声明(文本们):
+    """[(文件名, 字节)] -> {modId: 显示名}；mods.toml 和 fabric.mod.json 都认。"""
+    出 = {}
+    for name, raw in 文本们:
+        if name.endswith(".json"):
+            try:
+                data = json.loads(raw.decode("utf-8-sig"))
+            except ValueError:
+                continue
+            if isinstance(data, dict) and data.get("id"):
+                出[str(data["id"]).strip()] = str(data.get("name") or "").strip()
+            continue
+        try:
+            data = tomllib.loads(raw.decode("utf-8-sig", "replace"))
+        except (ValueError, TypeError):
+            continue
+        for mod in data.get("mods") or []:
+            if not isinstance(mod, dict):
+                continue
+            mid = str(mod.get("modId") or "").strip()
+            if mid:
+                出[mid] = str(mod.get("displayName") or "").strip()
+    return 出
+
+
+def _向上找gradle(路径):
+    """从工作区往上最多 6 层找 gradle.properties：开发目录里的 mods.toml 还是模板。"""
+    目录 = 路径 if os.path.isdir(路径) else os.path.dirname(路径)
+    for _ in range(6):
+        path = os.path.join(目录, "gradle.properties")
+        if os.path.isfile(path):
+            属性 = {}
+            try:
+                with open(path, encoding="utf-8-sig", errors="replace") as handle:
+                    for line in handle:
+                        line = line.strip()
+                        if not line or line.startswith("#") or "=" not in line:
+                            continue
+                        键, _, 值 = line.partition("=")
+                        属性[键.strip()] = 值.strip()
+            except OSError:
+                return {}
+            return 属性
+        上级 = os.path.dirname(目录)
+        if 上级 == 目录:
+            break
+        目录 = 上级
+    return {}
+
+
+def 模组名表(jar="", 目录=""):
+    """一个 jar / 开发目录里 {modId: 显示名}；${mod_name} 这种模板用 gradle.properties 补。"""
+    if jar:
+        文本们 = 读jar文本(jar)
+    elif 目录:
+        文本们 = []
+        for name in 在jar里的元数据:
+            path = os.path.join(目录, *name.split("/"))
+            if not os.path.isfile(path):
+                continue
+            try:
+                with open(path, "rb") as handle:
+                    文本们.append((name, handle.read()))
+            except OSError:
+                pass
+    else:
+        return {}
+    声明 = 解析模组声明(文本们)
+    属性 = _向上找gradle(jar or 目录)
+    mod_id = 属性.get("mod_id") or ""
+    mod_name = 属性.get("mod_name") or ""
+    出 = {}
+    for mid, 标 in 声明.items():
+        if mid.startswith("${"):
+            if not mod_id:
+                continue
+            mid = mod_id
+        if not 标 or "${" in 标:
+            标 = mod_name if mid == mod_id and mod_name else mid
+        出[mid] = 标
+    if not 出 and mod_id:
+        出[mod_id] = mod_name or mod_id
+    return 出
+
+
 class 模组资源:
     """游戏目录 mods/*.jar 里的 assets 与 data（贴图、语言表、物品标签）。
 
@@ -403,6 +510,16 @@ class 模组资源:
         for _path, assets, _data in self.路径表:
             found |= assets
         return found
+
+    def 命名空间名(self):
+        """命名空间 -> 模组显示名：游戏目录 mods 里每个 jar 读一次 mods.toml。"""
+        self._扫一遍()
+        名 = {}
+        for path, assets, _data in self.路径表:
+            for ns, 标 in 模组名表(jar=path).items():
+                if ns in assets and 标:
+                    名.setdefault(ns, 标)
+        return 名
 
     def _候选(self, kind, ns):
         self._扫一遍()

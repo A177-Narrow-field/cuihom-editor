@@ -36,6 +36,7 @@
         itemMap: new Map(),
         tags: [],
         tagMap: new Map(),
+        namespaces: [],
         recipes: [],
         workspaces: [],
         filter: { text: '', ns: 'all' },
@@ -830,7 +831,7 @@
             if (asGame) {
                 return loadItems(true).then(renderPicker);
             }
-            return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
+            return Promise.all([loadItems(true), loadRecipes(false), loadLoot(false)]).then(function () {
                 renderAll();
                 renderPicker();
                 renderRecipeList();
@@ -849,9 +850,7 @@
                 return loadWorkspace();
             }
             return loadWorkspace().then(function () {
-                return loadRecipes(false);
-            }).then(function () {
-                renderRecipeList();
+                return 刷新两个库();
             });
         });
     }
@@ -922,13 +921,13 @@
                     lootEdit.root = '';
                     lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
                     state.lootSel = null;
-                    loadLoot(false);
                 } else {
                     state.source = null;
                     state.data = core.createState(state.data.mode);
                     state.nameAuto = true;
                 }
                 renderAll();
+                刷新两个库();
                 return;
             }
             $('banner').textContent = '删除失败：' +
@@ -962,13 +961,11 @@
                             $('lootFolder').value = info.folder;
                         }
                         $('lootWhere').textContent = '存到 ' + 数据.rel;
-                        loadLoot(false);
+                        刷新两个库();
                     } else {
                         state.source = { src: 'project', rel: 数据.rel, id: 数据.id,
                             root: 数据.root || '' };
-                        loadRecipes(false).then(function () {
-                            renderRecipeList();
-                        });
+                        刷新两个库();
                     }
                 }
                 renderSaveButtons();
@@ -999,16 +996,14 @@
                     }
                     $('lootWhere').textContent = '存到 ' + result.data.rel;
                     renderSaveButtons();
-                    loadLoot(false);
+                    刷新两个库();
                     return;
                 }
                 state.source = { src: 'project', rel: result.data.rel, id: result.data.id,
                     root: result.data.root || '' };
                 renderSaveButtons();
                 // 保存时服务端已经就地更新了清单，这里不用再扫一遍目录
-                loadRecipes(false).then(function () {
-                    renderRecipeList();
-                });
+                刷新两个库();
                 return;
             }
             if (result.status === 409 && result.data.exists) {
@@ -1102,10 +1097,14 @@
             list = state.tags;
         } else {
             list = state.items.filter(function (item) {
-                if (state.filter.ns === 'mod' && item.ns === 'minecraft') {
+                var 筛 = state.filter.ns;
+                if (筛 === 'mod' && item.ns === 'minecraft') {
                     return false;
                 }
-                if (state.filter.ns === 'minecraft' && item.ns !== 'minecraft') {
+                if (筛 === 'minecraft' && item.ns !== 'minecraft') {
+                    return false;
+                }
+                if (筛 !== 'all' && 筛 !== 'mod' && 筛 !== 'minecraft' && item.ns !== 筛) {
                     return false;
                 }
                 if (!text) {
@@ -1764,7 +1763,7 @@
         return html || '<div class="hint">这条配方没有图样可画（可能是特殊配方），看下面的 json</div>';
     }
 
-    // 配方库：跟战利品表库一个折叠法——全部 / 萃纮（工匠台、修理台）/ 原版（合成、熔炼、锻造）/ 工作区
+    // 配方库：跟战利品库一个折叠法——全部 / 萃纮（工匠台、修理台）/ 原版（合成、熔炼、锻造）/ 工作区
     var 配方库 = { 收起: { '工作区': false, '萃纮': false } };
 
     // 一条配方算哪一类：萃纮按台子分，原版按合成 / 熔炼 / 锻造分
@@ -2366,10 +2365,19 @@
             var 目 = 菜单目标(event.target);
             if (!目) {
                 关闭菜单();
+                关闭库菜单();
+                return;
+            }
+            if (目.来源 === '库') {
+                开库菜单(event, 目);
                 return;
             }
             开物品菜单(event, 目);
         });
+        $('libLoad').addEventListener('click', 库载入);
+        $('libCopy').addEventListener('click', 库复制);
+        $('libSniff').addEventListener('click', 库反查);
+        $('libDelete').addEventListener('click', 库删除);
         $('menuDelete').addEventListener('pointerdown', 按住删除开始);
         window.addEventListener('pointerup', 按住删除结束);
         window.addEventListener('pointercancel', 按住删除结束);
@@ -2418,19 +2426,24 @@
             if (!event.target.closest('#itemMenu')) {
                 关闭菜单();
             }
+            if (!event.target.closest('#libMenu')) {
+                关闭库菜单();
+            }
             if (!event.target.closest('#addMenu, #pickWorkspace')) {
                 加文件菜单(false);
             }
         }, true);
         window.addEventListener('resize', function () {
             关闭菜单();
+            关闭库菜单();
         });
         window.addEventListener('scroll', function (event) {
             var 目标 = event.target;
-            if (目标 && 目标.closest && 目标.closest('#sniffPanel, #itemMenu')) {
+            if (目标 && 目标.closest && 目标.closest('#sniffPanel, #itemMenu, #libMenu')) {
                 return;
             }
             关闭菜单();
+            关闭库菜单();
         }, true);
         // 中键点左边已经放好的物品：直接拿它当连放，省得去右边列表里翻
         document.addEventListener('auxclick', function (event) {
@@ -2541,16 +2554,17 @@
         });
         $('reload').addEventListener('click', function () {
             $('stats').textContent = '正在重新读物品表…';
-            Promise.all([loadItems(true), rescan()]).then(function () {
+            // 先扫描（会把磁盘上没了的目录摘掉），再读物品表，不然读到的还是旧命名空间
+            rescan().then(function () {
+                return loadItems(true);
+            }).then(function () {
                 renderAll();
                 renderPicker();
                 renderRecipeList();
+                renderChips();
             });
         });
 
-        $('pickWorkspace').addEventListener('click', function () {
-            pickFolder('workspace');
-        });
         $('emptyPick').addEventListener('click', function () {
             pickFolder('workspace');
         });
@@ -2585,7 +2599,7 @@
             }
             applyWorkspace(result.data.state);
             var 话 = result.data.message || '';
-            return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
+            return Promise.all([loadItems(true), loadRecipes(false), loadLoot(false)]).then(function () {
                 renderAll();
                 renderPicker();
                 renderRecipeList();
@@ -2688,7 +2702,10 @@
                         return;
                     }
                     applyWorkspace(result.data.state);
-                    return loadRecipes(false).then(renderRecipeList);
+                    // 摘掉工作区后物品表也得重读，不然那个模组的物品还挂在筛选片里
+                    return Promise.all([loadItems(true), 刷新两个库()]).then(function () {
+                        renderPicker();
+                    });
                 });
         });
 
@@ -3402,6 +3419,9 @@
             if (!$('itemMenu').hidden) {
                 关闭菜单();
             }
+            if (!$('libMenu').hidden) {
+                关闭库菜单();
+            }
             if (!$('sniffPanel').hidden) {
                 关闭嗅探();
             }
@@ -3603,6 +3623,14 @@
             renderLootList();
         }).catch(function (error) {
             $('lootList').innerHTML = '<div class="more">读不出来：' + esc(error.message) + '</div>';
+        });
+    }
+
+    // 删文件 / 加摘工作区 / 重新扫描之后，两个库都重新拿一遍，不然列表还是旧的
+    function 刷新两个库() {
+        return Promise.all([loadRecipes(false), loadLoot(false)]).then(function () {
+            renderRecipeList();
+            renderLootList();
         });
     }
 
@@ -4910,6 +4938,22 @@
         if (el.closest('input, select, textarea')) {
             return null;
         }
+        // 配方库 / 战利品库里的行：右键给“载入、复制 json、反查、删文件”
+        var 库行 = el.closest('.recipe-row');
+        if (库行 && (库行.closest('#recipeList') || 库行.closest('#lootList'))) {
+            var 是战利品 = !!库行.closest('#lootList');
+            var 源名 = 库行.getAttribute('data-src');
+            var 行id = 库行.getAttribute('data-id');
+            var 列表 = 是战利品 ? loot.list : state.recipes;
+            var 整行 = null;
+            for (var i = 0; i < 列表.length; i++) {
+                if (列表[i].id === 行id && 列表[i].src === 源名) {
+                    整行 = 列表[i];
+                    break;
+                }
+            }
+            return 整行 ? { 来源: '库', 库: 是战利品 ? 'loot' : 'recipe', row: 整行 } : null;
+        }
         var 行 = el.closest('.loot-row[data-entry]');
         if (行 && isLootMode() && lootEdit.model) {
             var 池节点 = 行.closest('.loot-pool');
@@ -5089,6 +5133,110 @@
         取消按住();
         $('itemMenu').hidden = true;
         菜单.目标 = null;
+    }
+
+    // ==================== 两个库的右键菜单 ====================
+    // 配方库 / 战利品库那两列以前右键没反应，现在给：载入、复制 json、反查、删文件
+
+    var 库菜单 = { 目标: null, 点: null };
+
+    function 关闭库菜单() {
+        $('libMenu').hidden = true;
+        库菜单.目标 = null;
+    }
+
+    function 开库菜单(事件, 目) {
+        关闭菜单();
+        关闭库菜单();
+        库菜单.目标 = 目;
+        库菜单.点 = { x: 事件.clientX, y: 事件.clientY };
+        var 行 = 目.row;
+        $('libMenuHead').textContent = 行.id + (行.src === 'vanilla' ? '（原版只读）' : '');
+        $('libSniff').hidden = !行.result_item;
+        $('libDelete').hidden = !(行.src === 'project' && !行.readonly && 行.rel);
+        $('libSep').hidden = $('libDelete').hidden;
+        var 菜单框 = $('libMenu');
+        菜单框.hidden = false;
+        var w = 菜单框.offsetWidth;
+        var h = 菜单框.offsetHeight;
+        var x = 事件.clientX + 10;
+        var y = 事件.clientY - 6;
+        if (x + w > window.innerWidth - 6) {
+            x = Math.max(6, 事件.clientX - w - 10);
+        }
+        if (y + h > window.innerHeight - 6) {
+            y = Math.max(6, window.innerHeight - h - 6);
+        }
+        菜单框.style.left = x + 'px';
+        菜单框.style.top = y + 'px';
+    }
+
+    function 库详情(目) {
+        if (!目) {
+            return Promise.reject(new Error('没有选中'));
+        }
+        var 行 = 目.row;
+        return getJson('/api/recipe?kind=' + (目.库 === 'loot' ? 'loot' : 'recipe') +
+            '&src=' + encodeURIComponent(行.src || 'project') +
+            '&rel=' + encodeURIComponent(行.rel || '') +
+            '&root=' + encodeURIComponent(行.root || ''));
+    }
+
+    function 库载入() {
+        var 目 = 库菜单.目标;
+        if (!目) {
+            return;
+        }
+        关闭库菜单();
+        库详情(目).then(function (detail) {
+            if (目.库 === 'loot') {
+                装入战利品(LootCore.解析(detail.json || {}), detail, 目.row);
+            } else {
+                loadIntoEditor(detail.json, detail.id || 目.row.id, detail.rel,
+                    detail.src, detail.root);
+            }
+        }).catch(function (错误) {
+            $('banner').textContent = '载入失败：' + 错误.message;
+        });
+    }
+
+    function 库复制() {
+        var 目 = 库菜单.目标;
+        if (!目) {
+            return;
+        }
+        关闭库菜单();
+        库详情(目).then(function (detail) {
+            copyText(JSON.stringify(detail.json || {}, null, 2));
+            $('banner').textContent = '已复制：' + 目.row.id + ' 的 json';
+        }).catch(function (错误) {
+            $('banner').textContent = '复制失败：' + 错误.message;
+        });
+    }
+
+    function 库反查() {
+        var 目 = 库菜单.目标;
+        if (!目 || !目.row.result_item) {
+            return;
+        }
+        var 点 = 库菜单.点 || { x: 40, y: 40 };
+        var 物品 = core.拆物品(目.row.result_item).id;
+        关闭库菜单();
+        打开嗅探(物品, 目.库 === 'loot' ? 'loot' : 'result', 点);
+    }
+
+    function 库删除() {
+        var 目 = 库菜单.目标;
+        if (!目) {
+            return;
+        }
+        var 目标 = { rel: 目.row.rel || '', root: 目.row.root || '',
+            kind: 目.库 === 'loot' ? 'loot' : 'recipe' };
+        关闭库菜单();
+        按住确认('删除这个文件？',
+            '会把工作区里的 ' + 目标.rel + ' 删掉——文件一起没了，不是只从列表里移除。\n' +
+            '删掉以后想回来只能去 git 或回收站找。\n\n按住下面的按钮 1 秒才真删。',
+            1000, function () { 执行删除(目标); });
     }
 
     function 取消按住() {
@@ -5789,12 +5937,17 @@
     }
 
     function renderChips() {
-        var chips = [
-            ['all', '全部'], ['mod', '本模组'], ['minecraft', '原版'], ['tag', '标签']
-        ];
+        // 筛选片跟着实际有哪些模组走：有几个模组就几个片，名字用 mods.toml 里的显示名
+        var chips = [['all', '全部']];
+        (state.namespaces || []).forEach(function (模组) {
+            chips.push([模组.ns, 模组.label || 模组.ns]);
+        });
+        chips.push(['minecraft', '原版']);
+        chips.push(['tag', '标签']);
         $('chips').innerHTML = chips.map(function (pair) {
-            return '<button data-ns="' + pair[0] + '"' +
-                (state.filter.ns === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
+            return '<button data-ns="' + esc(pair[0]) + '"' +
+                (state.filter.ns === pair[0] ? ' class="on"' : '') + '>' +
+                esc(pair[1]) + '</button>';
         }).join('');
     }
 
@@ -5918,6 +6071,13 @@
         return getJson('/api/items' + (refresh ? '?refresh=1' : '')).then(function (data) {
             state.items = data.items || [];
             state.tags = data.tags || [];
+            state.namespaces = data.namespaces || [];
+            // 之前选的模组被摘掉了就退回“全部”，不然列表会空着
+            var 筛 = state.filter.ns;
+            if (筛 !== 'all' && 筛 !== 'minecraft' && 筛 !== 'tag' && 筛 !== 'mod' &&
+                !state.namespaces.some(function (模组) { return 模组.ns === 筛; })) {
+                state.filter.ns = 'all';
+            }
             state.itemMap = new Map();
             state.items.forEach(function (item) { state.itemMap.set(item.id, item); });
             state.tagMap = new Map();
@@ -5927,6 +6087,7 @@
                 (state.items.length - mod) + '），标签 ' + state.tags.length;
             var banner = $('banner');
             banner.textContent = (data.warnings || []).join(' · ');
+            renderChips();
             renderPicker();
         });
     }
