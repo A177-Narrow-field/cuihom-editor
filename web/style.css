@@ -1885,9 +1885,10 @@ pre.json { min-height: 120px; flex: 1; }
     white-space: nowrap;
 }
 
-/* 标题右边那点空：放一句很轻的提示（Shift 点一条 = 跳过去、不留面板） */
+/* 标题右边那点空：放一句很轻的提示（Shift点物品不留菜单）。
+   flex: 0 0 auto —— 提示永远整句显示，宁可让左边的标题省略 */
 .sniff-head .sniff-tip {
-    flex: 0 1 auto;
+    flex: 0 0 auto;
     color: #7fb2c2;
     opacity: .5;
     font-size: 11px;
