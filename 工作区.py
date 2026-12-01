@@ -282,12 +282,17 @@ class 工作区:
 
     @staticmethod
     def _种类(rel):
-        """相对路径属于哪种 json：recipes 是配方，loot_tables 是战利品表；都不是返回空串。"""
-        parts = rel.split("/")[:-1]
-        for 目录, 种类 in 种类目录.items():
-            if 目录 in parts:
-                return 种类
-        return ""
+        """相对路径属于哪种 json：只认 data/<ns>/recipes 和 data/<ns>/loot_tables。
+
+        注意别用“路径里含 recipes 就算”：模组里 data/<ns>/advancements/recipes/... 是
+        “解锁配方”的进度文件，不是配方，混进配方库会读成一个没法画的怪东西。
+        """
+        parts = rel.split("/")
+        if parts and parts[0] == "data":
+            parts = parts[1:]
+        if len(parts) < 3:
+            return ""
+        return 种类目录.get(parts[1], "")
 
     @staticmethod
     def _拆分(rel):
@@ -298,12 +303,8 @@ class 工作区:
         种类 = 工作区._种类(rel)
         if not 种类 or len(parts) < 3:
             return None
-        目录 = 目录种类[种类]
-        if 目录 not in parts[:-1]:
-            return None
-        index = parts.index(目录)
         ns = parts[0]
-        name = "/".join(parts[index + 1:])
+        name = "/".join(parts[2:])
         if not _可能是命名空间(ns) or not name.endswith(".json") or len(name) <= 5:
             return None
         return ns, name[:-5], 种类
@@ -467,11 +468,8 @@ class 工作区:
     def _检查相对路径(self, rel):
         if not rel.endswith(".json"):
             raise 工作区错误(400, "只能写 .json 文件")
-        parts = rel.split("/")
-        if parts and parts[0] == "data":
-            parts = parts[1:]
-        if not any(目录 in parts for 目录 in 种类目录):
-            raise 工作区错误(400, "只能写 recipes 或 loot_tables 目录下面的文件")
+        if not 工作区._种类(rel):
+            raise 工作区错误(400, "只能写 data/<命名空间>/recipes 或 loot_tables 目录下面的文件")
         if self._拆分(rel) is None:
             raise 工作区错误(400, "路径不像配方或战利品表：%s" % rel)
         self._路径(rel)  # 顺便做越界检查
