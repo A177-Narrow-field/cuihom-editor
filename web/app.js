@@ -10,7 +10,7 @@
     var 本击X = false;
     var X标的 = null;
     var 鼠位 = { x: 0, y: 0 };
-    // 方向键 / WASD 管哪一块：格子 / 掉落 / 候选 / 物品表（配方库、战利品库按页签算）
+    // 方向键 / WASD 管哪一块：格子 / 掉落 / 候选（配方库、战利品库按页签算）；右边物品列表不用键盘挪
     var 焦点 = { 区: '格子' };
 
     function 是X键(event) { return event.key === 'x'; }
@@ -1659,41 +1659,6 @@
         return true;
     }
 
-    // 上下左右挪右边物品列表里高亮的那一件（只改高亮，不重画整张表）
-    function 挪选品(方向) {
-        var 行们 = document.querySelectorAll('#itemList .item');
-        if (!行们.length) {
-            return false;
-        }
-        var 现在 = -1;
-        for (var i = 0; i < 行们.length; i++) {
-            if (行们[i].getAttribute('data-id') === state.选品) {
-                现在 = i;
-                break;
-            }
-        }
-        var 步 = (方向 === 'up' || 方向 === 'left') ? -1 : 1;
-        var 目标 = 现在 < 0 ? 0 : 现在 + 步;
-        if (目标 < 0 || 目标 >= 行们.length) {
-            return false;
-        }
-        var id = 行们[目标].getAttribute('data-id');
-        if (state.brushMode) {
-            // 连放开着时，方向键就是换“连放的那一件”，和点一行一个意思
-            state.brush = id;
-        } else {
-            state.选品 = id;
-            state.brush = null;
-        }
-        刷选品高亮();
-        renderTools();
-        行们[目标].scrollIntoView({ block: 'nearest' });
-        $('banner').textContent = state.brushMode
-            ? '连放：' + displayName(id) + '，点格子/掉落就填它'
-            : '已选：' + displayName(id) + '，点左边的格子放进去';
-        return true;
-    }
-
     // 候选栏：上下挪选中的那一种
     function 挪候选(方向) {
         var sel = 候选目标();
@@ -1865,7 +1830,7 @@
             return '战利品库';
         }
         if (isLootMode()) {
-            return 焦点.区 === '物品表' ? '物品表' : '掉落';
+            return '掉落';
         }
         if (焦点.区 === '掉落') {
             return '格子';
@@ -3290,9 +3255,8 @@
             if (!row) {
                 return;
             }
-            焦点.区 = '物品表';
             var id = row.getAttribute('data-id');
-            // 按住 Shift 点物品 = 直接放进左边正在编的那一格，省掉"先选中、再点格子"两步
+            // 点物品列表不改方向键管的那一块：方向键一直管左边（点完物品接着用键盘挪格子）
             if (event.shiftKey) {
                 快速放入(id);
                 return;
@@ -4309,8 +4273,6 @@
                 管了 = 挪掉落(方向) || 挪选中框(方向);
             } else if (区 === '候选') {
                 管了 = 挪候选(方向);
-            } else if (区 === '物品表') {
-                管了 = 挪选品(方向);
             } else {
                 管了 = 挪选中框(方向);
             }
