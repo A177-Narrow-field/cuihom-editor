@@ -422,8 +422,7 @@ class Editor:
 
     def 刷新工作区(self):
         with self.锁:
-            if not self.工作区们:
-                raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            # 没工作区时点重新扫描就当清库：不报错，返回空状态（前端照常刷新列表）
             留下 = []
             for space in self.工作区们:
                 还在 = os.path.isfile(space.root) if space.是jar else os.path.isdir(space.root)

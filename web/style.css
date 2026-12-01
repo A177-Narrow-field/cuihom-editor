@@ -1648,8 +1648,28 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     background: #2a1c1c;
 }
 
-/* 「＋ 加文件」点开的小菜单：文件夹 / jar */
-.add-menu {
+/* 重新扫描时的进度条：不确定多久，就走一条来回跑的亮条 */
+.ws-progress {
+    height: 3px;
+    margin: -1px 0 0;
+    background: #151b26;
+    overflow: hidden;
+}
+
+.ws-progress i {
+    display: block;
+    height: 100%;
+    width: 28%;
+    background: linear-gradient(90deg, rgba(90, 150, 230, 0), #6aa9f0, rgba(90, 150, 230, 0));
+    animation: wsrun 1.05s linear infinite;
+}
+
+@keyframes wsrun {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(460%); }
+}
+
+/* 「＋ 加文件」点开的小菜单：文件夹 / jar */.add-menu {
     position: fixed;
     z-index: 70;
     min-width: 168px;
