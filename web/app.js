@@ -90,10 +90,22 @@
             '&path=' + encodeURIComponent(entry.icon.path);
     }
 
-    // 一个物品的图标；标签用 # 占位，认不出来的用 ?
+    // 标签的图标：拿标签里第一件物品的贴图，右下角压一个 # 角标
+    function 标签图标(id) {
+        var tag = state.tagMap.get(id);
+        var 首 = tag && tag.first ? state.itemMap.get(tag.first) : null;
+        var url = iconUrl(首);
+        if (url) {
+            return '<span class="tagicon" title="标签 ' + esc(id) + '"><img src="' +
+                esc(url) + '" alt=""><em>#</em></span>';
+        }
+        return '<span class="tagmark">#</span>';
+    }
+
+    // 一个物品的图标；标签用成员图标 + # 角标，认不出来的用 ?
     function iconMark(id) {
         if (id.charAt(0) === '#') {
-            return '<span class="tagmark">#</span>';
+            return 标签图标(id);
         }
         var url = iconUrl(lookup(id));
         return url ? '<img src="' + esc(url) + '" alt="">' : '<span class="tagmark">?</span>';
@@ -245,13 +257,23 @@
 
     function renderModeSelect() {
         var select = $('mode');
-        var recipe = Object.keys(core.MODES).map(function (key) {
-            return '<option value="' + key + '">' + esc(core.MODES[key].label) + '</option>';
-        }).join('');
+        // 原版的和萃纮的分两摞，找起来不用在一长条里翻
+        var 原版 = [];
+        var 萃纮 = [];
+        Object.keys(core.MODES).forEach(function (key) {
+            var def = core.MODES[key];
+            var option = '<option value="' + key + '">' + esc(def.label) + '</option>';
+            if (String(def.type || '').indexOf('cuihom:') === 0) {
+                萃纮.push(option);
+            } else {
+                原版.push(option);
+            }
+        });
         var loot = Object.keys(LOOT_TYPES).map(function (key) {
             return '<option value="' + key + '">' + esc(LOOT_TYPES[key].label) + '</option>';
         }).join('');
-        select.innerHTML = recipe +
+        select.innerHTML = '<optgroup label="原版配方">' + 原版.join('') + '</optgroup>' +
+            '<optgroup label="萃纮的台子">' + 萃纮.join('') + '</optgroup>' +
             '<optgroup label="战利品表（掉落表）">' + loot + '</optgroup>';
         select.value = state.lootActive ? (state.lootMode || 'loot:archaeology') : state.data.mode;
     }
@@ -1045,14 +1067,12 @@
         $('cookingPanel').hidden = looty ? true : $('cookingPanel').hidden;
         $('repairPanel').hidden = looty ? true : $('repairPanel').hidden;
         if (looty) {
-            $('reset').textContent = '清空';
             renderLootEdit();
             renderCand();
             updateJson();
             renderSaveButtons();
             return;
         }
-        $('reset').textContent = '清空';
         $('name').value = state.data.name;
         $('formulaOn').checked = !!state.data.formulaOn;
         $('formula').value = state.data.formula || '';
@@ -1109,7 +1129,7 @@
         var list = filteredItems();
         var html = list.slice(0, LIMIT).map(function (item) {
             var isTag = item.id.charAt(0) === '#';
-            var icon = isTag ? '<span class="tagmark">#</span>'
+            var icon = isTag ? 标签图标(item.id)
                 : (iconUrl(item) ? '<img src="' + esc(iconUrl(item)) + '" alt="" loading="lazy">'
                     : '<span class="tagmark">?</span>');
             var 选中 = state.选品 === item.id ? ' on' : '';
@@ -1136,8 +1156,17 @@
         renderTools();
     }
 
+    // 右边列表里那点高亮跟着 state.选品 走：放完东西不用重画 400 行，只改 class
+    function 刷选品高亮() {
+        var 行们 = document.querySelectorAll('#itemList .item');
+        Array.prototype.forEach.call(行们, function (行) {
+            行.classList.toggle('on', 行.getAttribute('data-id') === state.选品);
+        });
+    }
+
     // 备选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
     function renderTools() {
+        刷选品高亮();
         $('altMode').classList.toggle('on', state.altMode);
         $('brushMode').classList.toggle('on', state.brushMode);
         var 图 = state.选品 || state.brush;
@@ -1735,6 +1764,74 @@
         return html || '<div class="hint">这条配方没有图样可画（可能是特殊配方），看下面的 json</div>';
     }
 
+    // 配方库：跟战利品表库一个折叠法——全部 / 萃纮（工匠台、修理台）/ 原版（合成、熔炼、锻造）/ 工作区
+    var 配方库 = { 收起: { '工作区': false, '萃纮': false } };
+
+    // 一条配方算哪一类：萃纮按台子分，原版按合成 / 熔炼 / 锻造分
+    function 配方类型组(recipe) {
+        var type = String(recipe.type || '');
+        var 短 = type.indexOf(':') >= 0 ? type.slice(type.indexOf(':') + 1) : type;
+        if (type === 'cuihom:workbench') {
+            return '工匠台';
+        }
+        if (type === 'cuihom:repair') {
+            return '修理台';
+        }
+        if (短.indexOf('crafting_') === 0) {
+            return '合成';
+        }
+        if (短 === 'smelting' || 短 === 'blasting' ||
+            短 === 'smoking' || 短 === 'campfire_cooking') {
+            return '熔炼';
+        }
+        if (短 === 'stonecutting') {
+            return '切石';
+        }
+        if (短.indexOf('smithing') === 0) {
+            return '锻造';
+        }
+        return '其它';
+    }
+
+    function 配方行(recipe) {
+        var chosen = state.browse.id === recipe.id && state.browse.src === recipe.src;
+        var icon = recipe.result_item ? lookup(recipe.result_item) : null;
+        var iconHtml = icon && iconUrl(icon)
+            ? '<img class="rico" src="' + esc(iconUrl(icon)) + '" alt="">'
+            : '<span class="rico"></span>';
+        return '<div class="recipe-row' + (chosen ? ' sel' : '') +
+            '" data-src="' + esc(recipe.src) + '" data-id="' + esc(recipe.id) + '">' +
+            iconHtml +
+            '<span class="rid" title="' + esc(recipe.id) + '">' + esc(recipe.id) + '</span>' +
+            (recipe.formula ? '<span class="rgate" title="要配方纸：' + esc(recipe.formula) +
+                '">纸</span>' : '') +
+            '<span class="rres">' + esc(recipe.result || '') + '</span>' +
+            '<span class="rtype">' + esc(recipe.type) + '</span></div>';
+    }
+
+    // 按类型分小堆，顺序表里没点到的接在后面
+    function 分小堆(rows, 顺序) {
+        var 组 = {};
+        rows.forEach(function (row) {
+            var 名 = 配方类型组(row);
+            if (!组[名]) {
+                组[名] = [];
+            }
+            组[名].push(row);
+        });
+        var 出 = [];
+        顺序.forEach(function (名) {
+            if (组[名]) {
+                出.push({ 名: 名, 行: 组[名] });
+                delete 组[名];
+            }
+        });
+        Object.keys(组).sort().forEach(function (名) {
+            出.push({ 名: 名, 行: 组[名] });
+        });
+        return 出;
+    }
+
     function renderRecipeList() {
         var text = state.browse.query.trim().toLowerCase();
         var kind = state.browse.kind;
@@ -1760,27 +1857,67 @@
             return recipe.id.toLowerCase().indexOf(text) >= 0 ||
                 (recipe.result || '').toLowerCase().indexOf(text) >= 0;
         });
-        var shown = list.slice(0, 600);
-        $('recipeList').innerHTML = shown.map(function (recipe) {
-            var chosen = state.browse.id === recipe.id && state.browse.src === recipe.src;
-            var icon = recipe.result_item ? lookup(recipe.result_item) : null;
-            var iconHtml = icon && iconUrl(icon)
-                ? '<img class="rico" src="' + esc(iconUrl(icon)) + '" alt="">'
-                : '<span class="rico"></span>';
-            return '<div class="recipe-row' + (chosen ? ' sel' : '') +
-                '" data-src="' + esc(recipe.src) + '" data-id="' + esc(recipe.id) + '">' +
-                iconHtml +
-                '<span class="rid" title="' + esc(recipe.id) + '">' + esc(recipe.id) + '</span>' +
-                (recipe.formula ? '<span class="rgate" title="要配方纸：' + esc(recipe.formula) +
-                    '">纸</span>' : '') +
-                '<span class="rres">' + esc(recipe.result || '') + '</span>' +
-                '<span class="rtype">' + esc(recipe.type) + '</span></div>';
-        }).join('') + (list.length > shown.length
-            ? '<div class="more">还有 ' + (list.length - shown.length) + ' 条（再输点字缩小范围）</div>'
-            : '');
-        if (!list.length) {
-            $('recipeList').innerHTML = '<div class="more">没搜到</div>';
+        var 上限 = 400;
+        var 工作区行 = [];
+        var 原版行 = [];
+        var 萃纮行 = [];
+        list.forEach(function (row) {
+            if (row.ns === 'cuihom') {
+                萃纮行.push(row);
+            }
+            if (row.src === 'project') {
+                工作区行.push(row);
+            } else {
+                原版行.push(row);
+            }
+        });
+        // 每块最多铺 400 行，剩下的提示缩小范围；分组数量按整份算，别少算
+        function 行们(rows) {
+            var 显示 = rows.slice(0, 上限);
+            return '<div class="loot-rows inside">' + 显示.map(配方行).join('') +
+                (rows.length > 显示.length
+                    ? '<div class="more">还有 ' + (rows.length - 显示.length) + ' 条，输点字缩小范围</div>'
+                    : '') + '</div>';
         }
+        function 收(键) {
+            return text ? 键 !== '全部' : 库收着(配方库, 键);
+        }
+        function 小块(前缀, 组们) {
+            var html = '';
+            组们.forEach(function (组) {
+                var 键 = 前缀 + '/' + 组.名;
+                var 子收 = text ? true : 库收着(配方库, 键);
+                html += 组头(键, 组.名, 组.行.length, '类型', 子收, '条');
+                if (!子收) {
+                    html += 行们(组.行);
+                }
+            });
+            return html;
+        }
+        var 萃纮组 = 分小堆(萃纮行, ['工匠台', '修理台', '合成', '熔炼', '切石', '锻造', '其它']);
+        var 原版组 = 分小堆(原版行, ['合成', '熔炼', '切石', '锻造', '其它']);
+
+        var html = '';
+        html += 组头('全部', '全部', list.length, '块', 收('全部'), '条');
+        if (!收('全部')) {
+            html += list.length ? 行们(list) : '<div class="more">没搜到</div>';
+        }
+        html += 组头('萃纮', '萃纮', 萃纮行.length, '块', 收('萃纮'), '条');
+        if (!收('萃纮')) {
+            html += 萃纮组.length ? 小块('萃纮', 萃纮组)
+                : '<div class="more">工作区里还没有 cuihom 的配方</div>';
+        }
+        html += 组头('原版', '原版', 原版行.length, '块', 收('原版'), '条');
+        if (!收('原版')) {
+            html += 原版组.length ? 小块('原版', 原版组)
+                : '<div class="more">原版这边没有符合的配方</div>';
+        }
+        html += 组头('工作区', '工作区', 工作区行.length, '块', 收('工作区'), '条');
+        if (!收('工作区')) {
+            html += 工作区行.length ? 行们(工作区行)
+                : '<div class="more">工作区里还没有配方</div>';
+        }
+        $('recipeList').innerHTML = html;
     }
 
     function openRecipe(src, id, rel, root) {
@@ -2240,19 +2377,22 @@
         $('menuAlt').addEventListener('click', 菜单开备选);
         $('menuCopy').addEventListener('click', 菜单复制);
         $('menuPaste').addEventListener('click', 菜单粘贴);
-        $('menuSniffResult').addEventListener('click', function () {
-            嗅探这件('result');
+        $('menuSniff').addEventListener('mouseenter', 摆反查子菜单);
+        $('itemMenu').addEventListener('mouseleave', function () {
+            $('sniffSub').hidden = true;
         });
-        $('menuSniffIngredient').addEventListener('click', function () {
-            嗅探这件('ingredient');
-        });
-        $('menuSniffLoot').addEventListener('click', function () {
-            嗅探这件('loot');
-        });
-        $('menuSniffRepair').addEventListener('click', function () {
-            嗅探这件('repair');
+        $('sniffSub').addEventListener('click', function (event) {
+            var 行 = event.target.closest('[data-sniff]');
+            if (!行) {
+                return;
+            }
+            嗅探这件(行.getAttribute('data-sniff'));
         });
         $('sniffClose').addEventListener('click', 关闭嗅探);
+        $('sniffHead').addEventListener('pointerdown', 反查按住);
+        window.addEventListener('pointermove', 反查拖动);
+        window.addEventListener('pointerup', 反查松开);
+        window.addEventListener('pointercancel', 反查松开);
         $('sniffBody').addEventListener('click', function (event) {
             var row = event.target.closest('.sniff-row');
             if (row) {
@@ -2273,18 +2413,17 @@
                 renderAll();
             }
         });
-        // 点菜单/嗅探外面 / 改窗口大小 / 滚动 = 关掉它们；但嗅探结果自己滚的时候别关
+        // 点菜单外面 = 关菜单；反查面板要玩家自己按 ×，别一点别处就没了
         document.addEventListener('mousedown', function (event) {
             if (!event.target.closest('#itemMenu')) {
                 关闭菜单();
             }
-            if (!event.target.closest('#sniffPanel')) {
-                关闭嗅探();
+            if (!event.target.closest('#addMenu, #pickWorkspace')) {
+                加文件菜单(false);
             }
         }, true);
         window.addEventListener('resize', function () {
             关闭菜单();
-            关闭嗅探();
         });
         window.addEventListener('scroll', function (event) {
             var 目标 = event.target;
@@ -2292,7 +2431,6 @@
                 return;
             }
             关闭菜单();
-            关闭嗅探();
         }, true);
         // 中键点左边已经放好的物品：直接拿它当连放，省得去右边列表里翻
         document.addEventListener('auxclick', function (event) {
@@ -2419,55 +2557,81 @@
         $('pickGame').addEventListener('click', function () {
             pickFolder('game');
         });
-        // 手动指定客户端 jar：服务端会先看里面有没有 apple 模型，不是客户端 jar 就拒绝
-        $('pickJar').addEventListener('click', function () {
-            postJson('/api/pick-file', {}).then(function (result) {
-                if (result.status !== 200) {
-                    $('banner').textContent = '选 jar 失败：' +
-                        (result.data.error || result.status);
-                    return;
-                }
-                if (!result.data.ok) {
-                    if (result.data.error) {
-                        $('banner').textContent = result.data.error;
-                    }
-                    return;
-                }
-                applyWorkspace(result.data.state);
-                var 话 = result.data.message || '';
-                return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
-                    renderAll();
-                    renderPicker();
-                    renderRecipeList();
-                    if (话) {
-                        $('banner').textContent = 话;
-                    }
-                });
-            });
+        // 「＋ 加文件」：一个按钮，点开再选文件夹还是 jar（省得顶上排一长串按钮）
+        function 加文件菜单(开) {
+            var 菜单节点 = $('addMenu');
+            if (!开) {
+                菜单节点.hidden = true;
+                return;
+            }
+            var 框 = $('pickWorkspace').getBoundingClientRect();
+            菜单节点.hidden = false;
+            菜单节点.style.left = Math.round(框.left) + 'px';
+            菜单节点.style.top = Math.round(框.bottom + 4) + 'px';
+        }
+        $('pickWorkspace').addEventListener('click', function (event) {
+            event.stopPropagation();
+            加文件菜单($('addMenu').hidden);
         });
-        // 把模组 jar 当工作区挂进来：只读，里面的配方/战利品表/贴图都能用
-        $('pickModJar').addEventListener('click', function () {
-            postJson('/api/pick-workspace-jar', {}).then(function (result) {
-                if (result.status !== 200 || !result.data.ok) {
-                    if (result.data && result.data.error) {
-                        $('banner').textContent = result.data.error;
-                    } else if (result.status !== 200) {
-                        $('banner').textContent = '加 jar 失败：' + result.status;
-                    }
-                    return;
+        // 一个入口吃下所有 jar：客户端 jar 当原版来源，模组 jar 当只读工作区
+        function 加jar结果(result) {
+            if (result.status !== 200 || !result.data.ok) {
+                if (result.data && result.data.error) {
+                    $('banner').textContent = result.data.error;
+                } else if (result.data && !result.data.canceled) {
+                    $('banner').textContent = '加 jar 失败：' + result.status;
                 }
-                applyWorkspace(result.data.state);
-                var 话 = result.data.message || '';
-                return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
-                    renderAll();
-                    renderPicker();
-                    renderRecipeList();
-                    if (话) {
-                        $('banner').textContent = 话;
-                    }
-                });
+                return;
+            }
+            applyWorkspace(result.data.state);
+            var 话 = result.data.message || '';
+            return Promise.all([loadItems(true), loadRecipes(false)]).then(function () {
+                renderAll();
+                renderPicker();
+                renderRecipeList();
+                if (话) {
+                    $('banner').textContent = 话;
+                }
             });
+        }
+        $('addMenu').addEventListener('click', function (event) {
+            var 项 = event.target.closest('button[data-add]');
+            if (!项) {
+                return;
+            }
+            加文件菜单(false);
+            if (项.getAttribute('data-add') === 'folder') {
+                pickFolder('workspace');
+                return;
+            }
+            postJson('/api/pick-file', {}).then(加jar结果);
         });
+        // 手动从 GitHub 下载的安装包：直接拖进窗口就能覆盖更新（省得再找“检查更新”）
+        window.addEventListener('dragover', function (event) {
+            var 类型 = event.dataTransfer && event.dataTransfer.types;
+            if (类型 && Array.prototype.indexOf.call(类型, 'Files') >= 0) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = 'copy';
+            }
+        });
+        window.addEventListener('drop', function (event) {
+            var 文件们 = event.dataTransfer && event.dataTransfer.files;
+            if (!文件们 || !文件们.length) {
+                return;   // 格子之间拖着玩的，不算
+            }
+            event.preventDefault();
+            var 路 = 文件们[0].pywebviewFullPath || '';
+            if (!/\.exe$/i.test(路)) {
+                $('banner').textContent = '拖进来的不是安装包（要 .exe）' +
+                    (路 ? '：' + 路.split(/[\\/]/).pop() : '');
+                return;
+            }
+            按住确认('用这个安装包更新？',
+                '会静默覆盖安装到当前目录，编辑器装完自动关掉。\n' +
+                路 + '\n\n按住下面的按钮 1.5 秒才开始。',
+                1500, function () { 本地安装(路); }, '按住 1.5 秒覆盖更新');
+        });
+
         $('cookXp').addEventListener('input', function () {
             state.data.cooking.experience = Number(this.value) || 0;
             updateJson();
@@ -2542,6 +2706,13 @@
             renderRecipeList();
         });
         $('recipeList').addEventListener('click', function (event) {
+            var 组 = event.target.closest('.loot-group');
+            if (组) {
+                var 键 = 组.getAttribute('data-group');
+                配方库.收起[键] = !库收着(配方库, 键);
+                renderRecipeList();
+                return;
+            }
             var row = event.target.closest('.recipe-row');
             if (row) {
                 openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
@@ -2592,12 +2763,8 @@
             // 点块头 / 类型头 = 收起 / 展开
             var 组 = event.target.closest('.loot-group');
             if (组) {
-                var key = 组.getAttribute('data-group');
-                if (组.getAttribute('data-layer') === '类型') {
-                    loot.收起['原版:' + key] = !类型收着(key);
-                } else {
-                    loot.收起[key] = !块收着(key);
-                }
+                var 键 = 组.getAttribute('data-group');
+                loot.收起[键] = !库收着(loot, 键);
                 renderLootList();
                 return;
             }
@@ -2725,6 +2892,13 @@
                     return;
                 }
             }
+            // 点这一条的空白处 = 选中它：条件 / 附加 / nbt 那些细项就铺开
+            if (点到的行 && !控件 && !子行) {
+                state.lootSel = { pool: poolIndex,
+                    entry: parseInt(点到的行.getAttribute('data-entry'), 10) };
+                renderLootEdit();
+                return;
+            }
             var action = event.target.closest('[data-action]');
             if (!action) {
                 return;
@@ -2769,6 +2943,16 @@
                 if (Array.isArray(函数表) && 函数表[fnIndex]) {
                     函数表.splice(fnIndex, 1);
                 }
+            } else if (kind === 'del-cond') {
+                var 条件号 = parseInt(action.getAttribute('data-cond'), 10);
+                var 条主 = 掉落宿主(event);
+                var 条件们 = 条主 && 条主.raw && 条主.raw.conditions;
+                if (Array.isArray(条件们) && 条件们[条件号]) {
+                    条件们.splice(条件号, 1);
+                    if (!条件们.length) {
+                        delete 条主.raw.conditions;
+                    }
+                }
             } else if (kind === 'pick') {
                 // 选中这一条，然后点右边的物品填进来（和配方里点格子一个手感）
                 state.lootSel = { pool: poolIndex, entry: rowIndex };
@@ -2798,6 +2982,27 @@
             entry.raw.functions.push(可加附加[id]());
             renderLootEdit();
             updateJson();
+        });
+        // 加一个条件：随机概率 / 被炸后还在 / 精准采集…
+        $('lootPools').addEventListener('change', function (event) {
+            var 加 = event.target.getAttribute('data-add-cond');
+            if (加 === null || !isLootMode() || !lootEdit.model) {
+                return;
+            }
+            var id = event.target.value;
+            var entry = 掉落宿主(event);
+            if (!entry || !id || !可加条件[id]) {
+                event.target.value = '';
+                return;
+            }
+            entry.raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+            if (!Array.isArray(entry.raw.conditions)) {
+                entry.raw.conditions = [];
+            }
+            entry.raw.conditions.push(可加条件[id]());
+            renderLootEdit();
+            updateJson();
+            $('banner').textContent = '加了条件：' + (条件短名[id] || id);
         });
         // 换一条掉落的类型：切成「其中一种 / 全都给 / 按顺序给」就自动给一个空子条目
         $('lootPools').addEventListener('change', function (event) {
@@ -2893,6 +3098,27 @@
         $('lootPools').addEventListener('input', function (event) {
             var field = event.target.getAttribute('data-field');
             if (!field || !isLootMode() || !lootEdit.model) {
+                return;
+            }
+            if (field === 'lootNbt') {
+                var nbt宿主 = 附加宿主(event);
+                if (nbt宿主) {
+                    写nbt(nbt宿主, event.target.value);
+                    updateJson();
+                }
+                return;
+            }
+            if (field === 'condChance') {
+                // 条件可能挂在某条掉落上，也可能挂在池子上
+                var 条件号二 = parseInt(event.target.getAttribute('data-cond'), 10);
+                var 宿主二 = 掉落宿主(event);
+                var 条件们二 = 宿主二 && 宿主二.raw && 宿主二.raw.conditions;
+                var 条二 = Array.isArray(条件们二) ? 条件们二[条件号二] : null;
+                if (条二) {
+                    条二.chance = Math.max(0, Math.min(100,
+                        Number(event.target.value) || 0)) / 100;
+                    updateJson();
+                }
                 return;
             }
             var poolNode = event.target.closest('.loot-pool');
@@ -3006,11 +3232,25 @@
             切json编辑(false);
             updateJson();
         });
-        $('reset').addEventListener('click', function () {
+        // 清空：按住 1 秒才动手（清空整条配方很容易手滑）；按着 X 键点一下就直接清
+        var 清空按 = { 定时: 0, 摁着: false, 抬手: false };
+        function 清空收手() {
+            if (!清空按.摁着) {
+                return;
+            }
+            clearTimeout(清空按.定时);
+            清空按.定时 = 0;
+            清空按.摁着 = false;
+            var fill = $('resetFill');
+            fill.style.transition = 'none';
+            fill.style.width = '0%';
+        }
+        function 清空真做() {
             var mode = state.data.mode;
             if (状态json.在编) {
                 切json编辑(false);
             }
+            清空收手();
             state.选中项 = null;
             关模式();
             if (isLootMode()) {
@@ -3021,13 +3261,51 @@
                 $('name').value = '';
                 $('lootFolder').value = lootFolderOfMode(state.lootMode);
                 renderAll();
+                $('banner').textContent = '已清空这张战利品表';
                 return;
             }
             state.data = core.createState(mode);
             state.source = null;
             state.nameAuto = true;
             renderAll();
+            $('banner').textContent = '已清空这条配方';
+        }
+        $('reset').addEventListener('pointerdown', function (event) {
+            if (event.button !== 0) {
+                return;
+            }
+            event.preventDefault();
+            // 按着 X = “立刻清”，跟别处 X 点删一个意思
+            if (按着X键) {
+                清空按.抬手 = true;
+                清空真做();
+                return;
+            }
+            清空按.摁着 = true;
+            var fill = $('resetFill');
+            fill.style.transition = 'none';
+            fill.style.width = '0%';
+            void fill.offsetWidth;
+            fill.style.transition = 'width 1s linear';
+            fill.style.width = '100%';
+            清空按.定时 = setTimeout(function () {
+                清空按.定时 = 0;
+                清空按.摁着 = false;
+                清空真做();
+            }, 1000);
         });
+        $('reset').addEventListener('click', function (event) {
+            // pointerdown 已经做过的那一下别再补一次
+            if (清空按.抬手) {
+                清空按.抬手 = false;
+                return;
+            }
+            if (event.detail === 0) {
+                清空真做();   // 键盘回车是 click 没有 pointerdown
+            }
+        });
+        window.addEventListener('pointerup', 清空收手);
+        window.addEventListener('pointercancel', 清空收手);
 
         // 点版本号手动检查更新；有新版本时下面会出现提示条
         $('ver').addEventListener('click', function () {
@@ -3283,29 +3561,11 @@
     // 「战利品表」页签的浏览列表：三个大块（全部 / 原版 / 工作区），每块都能折叠。
     // 原版展开后才有类型（考古、方块、箱子……），类型再点开才是表。
     // hideSelfDrops：方块掉自己那种表（1 池 1 条、掉的还是方块本身）默认藏起来
-    var loot = { list: [], query: '', loaded: false, hideSelfDrops: true, 收起: {} };
+    var loot = { list: [], query: '', loaded: false, hideSelfDrops: true,
+        收起: { '工作区': false, '萃纮': false } };
 
     // 原版分组按这个顺序排；不认识的类型接在后面
     var 组顺序 = ['考古', '箱子', '实体', '方块', '钓鱼', '交易', '馈赠', '通用'];
-
-    // 三个大块默认：工作区开着（最常用），全部 / 原版收着，免得一屏铺几百行
-    function 块收着(key) {
-        if (loot.query.trim()) {
-            return key !== '全部';      // 搜东西时只展开「全部」，结果不会重复三遍
-        }
-        if (key === '工作区') {
-            return !!loot.收起['工作区'];
-        }
-        return loot.收起[key] !== false;
-    }
-
-    // 原版里的类型组默认收着：点开「原版」先看到五个类型，再点类型才是表
-    function 类型收着(key) {
-        if (loot.query.trim()) {
-            return true;
-        }
-        return loot.收起['原版:' + key] !== false;
-    }
 
     function lootKindOf(type) {
         var text = String(type || '');
@@ -3381,18 +3641,18 @@
             '</span></div>';
     }
 
-    // 一个能折叠的表头。层 = '块'（全部 / 原版 / 工作区）或 '类型'（原版里的考古 / 方块……）
-    function 折叠头(key, 名, 数量, 层) {
-        var 收 = 层 === '类型' ? 类型收着(key) : 块收着(key);
-        var cls = 'loot-group ' + (层 === '类型' ? 'sub' : 'top') + (收 ? ' closed' : ' open');
-        return {
-            收: 收,
-            头: '<div class="' + cls + '" data-group="' + esc(key) + '" data-layer="' + 层 +
-                '" title="点一下' + (收 ? '展开' : '收起') + '">' +
-                '<span class="arrow">' + (收 ? '▸' : '▾') + '</span>' +
-                '<span class="gname">' + esc(名) + '</span>' +
-                '<span class="num">' + 数量 + ' 张</span></div>'
-        };
+    // 一个能折叠的表头。层 = '块'（全部 / 萃纮 / 原版 / 工作区）或下面的小类
+    function 组头(key, 名, 数量, 层, 收, 单位) {
+        var cls = 'loot-group ' + (层 === '块' ? 'top' : 'sub') + (收 ? ' closed' : ' open');
+        return '<div class="' + cls + '" data-group="' + esc(key) + '" data-layer="' + 层 +
+            '" title="点一下' + (收 ? '展开' : '收起') + '">' +
+            '<span class="arrow">' + (收 ? '▸' : '▾') + '</span>' +
+            '<span class="gname">' + esc(名) + '</span>' +
+            '<span class="num">' + 数量 + ' ' + (单位 || '张') + '</span></div>';
+    }
+
+    function 库收着(店, 键) {
+        return 店.收起[键] !== false;   // 没记过就收着；工作区 / 萃纮 一开始是展开的
     }
 
     function renderLootList() {
@@ -3415,8 +3675,12 @@
         var 显示 = list.slice(0, 上限);
         var 工作区行 = [];
         var 原版行 = [];
+        var 萃纮行 = [];
         var 原版组 = {};
         显示.forEach(function (row) {
+            if (row.ns === 'cuihom') {
+                萃纮行.push(row);
+            }
             if (row.src === 'project') {
                 工作区行.push(row);
                 return;
@@ -3445,33 +3709,40 @@
         function 空话(话) {
             return '<div class="more">' + esc(话) + '</div>';
         }
+        // 搜东西时只展开「全部」，结果不会重复三遍
+        function 收(键) {
+            return text ? 键 !== '全部' : 库收着(loot, 键);
+        }
 
         var html = '';
-        // —— 全部：工作区 + 原版，一条不落地铺开 ——
-        var 全部块 = 折叠头('全部', '全部', 显示.length, '块');
-        html += 全部块.头;
-        if (!全部块.收) {
+        // —— 全部：工作区 + 原版 + 模组，一条不落地铺开 ——
+        html += 组头('全部', '全部', 显示.length, '块', 收('全部'));
+        if (!收('全部')) {
             html += 显示.length ? 行们(显示) : 空话('没有符合条件的战利品表');
         }
+        // —— 萃纮：本模组命名空间 cuihom 的表 ——
+        html += 组头('萃纮', '萃纮', 萃纮行.length, '块', 收('萃纮'));
+        if (!收('萃纮')) {
+            html += 萃纮行.length ? 行们(萃纮行) : 空话('工作区里还没有 cuihom 的战利品表');
+        }
         // —— 原版：先列类型，点类型才展开那一类的表 ——
-        var 原版块 = 折叠头('原版', '原版', 原版行.length, '块');
-        html += 原版块.头;
-        if (!原版块.收) {
+        html += 组头('原版', '原版', 原版行.length, '块', 收('原版'));
+        if (!收('原版')) {
             if (!类型们.length) {
                 html += 空话('原版这边没有符合的表');
             }
             类型们.forEach(function (组) {
-                var 子 = 折叠头(组.名, 组.名, 组.行.length, '类型');
-                html += 子.头;
-                if (!子.收) {
+                var 键 = '原版/' + 组.名;
+                var 子收 = text ? true : 库收着(loot, 键);
+                html += 组头(键, 组.名, 组.行.length, '类型', 子收);
+                if (!子收) {
                     html += 行们(组.行);
                 }
             });
         }
         // —— 工作区 ——
-        var 工作区块 = 折叠头('工作区', '工作区', 工作区行.length, '块');
-        html += 工作区块.头;
-        if (!工作区块.收) {
+        html += 组头('工作区', '工作区', 工作区行.length, '块', 收('工作区'));
+        if (!收('工作区')) {
             html += 工作区行.length ? 行们(工作区行) : 空话('工作区里还没有战利品表');
         }
         if (list.length > 上限) {
@@ -3508,11 +3779,27 @@
                 model: LootCore.解析(detail.json || {})
             };
             var 交易 = 是交易表(row);
-            $('lootMeta').textContent = (交易 ? 类型标签(row) + ' · ' + (state.lootPreview.model.type || '?')
-                : (state.lootPreview.model.type || '?')) +
-                (detail.readonly ? ' · 原版只读，载入后保存会写进工作区' : '');
+            var 用途 = 表用途[state.lootPreview.model.type] || '';
+            var 只读话 = detail.readonly
+                ? (detail.src === 'vanilla' ? ' · 原版只读，载入后保存会写进工作区'
+                    : ' · jar 里的只读，载入后保存会写进工作区')
+                : '';
+            $('lootMeta').textContent = (交易 ? 类型标签(row) + ' · ' : '') +
+                (用途 ? '用在：' + 用途 + ' · ' : '') +
+                (state.lootPreview.model.type || '?') + 只读话;
             $('lootPreview').innerHTML = lootPreviewHtml(state.lootPreview.model,
                 交易 ? 类型标签(row) : '');
+            // 方块表：光看 blocks/attached_melon_stem 这个 id，玩家猜不到掉的是哪个方块的东西
+            if (state.lootPreview.model.type === 'minecraft:block') {
+                查方块名(row.id, function (名) {
+                    if (!名 || !state.lootPreview || state.lootPreview.row !== row) {
+                        return;
+                    }
+                    $('lootPreview').insertAdjacentHTML('afterbegin',
+                        '<div class="loot-src">这是方块「' + esc(名) +
+                        '」被打掉时的掉落表，下面写的是它会掉什么</div>');
+                });
+            }
             $('lootJson').textContent = JSON.stringify(detail.json || {}, null, 2);
             $('lootPath').textContent = detail.rel || '';
             $('loadLoot').disabled = false;
@@ -3522,6 +3809,18 @@
             $('lootPreview').innerHTML = '';
         });
     }
+
+    // 这张表“什么时候会用上”，比光看 minecraft:block 好懂
+    var 表用途 = {
+        'minecraft:block': '方块被打掉时',
+        'minecraft:chest': '箱子/容器第一次被打开时',
+        'minecraft:entity': '实体被击杀时',
+        'minecraft:fishing': '钓鱼时',
+        'minecraft:archaeology': '刷可疑的沙子/沙砾时',
+        'minecraft:gift': '村民、猫送礼时',
+        'minecraft:barter': '和猪灵换东西时',
+        'minecraft:generic': '用指令或别的表调用时'
+    };
 
     // 掷几次：池子的 rolls / bonus_rolls，可以是固定数也可以是区间
     function 次数(box, 空) {
@@ -3560,6 +3859,19 @@
         }
         var pct = value * 100;
         return (Math.abs(pct - Math.round(pct)) < 0.05 ? String(Math.round(pct)) : pct.toFixed(1)) + '%';
+    }
+
+    // 方块表要知道"这是哪个方块被打掉时掉的"：id 里的 blocks/xxx 就是方块 id
+    function 查方块名(表id, 回调) {
+        var 表 = String(表id || '');
+        var 冒号 = 表.indexOf(':');
+        var ns = 冒号 >= 0 ? 表.slice(0, 冒号) : 'minecraft';
+        var path = (冒号 >= 0 ? 表.slice(冒号 + 1) : 表).replace(/^blocks\//, '');
+        getJson('/api/name?id=' + encodeURIComponent(ns + ':' + path)).then(function (数据) {
+            回调((数据 && 数据.name) || '');
+        }).catch(function () {
+            回调('');
+        });
     }
 
     // 掉落附加函数说成人话；认不出来的就把 id 写出来（去掉 minecraft:）
@@ -3612,8 +3924,19 @@
 
     var 条件说法 = {
         'minecraft:survives_explosion': function () { return '被炸后还在'; },
-        'minecraft:match_tool': function () { return '手上工具要匹配'; },
-        'minecraft:random_chance': function (cond) { return '随机 ' + 百分比(cond.chance); },
+        'minecraft:match_tool': function (cond) {
+            var 附魔们 = cond.predicate && cond.predicate.enchantments;
+            if (Array.isArray(附魔们)) {
+                for (var i = 0; i < 附魔们.length; i++) {
+                    var 附 = 附魔们[i] || {};
+                    if (String(附.enchantment || '') === 'minecraft:silk_touch') {
+                        return '工具要带精准采集';
+                    }
+                }
+            }
+            return '手上工具要匹配';
+        },
+        'minecraft:random_chance': function (cond) { return '随机 ' + 百分比(cond.chance) + ' 才掉'; },
         'minecraft:random_chance_with_looting': function (cond) {
             var 每级 = cond.looting_multiplier ? Math.round(cond.looting_multiplier * 100) + '%' : '';
             return '随机 ' + 百分比(cond.chance) + (每级 ? '（掠夺每级 +' + 每级 + '）' : '（掠夺会加）');
@@ -3676,10 +3999,51 @@
         return out;
     }
 
-    // 一条掉落画成一行：图标 + 名字 + 数量 + 这一层里的概率；alternatives/group 里的还往下展开
-    function 掉落行(entry, total, depth) {
+    // 条件里是不是要求精准采集（丝绸之触）：原版矿石表靠它决定掉方块还是掉碎片
+    function 要精准采集(raw) {
+        var 条件们 = raw && Array.isArray(raw.conditions) ? raw.conditions : [];
+        for (var i = 0; i < 条件们.length; i++) {
+            var 条 = 条件们[i] || {};
+            if (条.condition !== 'minecraft:match_tool') {
+                continue;
+            }
+            var 附魔们 = 条.predicate && 条.predicate.enchantments;
+            if (!Array.isArray(附魔们)) {
+                continue;
+            }
+            for (var j = 0; j < 附魔们.length; j++) {
+                var 附 = 附魔们[j] || {};
+                if (String(附.enchantment || '') === 'minecraft:silk_touch') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // 这条自己带的随机概率（random_chance）；没有就返回 null
+    function 随机机率(raw) {
+        var 条件们 = raw && Array.isArray(raw.conditions) ? raw.conditions : [];
+        for (var i = 0; i < 条件们.length; i++) {
+            var 条 = 条件们[i] || {};
+            if (条.condition === 'minecraft:random_chance' && typeof 条.chance === 'number') {
+                return 条.chance;
+            }
+        }
+        return null;
+    }
+
+    function 概率字(pct) {
+        return (pct === Math.round(pct) ? String(pct) : pct.toFixed(1)) + '%';
+    }
+
+    // 一条掉落画成一行：图标 + 名字 + 数量 + 概率；alternatives/group 里的还往下展开。
+    // 父类 = 它在哪种组里：alternatives 是按顺序取第一个满足条件的，不给权重百分比
+    function 掉落行(entry, total, depth, 父类) {
         var raw = entry.raw || {};
         var kind = entry.kind || 'minecraft:item';
+        var 分组 = kind === 'minecraft:alternatives' || kind === 'minecraft:group' ||
+            kind === 'minecraft:sequence';
         var icon = '<span class="row-icons"><i><span class="tagmark">?</span></i></span>';
         var name = kind;
         if (kind === 'minecraft:item') {
@@ -3696,7 +4060,7 @@
             name = '空（这条什么都不掉）';
         } else if (kind === 'minecraft:alternatives') {
             icon = '';
-            name = '其中一种（随机挑一个）';
+            name = '其中一种（按顺序取第一个条件满足的）';
         } else if (kind === 'minecraft:group') {
             icon = '';
             name = '全都给';
@@ -3704,20 +4068,46 @@
             icon = '';
             name = '按顺序给';
         }
+        var 条件们 = 说明条(raw.conditions, 条件说法);
+        var 精准 = 要精准采集(raw);
+        if (精准) {
+            name += '（方块本身）';
+        }
         var 数量 = 次数({ min: entry.countMin, max: entry.countMax }, '1');
         var bits = [];
         if (数量 !== '1') {
             bits.push('×' + 数量);
         }
-        var pct = total > 0 ? (entry.weight || 1) / total * 100 : 0;
-        // 8 条平分是 12.5%，别四舍五入成 13% 让人以为总和对不上
-        var pctText = (pct === Math.round(pct) ? String(pct) : pct.toFixed(1)) + '%';
+        // 概率那一列：组里的子条目不是按权重抽的，别摆一个假百分比出来
+        var 概率html = '';
+        if (父类 === 'minecraft:alternatives') {
+            var 徽 = 精准 ? '精准采集' : (条件们.length ? '条件' : '兜底');
+            var 提示 = 精准 ? '手上工具带精准采集（丝绸之触）时才掉这一条，否则往下轮到碎片'
+                : 条件们.length ? '按顺序一条条判条件，满足才轮到它' : '前面几条都不满足时用它';
+            概率html = '<span class="loot-pct pct-gate" title="' + esc(提示) + '">' +
+                徽 + '</span>';
+        } else if (父类) {
+            概率html = '';   // 全都给 / 按顺序给里的条目，没有“概率”这回事
+        } else if (分组) {
+            概率html = '<span class="loot-pct pct-gate" title="这条不是按权重抽的">里面 ' +
+                ((raw.children || []).length) + ' 条</span>';
+        } else {
+            var pct = total > 0 ? (entry.weight || 1) / total * 100 : 0;
+            var 机率 = 随机机率(raw);
+            if (机率 !== null) {
+                var 实际 = 概率字(pct * 机率);
+                概率html = '<span class="loot-pct" title="权重占 ' + 概率字(pct) +
+                    '，再掷一次 ' + 百分比(机率) + ' 的随机条件，实际约 ' + 实际 + '">' +
+                    概率字(pct) + '<em> → ' + 实际 + '</em></span>';
+            } else {
+                概率html = '<span class="loot-pct">' + 概率字(pct) + '</span>';
+            }
+        }
         var html = '<div class="loot-row" data-depth="' + (depth || 0) + '">' + icon +
             '<span class="loot-name">' + esc(name) + '</span>' +
             (bits.length ? '<span class="loot-bits">' + esc(bits.join(' · ')) + '</span>' : '') +
-            '<span class="loot-pct">' + pctText + '</span></div>';
+            概率html + '</div>';
         // 条件和附加函数说成人话，写在下一行小字里
-        var 条件们 = 说明条(raw.conditions, 条件说法);
         var 附加们 = 说明条(raw.functions, 函数说法).filter(function (文) {
             return 文.indexOf('数量 ') !== 0 && 文.indexOf('在对数量上') !== 0;
         });
@@ -3739,7 +4129,7 @@
                 return sum + Math.max(1, kid.weight || 1);
             }, 0);
             kids.forEach(function (kid) {
-                html += 掉落行(kid, kidTotal, (depth || 0) + 1);
+                html += 掉落行(kid, kidTotal, (depth || 0) + 1, kind);
             });
         }
         return html;
@@ -3910,6 +4300,7 @@
                 pool.bonus.min + '"></label>' +
                 '<span class="spacer" style="flex:1"></span>' +
                 '<button data-action="del-pool" class="danger">删池</button></div>' +
+                池条件条(pool, index) +
                 (rows || '<div class="hint">这个池子还没有掉落</div>') +
                 '<button data-action="add-entry" style="margin-top:6px">加掉落</button>' +
                 '</div>';
@@ -3999,6 +4390,9 @@
             if (id === 'minecraft:set_count' && !fn.add) {
                 return '';   // 数量用上面的输入框，不重复列
             }
+            if (id === 'minecraft:set_nbt') {
+                return '';   // nbt 有单独的输入框
+            }
             var 名 = 函数短名[id] || id.replace('minecraft:', '');
             var 提示 = (函数短说[id] ? 函数短说[id] + ' · ' : '') + id.replace('minecraft:', '');
             var 数字 = '';
@@ -4020,6 +4414,134 @@
             附加下拉(rowIndex, 子号) + '</div>';
     }
 
+    // 最常见的那几个条件：界面上能点着加，参数也能改；少见的照旧去 json 里写
+    var 可加条件 = {
+        'minecraft:random_chance': function () {
+            return { condition: 'minecraft:random_chance', chance: 0.1 };
+        },
+        'minecraft:random_chance_with_looting': function () {
+            return { condition: 'minecraft:random_chance_with_looting', chance: 0.05,
+                looting_multiplier: 0.01 };
+        },
+        'minecraft:survives_explosion': function () {
+            return { condition: 'minecraft:survives_explosion' };
+        },
+        'minecraft:killed_by_player': function () {
+            return { condition: 'minecraft:killed_by_player' };
+        },
+        'minecraft:match_tool': function () {
+            return { condition: 'minecraft:match_tool',
+                predicate: { enchantments: [{ enchantment: 'minecraft:silk_touch', levels: 1 }] } };
+        }
+    };
+
+    var 条件短名 = {
+        'minecraft:random_chance': '随机概率',
+        'minecraft:random_chance_with_looting': '随机概率 + 掠夺',
+        'minecraft:survives_explosion': '被炸后还在',
+        'minecraft:killed_by_player': '玩家击杀',
+        'minecraft:match_tool': '工具匹配（精准采集）'
+    };
+
+    function 子属性(子号) {
+        return 子号 === undefined || 子号 === null ? '' : ' data-child="' + 子号 + '"';
+    }
+
+    // 条件那一行用的那串标记：可以是某一条掉落（entry+child），也可以是整个池子
+    function 条件标记(宿主) {
+        if (宿主 && 宿主.pool !== undefined) {
+            return ' data-pool-cond="' + 宿主.pool + '"';
+        }
+        return ' data-entry="' + 宿主.row + '"' + 子属性(宿主.child);
+    }
+
+    // 条件小片 + 一个「＋条件…」下拉；标记属性决定改的是哪一条
+    function 条件片(列表, 标记) {
+        var chips = (Array.isArray(列表) ? 列表 : []).map(function (条, i) {
+            if (!条 || typeof 条 !== 'object') {
+                return '';
+            }
+            var id = String(条.condition || '');
+            var 名 = 条件短名[id] || id.replace('minecraft:', '');
+            var 数 = '';
+            if (id === 'minecraft:random_chance' || id === 'minecraft:random_chance_with_looting') {
+                var 百分 = Math.round((Number(条.chance) || 0) * 1000) / 10;
+                数 = '<input type="number" step="0.1" min="0" max="100" data-field="condChance"' +
+                    ' data-cond="' + i + '"' + 标记 + ' value="' + 百分 +
+                    '" title="填 5 就是 5%">%';
+            }
+            return '<span class="loot-cond" title="' + esc(id) + '">' + esc(名) + 数 +
+                '<button data-action="del-cond" data-cond="' + i + '"' + 标记 +
+                ' title="删掉这个条件">×</button></span>';
+        }).join('');
+        var 选项 = Object.keys(可加条件).map(function (id) {
+            return '<option value="' + id + '">' + esc(条件短名[id]) + '</option>';
+        }).join('');
+        return chips + '<select class="loot-cond-add" data-add-cond="1"' + 标记 + '>' +
+            '<option value="">＋条件…</option>' + 选项 + '</select>';
+    }
+
+    function 条件条(entry, rowIndex, 子号) {
+        var 列表 = entry.raw && Array.isArray(entry.raw.conditions) ? entry.raw.conditions : [];
+        var 头 = 列表.length ? '' : '<span class="hint">无（必定抽中）</span>';
+        return '<div class="loot-cond-bar">条件：' + 头 +
+            条件片(列表, 条件标记({ row: rowIndex, child: 子号 })) + '</div>';
+    }
+
+    // 池子自己的条件：被炸后还在、要玩家击杀这类
+    function 池条件条(pool, index) {
+        var 列表 = pool.raw && Array.isArray(pool.raw.conditions) ? pool.raw.conditions : [];
+        var 头 = 列表.length ? '' : '<span class="hint">无</span>';
+        return '<div class="loot-cond-bar pool">池条件：' + 头 +
+            条件片(列表, 条件标记({ pool: index })) + '</div>';
+    }
+
+    // 掉落物品的 nbt：写成一个 set_nbt 附加，界面里就是一个框
+    function 读nbt(entry) {
+        var 函数们 = entry.raw && Array.isArray(entry.raw.functions) ? entry.raw.functions : [];
+        for (var i = 0; i < 函数们.length; i++) {
+            var fn = 函数们[i] || {};
+            if (fn.function === 'minecraft:set_nbt') {
+                return String(fn.tag || '');
+            }
+        }
+        return '';
+    }
+
+    function 写nbt(entry, 文本) {
+        entry.raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+        var 函数们 = Array.isArray(entry.raw.functions) ? entry.raw.functions : [];
+        var 剩下 = 函数们.filter(function (fn) {
+            return !(fn && fn.function === 'minecraft:set_nbt');
+        });
+        var 值 = String(文本 || '').trim();
+        if (值) {
+            剩下.push({ function: 'minecraft:set_nbt', tag: 值 });
+        }
+        if (剩下.length) {
+            entry.raw.functions = 剩下;
+        } else {
+            delete entry.raw.functions;
+        }
+    }
+
+    function nbt条(entry, rowIndex, 子号) {
+        return '<label class="loot-nbt-bar">nbt ' +
+            '<input class="loot-nbt" data-field="lootNbt" data-entry="' + rowIndex + '"' +
+            子属性(子号) + ' spellcheck="false" placeholder="可留空；填了就是 set_nbt，比如 {display:{Name:\'…\'}}" value="' +
+            esc(读nbt(entry)) + '"></label>';
+    }
+
+    // 一条掉落的细项：条件 + 附加总是显示；nbt 输入框要点中这一条才展开
+    // （一张表十几条的话，每条都摆一个 nbt 框太占地方）
+    function 掉落细项(entry, rowIndex, 子号, 展开) {
+        var 有nbt = !!读nbt(entry);
+        var nbt块 = 展开 ? nbt条(entry, rowIndex, 子号)
+            : (有nbt ? '<span class="loot-more" title="这一条带 nbt；点它展开就能改">nbt</span>' : '');
+        return '<div class="loot-extra">' + 条件条(entry, rowIndex, 子号) +
+            附加条(entry, rowIndex, 子号) + nbt块 + '</div>';
+    }
+
     // 附加操作（加/删/改）作用在谁身上：整条掉落，还是组里某一子条目
     function 附加宿主(事件) {
         var 池节点 = 事件.target.closest('.loot-pool');
@@ -4034,6 +4556,16 @@
             return 子 || null;
         }
         return 条;
+    }
+
+    // 条件既能挂在一条掉落上，也能挂在池子上：看标记走
+    function 掉落宿主(事件) {
+        var 池号 = 事件.target.getAttribute('data-pool-cond');
+        if (池号 !== null && 池号 !== undefined && 池号 !== '') {
+            var 池 = lootEdit.model && lootEdit.model.pools[parseInt(池号, 10)];
+            return 池 || null;
+        }
+        return 附加宿主(事件);
     }
 
     // 清空一条掉落的物品，条目本身留着（权重、数量、条件都不动）。
@@ -4125,10 +4657,8 @@
     function 子条目行(子, 父号, 子号, 池号) {
         var 选中 = state.lootSel && state.lootSel.pool === 池号 &&
             state.lootSel.entry === 父号 && state.lootSel.child === 子号;
-        var 图标 = 子.name && iconUrl(lookup(子.name))
-            ? '<img src="' + esc(iconUrl(lookup(子.name))) + '" alt="">'
-            : '<span class="tagmark">' + (子.name ? '?' : '·') + '</span>';
-        var 名前 = 子.name ? displayName(子.name) : '空位';
+        var 图标 = 条目图标(子);
+        var 名前 = 子.name ? 条目名字(子) : '空位';
         var 提示 = 子.name ? 子.name : '这一条还是空的：右边选好物品再点这里';
         // 其中一种按条件依次取：有 random_chance 就把它换算成百分数，别的一律标「条件 / 兜底」
         var 条件们 = 子.raw && Array.isArray(子.raw.conditions) ? 子.raw.conditions : [];
@@ -4144,7 +4674,7 @@
         var 徽章 = '';
         if (机率 !== null) {
             徽章 = '<span class="kid-cond pct" title="这条上的 random_chance 条件命中概率约 ' +
-                机率 + '%；「其中一种」是按顺序取第一个条件满足的，所以这不是整条最终概率">' +
+                机率 + '%；「其中一种」是按顺序取第一个条件满足的，所以这不是整条最终概率">随机 ' +
                 机率 + '%</span>';
         } else if (条件们.length) {
             徽章 = '<span class="kid-cond" title="这一条挂了条件，条件满足才会选到它">条件</span>';
@@ -4165,9 +4695,26 @@
             '" title="删掉这一条（按着 X 点这一行也行）">×</button></div>';
         // 选中的那一条才展开「附加」，不然一堆子条目太占地方
         if (选中) {
-            行 += '<div class="loot-kid-fn">' + 附加条(子, 父号, 子号) + '</div>';
+            行 += '<div class="loot-kid-fn">' + 掉落细项(子, 父号, 子号, true) + '</div>';
         }
         return 行;
+    }
+
+    // 一条掉落的图标 / 名字：标签前面要补 #，不然查不到中文名
+    function 条目图标(entry) {
+        var 名 = entry.name || '';
+        if (!名) {
+            return '<span class="tagmark">·</span>';
+        }
+        return iconMark(entry.kind === 'minecraft:tag' ? '#' + 名 : 名);
+    }
+
+    function 条目名字(entry) {
+        var 名 = entry.name || '';
+        if (!名) {
+            return '';
+        }
+        return displayName(entry.kind === 'minecraft:tag' ? '#' + 名 : 名);
     }
 
     function 战利品行(entry, poolIndex, rowIndex, 总权重) {
@@ -4182,10 +4729,9 @@
             'minecraft:sequence': '按顺序给',
             'minecraft:empty': '空（不掉东西）'
         };
-        var label = isItem && name ? displayName(name)
+        var label = isItem && name ? 条目名字(entry)
             : (isTable ? '引用 ' + name : (种类名[entry.kind] || ''));
-        var icon = isItem && name && iconUrl(lookup(name))
-            ? '<img src="' + esc(iconUrl(lookup(name))) + '" alt="">'
+        var icon = isItem && name ? 条目图标(entry)
             : '<span class="tagmark">' + (isTable ? '↪' : '·') + '</span>';
         var sel = state.lootSel && state.lootSel.pool === poolIndex &&
             state.lootSel.entry === rowIndex && !state.lootSel.child;
@@ -4195,8 +4741,10 @@
             head = '<button class="loot-item" title="' + esc(name) + '" data-action="pick" data-entry="' +
                 rowIndex + '">' + icon + '<span class="nm">' + esc(label) + '</span></button>';
         } else if (分组) {
-            // 类型左边下拉里已经写了「其中一种」，这儿只说里面有几条
-            head = '<span class="loot-kind" title="里面几条子条目">里面 ' + 孩子们.length + ' 条</span>';
+            // 类型左边下拉里已经写了「其中一种」，这儿只说里面有几条；点一下能选中这一组
+            head = '<span class="loot-kind" title="里面几条子条目；点一下选中这一组" ' +
+                'data-action="pick" data-entry="' + rowIndex + '" style="cursor:pointer">里面 ' +
+                孩子们.length + ' 条</span>';
         } else if (entry.kind === 'minecraft:empty') {
             head = '<span class="loot-kind">' + esc(label) + '</span>';
         } else {
@@ -4226,17 +4774,34 @@
                 '<button class="loot-kid-add" data-action="add-child" data-entry="' + rowIndex +
                 '">＋ 加一条</button></div>';
         }
+        // 没展开时用两个小标记提示“这条身上有条件 / 附加 / nbt”，点一下才铺开
+        var 条件们 = entry.raw && Array.isArray(entry.raw.conditions) ? entry.raw.conditions : [];
+        var 附加们 = entry.raw && Array.isArray(entry.raw.functions) ? entry.raw.functions.filter(function (fn) {
+            return fn && fn.function !== 'minecraft:set_count';
+        }) : [];
+        var 标记 = '';
+        if (!sel) {
+            if (条件们.length) {
+                标记 += '<span class="loot-compact" title="' +
+                    esc(说明条(条件们, 条件说法).join('、')) + '">条件 ' + 条件们.length + '</span>';
+            }
+            if (附加们.length) {
+                标记 += '<span class="loot-compact" title="' +
+                    esc(说明条(附加们, 函数说法).join('、')) + '">附加 ' + 附加们.length + '</span>';
+            }
+        }
         return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
             '" data-pool="' + poolIndex + '" draggable="true">' +
             条目类型下拉(entry, rowIndex) + head +
             (分组 ? '<span class="loot-pct-edit dim" title="这一条不是按权重抽的">' + 组说明 + '</span>'
-                : '<label class="x">权重 <input type="number" step="1" min="1" data-field="weight" value="' +
-                  entry.weight + '"></label>' +
-                  '<span class="loot-pct-edit" title="这一条在这个池子里被抽中的概率">' +
-                  概率文本(entry, 总权重) + '</span>') +
-            数量框 +
+                : '<label class="x" title="这一条在池子里的权重；单次被抽中的机会约 ' +
+                  概率文本(entry, 总权重) + '">权重 <input type="number" step="1" min="1" ' +
+                  'data-field="weight" value="' + entry.weight + '"></label>') +
+            数量框 + 标记 +
             '<button data-action="del-entry" data-entry="' + rowIndex + '" title="删掉这条">×</button>' +
-            (可改 ? 附加条(entry, rowIndex) : '') + 子html + '</div>';
+            (可改 ? (sel ? 掉落细项(entry, rowIndex, null, true) : '')
+                : (sel ? '<div class="loot-extra">' + 条件条(entry, rowIndex) + '</div>' : '')) +
+            子html + '</div>';
     }
 
     // 子条目（alternatives / group 里的东西）说成一句短的：图标 + 名字 ×数量
@@ -4368,7 +4933,7 @@
             if (物件.name) {
                 return { 来源: '掉落', pool: 池号, entry: 条号,
                     child: 基础.child, id: 物件.name,
-                    名: displayName(物件.name), label: displayName(物件.name) };
+                    名: 条目名字(物件), label: 条目名字(物件) };
             }
             // 空位也认：右键照样能「删除」这一条（整条/这一行子条目），粘贴有东西才显示
             return { 来源: '掉落', pool: 池号, entry: 条号, child: 基础.child,
@@ -4491,10 +5056,8 @@
         $('menuCopy').hidden = !有物品;
         $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表' || 目.来源 === '候选';
         $('menuBrush').hidden = !有物品;
-        $('menuSniffResult').hidden = !有物品;
-        $('menuSniffIngredient').hidden = !有物品;
-        $('menuSniffLoot').hidden = !有物品;
-        $('menuSniffRepair').hidden = !有物品;
+        $('menuSniff').hidden = !有物品;
+        $('sniffSub').hidden = true;
         // 分隔条别在空位那种"只有删除"的菜单里留一条空带
         $('menuSep1').hidden = !有物品 && !state.剪贴;
         $('menuSep2').hidden = !有物品;
@@ -4785,7 +5348,7 @@
     // ==================== 反查（原来的「嗅探」） ====================
 
     // 右键一件物品：哪些配方拿它当结果 / 当材料、哪些战利品表会掉它、哪些修理台配方用得到它。
-    var 反查 = { 物品: '', 模式: 'result' };
+    var 反查 = { 物品: '', 模式: 'result', 手动: false };
     var 反查名 = {
         result: '当结果', ingredient: '当材料', loot: '战利品', repair: '修理台'
     };
@@ -4799,9 +5362,65 @@
         打开嗅探(core.拆物品(目.id).id, 模式, 点);
     }
 
+    // 「反查」右边那四种：鼠标停在「反查」上才出来，平时菜单只占一行
+    function 摆反查子菜单() {
+        var 行 = $('menuSniff');
+        var 子 = $('sniffSub');
+        var 菜单框 = $('itemMenu').getBoundingClientRect();
+        子.style.top = (行.offsetTop || 0) + 'px';
+        if (菜单框.right + 168 > window.innerWidth - 6) {
+            子.style.left = 'auto';
+            子.style.right = '100%';
+        } else {
+            子.style.right = 'auto';
+            子.style.left = '100%';
+        }
+        子.hidden = false;
+    }
+
+    // 反查窗口能拖着走：拖过之后就别再自动摆位置了（不然一刷新内容就跳回去）
+    var 拖反查 = { 拖: false, dx: 0, dy: 0 };
+
+    function 反查按住(event) {
+        if (event.target.closest('#sniffClose')) {
+            return;
+        }
+        var 框 = $('sniffPanel').getBoundingClientRect();
+        拖反查.拖 = true;
+        拖反查.dx = event.clientX - 框.left;
+        拖反查.dy = event.clientY - 框.top;
+        $('sniffPanel').classList.add('dragging');
+        event.preventDefault();
+    }
+
+    function 反查拖动(event) {
+        if (!拖反查.拖) {
+            return;
+        }
+        var 面板 = $('sniffPanel');
+        var x = Math.max(0, Math.min(window.innerWidth - 面板.offsetWidth,
+            event.clientX - 拖反查.dx));
+        var y = Math.max(0, Math.min(window.innerHeight - 面板.offsetHeight,
+            event.clientY - 拖反查.dy));
+        面板.style.left = x + 'px';
+        面板.style.top = y + 'px';
+        反查.手动 = true;
+    }
+
+    function 反查松开() {
+        if (!拖反查.拖) {
+            return;
+        }
+        拖反查.拖 = false;
+        $('sniffPanel').classList.remove('dragging');
+    }
+
     // 按面板实际大小摆一次：先在「正在找…」的时候量高会量小，内容长出来就跑出屏幕了
     function 摆嗅探(点) {
         var 面板 = $('sniffPanel');
+        if (反查.手动) {
+            return;   // 玩家自己拖过了，别抢位置
+        }
         var 宽 = 面板.offsetWidth || 350;
         var 高 = 面板.offsetHeight || 200;
         var x = 点 ? 点.x : 40;
@@ -4851,6 +5470,7 @@
 
     function 关闭嗅探() {
         $('sniffPanel').hidden = true;
+        反查.手动 = false;
     }
 
     function 嗅探行(row, 类型) {
@@ -4895,7 +5515,8 @@
         $('sniffBody').innerHTML = html;
     }
 
-    // 点嗅探结果：跳到对应的页签，用列表里那条的 src/rel/root 打开预览
+    // 点反查结果：跳到对应的页签，用列表里那条的 src/rel/root 打开预览。
+    // 面板留着不关，玩家可以接着点别的、或者拖到一边对比
     function 打开嗅探结果(row) {
         var 类型 = row.getAttribute('data-kind');
         var 行 = {
@@ -4904,7 +5525,6 @@
             rel: row.getAttribute('data-rel'),
             root: row.getAttribute('data-root')
         };
-        关闭嗅探();
         if (类型 === '配方') {
             $('tabBrowse').click();
             openRecipe(行.src || 'project', 行.id, 行.rel, 行.root);
@@ -5087,6 +5707,24 @@
             $('updateText').textContent = '更新出错：' + error.message;
             $('updateNow').disabled = false;
             $('updateLater').disabled = false;
+        });
+    }
+
+    // 拖进来的安装包：服务端只认名字像本编辑器、大小像安装包的 exe，然后静默覆盖安装
+    function 本地安装(路) {
+        $('quitText').textContent = '正在启动安装程序…';
+        $('holdBox').hidden = true;
+        postJson('/api/update/install-local', { path: 路 }).then(function (result) {
+            if (result.status === 200 && result.data.ok) {
+                $('banner').textContent = result.data.message || '安装程序已启动，编辑器马上关掉';
+                return;
+            }
+            $('quitModal').hidden = true;
+            $('banner').textContent = '装不了：' +
+                ((result.data && result.data.error) || result.status);
+        }).catch(function (error) {
+            $('quitModal').hidden = true;
+            $('banner').textContent = '装不了：' + error.message;
         });
     }
 
@@ -5317,6 +5955,10 @@
             renderTools();
             applyHash();
             checkUpdate(false);
+            // 反查索引在后台先建好，第一次右键就不用等那 0.7 秒
+            setTimeout(function () {
+                postJson('/api/warm', {}).catch(function () { return null; });
+            }, 1200);
         }).catch(function (error) {
             $('stats').textContent = '读物品表失败：' + error.message;
         });
