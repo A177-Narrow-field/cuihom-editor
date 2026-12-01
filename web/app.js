@@ -1,4 +1,4 @@
-﻿/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
+/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
 (function () {
     'use strict';
 
@@ -6576,7 +6576,10 @@
         反查.物品 = 物品;
         反查.模式 = 反查名[模式] ? 模式 : 'result';
         var 面板 = $('sniffPanel');
-        $('sniffTitle').textContent = '反查搜索 · ' + 反查名[反查.模式] + ' · ' + displayName(物品);
+        // 名字太长的时候标题会省略，鼠标停上去能看全
+        var 标题 = '反查搜索 · ' + 反查名[反查.模式] + ' · ' + displayName(物品);
+        $('sniffTitle').textContent = 标题;
+        $('sniffTitle').title = 标题;
         $('sniffBody').innerHTML = '<div class="more">正在找…</div>';
         $('sniffBody').scrollTop = 0;
         面板.hidden = false;
