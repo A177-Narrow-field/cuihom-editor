@@ -1578,6 +1578,75 @@
         return true;
     }
 
+    // 方向键挪选中框：网格按行列走，材料行上下走，烹饪 / 锻造 / 修理台 / 产物按一排左右走。
+    // 走到网格中间那一格（工匠台的中心格）时切成“中心格”，右边那个大框跟着亮
+    function 挪选中框(键) {
+        if (isLootMode() || !state.data.sel) {
+            return false;
+        }
+        var sel = state.data.sel;
+        var 下 = 键 === 'ArrowDown' || 键 === 'ArrowRight';
+        var 上 = 键 === 'ArrowUp' || 键 === 'ArrowLeft';
+        if (!下 && !上) {
+            return false;
+        }
+        if (sel.kind === 'out') {
+            var 产数 = core.isWorkbench(state.data.mode) ? 3 : 1;
+            var 新产 = sel.index + (下 ? 1 : -1);
+            if (新产 === sel.index || 新产 < 0 || 新产 >= 产数) {
+                return false;
+            }
+            selectTarget('out', 新产);
+            return true;
+        }
+        var 布局 = core.layoutOf(state.data.mode);
+        if (布局 === 'shapeless') {
+            var 料们 = state.data.shapeless || [];
+            var 新料 = sel.index + (下 ? 1 : -1);
+            if (新料 === sel.index || 新料 < 0 || 新料 >= 料们.length) {
+                return false;
+            }
+            selectTarget('shapeless', 新料);
+            return true;
+        }
+        if (布局 !== 'grid') {
+            var 总格 = core.slotCount(state.data.mode);
+            var 新格 = sel.index + (下 ? 1 : -1);
+            if (新格 === sel.index || 新格 < 0 || 新格 >= 总格) {
+                return false;
+            }
+            selectTarget('cell', 新格);
+            return true;
+        }
+        var size = (core.MODES[state.data.mode] || {}).size || 3;
+        var 中心 = core.isWorkbench(state.data.mode) ? core.centerIndex(state.data.mode) : -1;
+        var 现在 = sel.kind === 'center' ? 中心 : sel.index;
+        var 行 = Math.floor(现在 / size);
+        var 列 = 现在 % size;
+        if (键 === 'ArrowLeft') {
+            列--;
+        } else if (键 === 'ArrowRight') {
+            列++;
+        } else if (键 === 'ArrowUp') {
+            行--;
+        } else {
+            行++;
+        }
+        if (列 < 0 || 列 >= size || 行 < 0 || 行 >= size) {
+            return false;
+        }
+        var 目标 = 行 * size + 列;
+        if (目标 === 现在) {
+            return false;
+        }
+        if (目标 === 中心) {
+            selectTarget('center', 0);
+        } else {
+            selectTarget('cell', 目标);
+        }
+        return true;
+    }
+
     // 没选格子时 Shift 点物品：自己找第一个空位（无形状就补一行新材料）
     function 第一个空格子() {
         var 布局 = core.layoutOf(state.data.mode);
@@ -2878,6 +2947,10 @@
             var row = event.target.closest('.sniff-row');
             if (row) {
                 打开嗅探结果(row);
+                // Shift+点一条 = 跳过去顺便把面板关了；不按 Shift 就留着，方便接着点别的
+                if (event.shiftKey) {
+                    关闭嗅探();
+                }
             }
         });
         $('menuCount').addEventListener('input', function () {
@@ -2940,9 +3013,15 @@
                 中键取物(holder, event);
                 return;
             }
+            // 中键点右边物品列表里的某件 = 拿它开连放，不用先放一个进格子
+            var 列表物 = event.target.closest('#itemList .item');
+            if (列表物) {
+                中键取名字(列表物.getAttribute('data-id'));
+                return;
+            }
             // 中键点空白处 = 关掉连放（空池子背景、格子外面的留白都算）
             if (state.brushMode && event.target.closest(
-                '#grid, #shapelessList, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot')) {
+                '#grid, #shapelessList, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot, #itemList')) {
                 关连放();
             }
         });
@@ -3950,6 +4029,30 @@
             // Esc 也把候选 / 连放 / 选中一起收掉，开关不会亮着不动
             if (state.选品 || state.altMode || state.brushMode) {
                 关模式();
+            }
+        });
+
+        // 方向键挪选中的那一格：网格按行列走，材料行上下走，烹饪 / 锻造 / 产物按一排左右走
+        document.addEventListener('keydown', function (event) {
+            var 键 = event.key;
+            if (键 !== 'ArrowLeft' && 键 !== 'ArrowRight' &&
+                键 !== 'ArrowUp' && 键 !== 'ArrowDown') {
+                return;
+            }
+            // 打字时方向键还是给输入框用；菜单开着、人在配方库/战利品库也都不动左边
+            var 活 = document.activeElement;
+            if (活 && 活.closest && 活.closest('input, textarea, select, [contenteditable]')) {
+                return;
+            }
+            if ($('viewEdit').hidden || !$('itemMenu').hidden || !$('libMenu').hidden) {
+                return;
+            }
+            // 弹着「文件已存在」那种框时，方向键不该去动后面的格子
+            if (document.querySelector('#modal:not([hidden]), #quitModal:not([hidden])')) {
+                return;
+            }
+            if (挪选中框(键)) {
+                event.preventDefault();
             }
         });
 
@@ -5693,19 +5796,34 @@
             $('menuCountHint').textContent = 数.提示;
         }
         menu.hidden = false;
-        // 弹在鼠标右边，右边放不下就翻到左边；往下会出窗口就往上收
-        var w = menu.offsetWidth;
-        var h = menu.offsetHeight;
-        var x = event.clientX + 10;
-        var y = event.clientY - 6;
-        if (x + w > window.innerWidth - 6) {
-            x = Math.max(6, event.clientX - w - 10);
+        摆菜单(menu, event.clientX, event.clientY);
+    }
+
+    // 右键菜单摆在鼠标旁边，但不许跑出窗口：右边不够就翻到鼠标左边，底下不够就往上收，
+    // 菜单比窗口还高（小窗口里）就让它自己滚，至少第一排在屏幕里
+    function 摆菜单(框, 光标x, 光标y) {
+        var 留 = 6;
+        框.style.maxHeight = '';
+        框.style.overflowY = '';
+        var 宽 = 框.offsetWidth || 196;
+        var 高 = 框.offsetHeight || 160;
+        var x = 光标x + 10;
+        var y = 光标y - 6;
+        if (x + 宽 > window.innerWidth - 留) {
+            x = 光标x - 宽 - 10;
         }
-        if (y + h > window.innerHeight - 6) {
-            y = Math.max(6, window.innerHeight - h - 6);
+        if (y + 高 > window.innerHeight - 留) {
+            y = window.innerHeight - 高 - 留;
         }
-        menu.style.left = x + 'px';
-        menu.style.top = y + 'px';
+        x = Math.max(留, Math.min(x, window.innerWidth - 宽 - 留));
+        y = Math.max(留, y);
+        if (高 > window.innerHeight - 留 * 2) {
+            框.style.maxHeight = (window.innerHeight - 留 * 2) + 'px';
+            框.style.overflowY = 'auto';
+            y = 留;
+        }
+        框.style.left = Math.round(x) + 'px';
+        框.style.top = Math.round(y) + 'px';
     }
 
     function 关闭菜单() {
@@ -5737,34 +5855,34 @@
         $('libSniffSub').hidden = true;
         var 菜单框 = $('libMenu');
         菜单框.hidden = false;
-        var w = 菜单框.offsetWidth;
-        var h = 菜单框.offsetHeight;
-        var x = 事件.clientX + 10;
-        var y = 事件.clientY - 6;
-        if (x + w > window.innerWidth - 6) {
-            x = Math.max(6, 事件.clientX - w - 10);
-        }
-        if (y + h > window.innerHeight - 6) {
-            y = Math.max(6, window.innerHeight - h - 6);
-        }
-        菜单框.style.left = x + 'px';
-        菜单框.style.top = y + 'px';
+        摆菜单(菜单框, 事件.clientX, 事件.clientY);
     }
 
-    // 「反查」右边的四种：鼠标停在上面才弹出来
+    // 「反查搜索」右边的四种：鼠标停在上面才弹出来
     function 摆库反查子菜单() {
-        var 行 = $('libSniff');
-        var 子 = $('libSniffSub');
-        var 框 = $('libMenu').getBoundingClientRect();
-        子.style.top = (行.offsetTop || 0) + 'px';
-        if (框.right + 168 > window.innerWidth - 6) {
-            子.style.left = 'auto';
-            子.style.right = '100%';
-        } else {
-            子.style.right = 'auto';
-            子.style.left = '100%';
-        }
+        摆子菜单($('libSniff'), $('libSniffSub'));
+    }
+
+    // 子菜单跟着那一行进屏幕里（fixed，别被菜单边缘裁掉）：右边放不下翻到左边，底下放不下往上顶
+    function 摆子菜单(行, 子) {
         子.hidden = false;
+        子.style.right = 'auto';
+        var 行框 = 行.getBoundingClientRect();
+        var 留 = 6;
+        var 宽 = 子.offsetWidth || 168;
+        var 高 = 子.offsetHeight || 150;
+        var x = 行框.right - 2;
+        if (x + 宽 > window.innerWidth - 留) {
+            x = 行框.left - 宽 + 2;
+        }
+        var y = 行框.top - 4;
+        if (y + 高 > window.innerHeight - 留) {
+            y = window.innerHeight - 高 - 留;
+        }
+        x = Math.max(留, Math.min(x, window.innerWidth - 宽 - 留));
+        y = Math.max(留, y);
+        子.style.left = Math.round(x) + 'px';
+        子.style.top = Math.round(y) + 'px';
     }
 
     // 复制预览里的那件物品，到编辑页 Ctrl+V 就能贴进格子
@@ -6088,20 +6206,9 @@
         打开嗅探(core.拆物品(目.id).id, 模式, 点);
     }
 
-    // 「反查」右边那四种：鼠标停在「反查」上才出来，平时菜单只占一行
+    // 「反查搜索」右边那四种：鼠标停在「反查搜索」上才出来，平时菜单只占一行
     function 摆反查子菜单() {
-        var 行 = $('menuSniff');
-        var 子 = $('sniffSub');
-        var 菜单框 = $('itemMenu').getBoundingClientRect();
-        子.style.top = (行.offsetTop || 0) + 'px';
-        if (菜单框.right + 168 > window.innerWidth - 6) {
-            子.style.left = 'auto';
-            子.style.right = '100%';
-        } else {
-            子.style.right = 'auto';
-            子.style.left = '100%';
-        }
-        子.hidden = false;
+        摆子菜单($('menuSniff'), $('sniffSub'));
     }
 
     // 反查窗口能拖着走：拖过之后就别再自动摆位置了（不然一刷新内容就跳回去）
