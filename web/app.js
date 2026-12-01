@@ -252,6 +252,11 @@
         return !!(cell && cell.items && cell.items.length);
     }
 
+    // 这一下点击是不是“删”：按住 Shift 点（X 键的老手势也留着，习惯改不过来的人不用改）
+    function 要删点击(event) {
+        return 本击X || !!(event && event.shiftKey);
+    }
+
     // X+点：直接清掉这一格/这个产物，不用先选中再点“清空”
     function clearTarget(kind, index) {
         if (kind === 'out') {
@@ -571,7 +576,7 @@
         $('candWhere').textContent = 候选在哪(sel) +
             (items.length > 1 ? '　' + items.length + ' 种，任选一种' : '');
         $('candHint').textContent = items.length
-            ? '点一行 = 选中它；nbt 写在行里；× 单独删；按着 X 点这一格 = 全清'
+            ? '点一行 = 选中它；nbt 写在行里；× 单独删；Shift 点这一格 = 全清'
             : '这一格还空着：右边点一件物品，再点「＋ 加一种」';
         $('candList').innerHTML = items.map(function (key, i) {
             var 选中 = 项 && 项.kind === sel.kind && 项.index === sel.index && 项.alt === i;
@@ -648,9 +653,10 @@
     }
 
     // ==================== 解锁进度（advancement） ====================
-    // 玩家拿到材料时，配方书里解锁这条配方。文件按配方的 rel 镜像到 advancements/recipes/ 下
+    // 玩家拿到材料时，配方书里解锁这条配方。默认按配方的 rel 镜像到 advancements/recipes/ 下；
+    // 想单独放一个文件夹也行（挑一次位置记住，之后 Shift 点击直接存回去）
 
-    var 进度 = { 覆盖: false, 已有: false };
+    var 进度 = { 覆盖: false, 已有: false, 目录: {}, 显json: false };
 
     function 进度基准rel() {
         if (state.source && state.source.rel) {
@@ -726,7 +732,10 @@
 
     function 进度json(配方json) {
         var 配方id = 进度配方id();
-        var 材料 = 进度材料(配方json);
+        // 带 nbt 的物品在模型里写成 "id\u0001nbt"：进度里只能写纯物品 id，不然游戏不认
+        var 材料 = 进度材料(配方json).map(function (id) {
+            return core.拆物品(id).id;
+        });
         if (!配方id || !材料.length) {
             return null;
         }
@@ -767,6 +776,40 @@
         };
     }
 
+    // 这条配方落在哪个命名空间：挑过的文件夹按命名空间分开记，各模组各存各的
+    function 进度命名空间() {
+        var base = 进度基准rel();
+        var at = base.indexOf('/recipes/');
+        if (at < 0) {
+            return 'cuihom';
+        }
+        var 段 = base.slice(0, at).split('/');
+        return 段[段.length - 1] || 'cuihom';
+    }
+
+    // 解锁进度的文件名：跟配方同名，配方和进度一一对得上
+    function 进度文件名() {
+        var rel = 进度rel();
+        return rel.split('/').pop() || 'unlock.json';
+    }
+
+    function 进度目录() {
+        return 进度.目录[进度命名空间()] || '';
+    }
+
+    // 面板上那行"存到哪儿"：挑过文件夹就写那个文件夹，没挑过就是默认的镜像位置
+    function 进度位置话() {
+        var rel = 进度rel();
+        if (!rel) {
+            return '算不出存放位置（文件名还没填？）';
+        }
+        var 目录 = 进度目录();
+        if (目录) {
+            return '存到 ' + 目录 + '\\' + 进度文件名();
+        }
+        return '存到 ' + (rel.indexOf('data/') === 0 ? rel : 'data/' + rel);
+    }
+
     function renderAdv(配方json) {
         var 面板 = $('advPanel');
         if (!面板) {
@@ -775,6 +818,7 @@
         var 布局 = core.layoutOf(state.data.mode);
         if (isLootMode() || 布局 === 'repair') {
             面板.hidden = true;
+            $('advJson').hidden = true;
             return;
         }
         面板.hidden = false;
@@ -782,15 +826,15 @@
         var rel = 进度rel();
         var 只读jar = !!(state.source && 来自jar(state.source.root));
         $('advWhere').textContent = rel
-            ? '存到 ' + (rel.indexOf('data/') === 0 ? rel : 'data/' + rel)
+            ? 进度位置话() + '（Shift 点击直接存这里）'
             : '算不出存放位置（文件名还没填？）';
         $('advJson').textContent = json ? JSON.stringify(json, null, 2)
             : '（这条配方还没有材料，先往格子里放东西）';
+        $('advJson').hidden = !进度.显json;
         $('advSave').disabled = !json || !rel || 只读jar;
-        $('advCopy').disabled = !json;
         $('advState').textContent = 只读jar
             ? '这条配方来自 jar（只读）：先「保存到…」存进工作区，再写解锁进度'
-            : (进度.已有 ? '这条配方的解锁进度已经存在，点「保存解锁进度」会覆盖它'
+            : (进度.已有 ? '这条配方的解锁进度已经存在，点「使用并保存解锁进度功能」会覆盖它'
                 : '玩家拿到材料后，配方书里会出现并解锁这条配方');
     }
 
@@ -802,8 +846,15 @@
         if (!rel || isLootMode()) {
             return;
         }
-        getJson('/api/advancement?rel=' + encodeURIComponent(rel) +
-                '&root=' + encodeURIComponent((state.source && state.source.root) || ''))
+        var 目录 = 进度目录();
+        var url = '/api/advancement?root=' +
+            encodeURIComponent((state.source && state.source.root) || '');
+        if (目录) {
+            url += '&abs=' + encodeURIComponent(目录.replace(/[\\/]+$/, '') + '/' + 进度文件名());
+        } else {
+            url += '&rel=' + encodeURIComponent(rel);
+        }
+        getJson(url)
             .then(function (数据) {
                 进度.已有 = !!(数据 && 数据.exists);
                 renderAdv(core.build(state.data).json);
@@ -812,7 +863,8 @@
             });
     }
 
-    function 保存进度() {
+    // pick=true：弹「另存为」自己挑位置；pick=false：直接写（Shift 点击走这条）
+    function 保存进度(pick) {
         var built = core.build(state.data);
         var json = 进度json(built.json);
         var rel = 进度rel();
@@ -820,28 +872,53 @@
             $('banner').textContent = '还没法生成解锁进度：先填文件名、放材料';
             return;
         }
-        postJson('/api/save-advancement', {
-            rel: rel,
-            root: (state.source && state.source.root) || '',
+        var 载荷 = {
             json: json,
-            overwrite: 进度.覆盖
-        }).then(function (result) {
-            if (result.status === 200 && result.data.ok) {
+            rel: rel,
+            name: 进度文件名().replace(/\.json$/i, ''),
+            root: (state.source && state.source.root) || ''
+        };
+        if (pick) {
+            载荷.pick = true;
+            $('banner').textContent = '挑一个位置保存解锁进度…（取消就不写）';
+        } else {
+            var 目录 = 进度目录();
+            if (目录) {
+                载荷.abs = 目录.replace(/[\\/]+$/, '') + '/' + 进度文件名();
+            }
+            载荷.overwrite = 进度.覆盖;
+        }
+        postJson('/api/save-advancement', 载荷).then(function (result) {
+            var 数据 = (result && result.data) || {};
+            if (result.status === 200 && 数据.ok) {
                 进度.覆盖 = false;
                 进度.已有 = true;
-                $('banner').textContent = '已写入解锁进度：' + result.data.rel;
+                if (数据.path) {
+                    var 上层 = String(数据.path).replace(/[\\/][^\\/]+$/, '');
+                    if (上层) {
+                        进度.目录[进度命名空间()] = 上层;
+                    }
+                }
+                var 显示位置 = 数据.rel
+                    ? (数据.rel.indexOf('data/') === 0 ? 数据.rel : 'data/' + 数据.rel)
+                    : (数据.path || rel);
+                $('banner').textContent = '已写入解锁进度：' + 显示位置 +
+                    (数据.outside ? '（这个位置不在 data/<命名空间>/advancements/… 下面，游戏读不到）' : '');
                 renderAdv(built.json);
+                return;
+            }
+            if (数据.cancel) {
+                $('banner').textContent = '没挑位置，解锁进度没写';
                 return;
             }
             if (result.status === 409) {
                 进度.覆盖 = true;
                 进度.已有 = true;
-                $('banner').textContent = '解锁进度已存在：再点一次「保存解锁进度」就覆盖';
+                $('banner').textContent = '解锁进度已存在：再点一次就覆盖';
                 renderAdv(built.json);
                 return;
             }
-            $('banner').textContent = '保存解锁进度失败：' +
-                ((result.data && result.data.error) || result.status);
+            $('banner').textContent = '保存解锁进度失败：' + (数据.error || result.status);
         }).catch(function (错误) {
             $('banner').textContent = '保存解锁进度失败：' + 错误.message;
         });
@@ -1290,6 +1367,7 @@
         $('repairPanel').hidden = looty ? true : $('repairPanel').hidden;
         if (looty) {
             $('advPanel').hidden = true;
+            $('advJson').hidden = true;
             renderLootEdit();
             renderCand();
             updateJson();
@@ -1391,7 +1469,7 @@
         });
     }
 
-    // 备选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
+    // 候选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
     function renderTools() {
         刷选品高亮();
         $('altMode').classList.toggle('on', state.altMode);
@@ -1447,13 +1525,82 @@
         if (!id) {
             return false;
         }
-        var alt = state.altMode || (event && event.shiftKey);
+        // Shift 现在是"删"的意思，追加一种只认候选开关，不再兼职
+        var alt = state.altMode;
         state.选品 = null;
         selectTarget(kind, index);
         assign(id, alt);
         renderTools();
         $('banner').textContent = '已放入：' + displayName(id);
         return true;
+    }
+
+    // Shift 点右边物品：不先选中，直接放进左边正在编的那一格
+    function 快速放入(id) {
+        if (!id) {
+            return false;
+        }
+        if (isLootMode()) {
+            if (!lootEdit.model) {
+                $('banner').textContent = '先进一张战利品表再放物品';
+                return false;
+            }
+            if (!state.lootSel) {
+                var 池们 = lootEdit.model.pools || [];
+                for (var i = 0; i < 池们.length; i++) {
+                    var 池 = 池们[i];
+                    if (池 && 池.entries && 池.entries.length) {
+                        state.lootSel = { pool: i, entry: 0 };
+                        break;
+                    }
+                }
+            }
+            if (!state.lootSel) {
+                $('banner').textContent = '先点一条掉落，或者点「加池子」加一张';
+                return false;
+            }
+            return 放置到掉落(state.lootSel.pool, state.lootSel.entry, id, state.lootSel.child);
+        }
+        var sel = 候选目标();
+        if (!sel) {
+            var 当前 = state.data.sel;
+            sel = 当前 && 当前.kind === 'out' ? 当前 : 第一个空格子();
+        }
+        if (!sel) {
+            $('banner').textContent = '左边没有空位了：先点一个格子再 Shift 点物品';
+            return false;
+        }
+        state.data.sel = { kind: sel.kind, index: sel.index };
+        assign(id, state.altMode);
+        renderAll();
+        renderTools();
+        $('banner').textContent = '已放入 ' + 候选在哪(sel) + '：' + displayName(id);
+        return true;
+    }
+
+    // 没选格子时 Shift 点物品：自己找第一个空位（无形状就补一行新材料）
+    function 第一个空格子() {
+        var 布局 = core.layoutOf(state.data.mode);
+        if (布局 === 'repair') {
+            return { kind: 'cell', index: 0 };
+        }
+        if (布局 === 'shapeless') {
+            var 料们 = state.data.shapeless || [];
+            for (var i = 0; i < 料们.length; i++) {
+                if (!料们[i] || !料们[i].items || !料们[i].items.length) {
+                    return { kind: 'shapeless', index: i };
+                }
+            }
+            state.data.shapeless.push(null);
+            return { kind: 'shapeless', index: state.data.shapeless.length - 1 };
+        }
+        var 格们 = state.data.cells || [];
+        for (var 号 = 0; 号 < 格们.length; 号++) {
+            if (!格们[号] || !格们[号].items || !格们[号].items.length) {
+                return { kind: 'cell', index: 号 };
+            }
+        }
+        return null;
     }
 
     // 点战利品条目：有选中的物品就填进这一条（拖动时把物品 id 直接传进来）
@@ -1747,7 +1894,7 @@
         renderPicker();
         $('banner').textContent = '连放：' + displayName(id) +
             (isLootMode() ? '，点一条掉落就填它；' : '，点格子就填它；') +
-            '中键点空白处、或按住 X 键点一下取消';
+            '中键点空白处取消';
     }
 
     // 中键点空白处（空格子、池子背景……）= 关掉连放
@@ -2061,6 +2208,9 @@
 
     // 模组的显示名（跟筛选片一致）；没登记过的就写命名空间
     function 模组标签(ns) {
+        if (ns === 'minecraft') {
+            return '原版';
+        }
         var 表 = state.namespaces || [];
         for (var i = 0; i < 表.length; i++) {
             if (表[i].ns === ns) {
@@ -2091,7 +2241,7 @@
             return (组[乙].length - 组[甲].length) || 甲.localeCompare(乙);
         });
         return 键们.map(function (ns) {
-            return { 名: 模组标签(ns), 行: 组[ns] };
+            return { ns: ns, 名: 模组标签(ns), 行: 组[ns] };
         });
     }
 
@@ -2347,8 +2497,8 @@
             var index = slot.getAttribute('data-index');
             var target = kind === 'center' ? 0 : parseInt(index, 10);
             var box = event.target.closest('.strip i[data-alt]');
-            // 按着 X 就是“删”的意思：清空这一格，光放物品进去当然不对
-            var 要删 = 本击X;
+            // 按着 Shift（或 X）就是“删”的意思：清空这一格，光放物品进去当然不对
+            var 要删 = 要删点击(event);
             // X+点某个小框：单独删掉这一种（连放开着也照样删）
             if (box && 要删 &&
                 box.getAttribute('data-alt') !== 'add') {
@@ -2366,10 +2516,11 @@
                 }
             }
             if (state.brush && !要删) {
-                // 连放：普通格子直接换；修理台目标是“再加一种”，别把已经有的冲掉
+                // 连放：普通格子直接换；修理台目标、或者「候选」开着，都是“再加一种”
+                // （以前这里只认连放，两个开关一起开的时候候选就白开了）
                 var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
-                var 目标格 = 修理目标 ? cellAt(kind, target) : null;
-                if (修理目标 && 目标格 && 目标格.items.length) {
+                var 目标格 = cellAt(kind, target);
+                if ((修理目标 || state.altMode) && 目标格 && 目标格.items && 目标格.items.length) {
                     if (目标格.items.indexOf(state.brush) < 0) {
                         目标格.items.push(state.brush);
                     }
@@ -2425,7 +2576,7 @@
                 return;
             }
             var index = parseInt(slot.getAttribute('data-index'), 10);
-            if (本击X) {
+            if (要删点击(event)) {
                 if (cellFilled('out', index)) {
                     clearTarget('out', index);
                     renderAll();
@@ -2450,7 +2601,7 @@
         }, { passive: false });
 
         $('centerSlot').addEventListener('click', function (event) {
-            if (本击X) {
+            if (要删点击(event)) {
                 if (cellFilled('center', 0)) {
                     clearTarget('center', 0);
                     renderAll();
@@ -2486,8 +2637,8 @@
                 return;
             }
             var index = parseInt(row.getAttribute('data-index'), 10);
-            if (本击X) {
-                // 无序材料是列表，X+点直接把这一项删掉
+            if (要删点击(event)) {
+                // 无序材料是列表，Shift+点直接把这一项删掉
                 state.data.shapeless.splice(index, 1);
                 state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
                 renderAll();
@@ -2517,15 +2668,14 @@
             }
         });
 
-        // 解锁进度：生成 / 保存 / 复制
-        $('advSave').addEventListener('click', 保存进度);
-        $('advCopy').addEventListener('click', function () {
-            var json = 进度json(core.build(state.data).json);
-            if (!json) {
-                return;
-            }
-            copyText(JSON.stringify(json, null, 2));
-            $('banner').textContent = '已复制解锁进度 json';
+        // 解锁进度：点一下弹「另存为」挑位置，按住 Shift 点就直接存（位置挑过就按上次的来）
+        $('advSave').addEventListener('click', function (event) {
+            保存进度(!event.shiftKey);
+        });
+        // 右栏下面那个开关：想看生成的解锁进度 json 才勾，平时不占地方
+        $('advJsonToggle').addEventListener('change', function () {
+            进度.显json = this.checked;
+            renderAdv(core.build(state.data).json);
         });
 
         $('addShapeless').addEventListener('click', function () {
@@ -2553,8 +2703,18 @@
                 return;
             }
             var i = parseInt(row.getAttribute('data-alt'), 10);
-            if (本击X || event.target.closest('[data-del]')) {
+            if (要删点击(event) || event.target.closest('[data-del]')) {
                 删候选(i);
+                return;
+            }
+            // 点在 nbt 框里：只标一下选中，别整栏重画——一重画框和刚敲的字就全弹回去了
+            if (event.target.closest('.cand-nbt')) {
+                state.选中项 = { kind: sel.kind, index: sel.index, alt: i };
+                Array.prototype.forEach.call(
+                    $('candList').querySelectorAll('.cand-row'), function (行) {
+                        行.classList.toggle('sel', 行 === row);
+                    });
+                标记选中项();
                 return;
             }
             选物品项(sel.kind, sel.index, i);
@@ -2695,7 +2855,7 @@
         window.addEventListener('pointerup', 按住删除结束);
         window.addEventListener('pointercancel', 按住删除结束);
         $('menuBrush').addEventListener('click', 菜单开连放);
-        $('menuAlt').addEventListener('click', 菜单开备选);
+        $('menuAlt').addEventListener('click', 菜单开候选);
         $('menuCopy').addEventListener('click', 菜单复制);
         $('menuPaste').addEventListener('click', 菜单粘贴);
         $('menuSniff').addEventListener('mouseenter', 摆反查子菜单);
@@ -2812,6 +2972,11 @@
                 return;
             }
             var id = row.getAttribute('data-id');
+            // 按住 Shift 点物品 = 直接放进左边正在编的那一格，省掉"先选中、再点格子"两步
+            if (event.shiftKey) {
+                快速放入(id);
+                return;
+            }
             if (state.brushMode) {
                 state.brush = id;
                 renderPicker();
@@ -3170,7 +3335,7 @@
             if (!pool) {
                 return;
             }
-            // 组里的子条目：点它 = 填物品 / 选中它；X+点 = 删掉这一条
+            // 组里的子条目：点它 = 填物品 / 选中它；Shift+点 = 删掉这一条
             var 点到的行 = event.target.closest('.loot-row');
             var 控件 = event.target.closest(
                 'input, select, label, button:not([data-action="pick"], [data-action="pick-child"])');
@@ -3181,7 +3346,7 @@
                 var 子号 = parseInt(子行.getAttribute('data-child'), 10);
                 var 子 = 父条 && Array.isArray(父条.children) ? 父条.children[子号] : null;
                 if (子) {
-                    if (本击X) {
+                    if (要删点击(event)) {
                         父条.children.splice(子号, 1);
                         state.lootSel = { pool: poolIndex, entry: 父号,
                             child: Math.max(0, 子号 - 1) };
@@ -3210,9 +3375,9 @@
                     return;
                 }
             }
-            // X+点某条掉落 = 只把它的物品清掉，这条（权重、数量、条件）留着
+            // Shift+点某条掉落 = 只把它的物品清掉，这条（权重、数量、条件）留着
             // 想整条不要就点右边的 ×；这样清空后能直接点右边物品重新填
-            if (本击X && 点到的行 && !控件) {
+            if (要删点击(event) && 点到的行 && !控件) {
                 var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
                 var 待清 = pool.entries[行号];
                 // 有物品才清物品（条目和权重留着）；空位、组条目没东西可清，X+点就是删掉这一条
@@ -3782,7 +3947,7 @@
                 切json编辑(false);
                 updateJson();
             }
-            // Esc 也把备选 / 连放 / 选中一起收掉，开关不会亮着不动
+            // Esc 也把候选 / 连放 / 选中一起收掉，开关不会亮着不动
             if (state.选品 || state.altMode || state.brushMode) {
                 关模式();
             }
@@ -3931,11 +4096,12 @@
         return !!state.lootActive;
     }
 
-    // 「战利品表」页签的浏览列表：三个大块（全部 / 原版 / 工作区），每块都能折叠。
-    // 原版展开后才有类型（考古、方块、箱子……），类型再点开才是表。
+    // 「战利品表」页签的浏览列表：三个大块（全部 / 原版 / 工作区）。
+    // 原版和工作区里都还能按类型（考古、方块、箱子、实体……）分；工作区下面先分模组，
+    // 每个模组自己里面再分类型，这样多挂几个模组也一眼分得清。
     // hideSelfDrops：方块掉自己那种表（1 池 1 条、掉的还是方块本身）默认藏起来
     var loot = { list: [], query: '', loaded: false, hideSelfDrops: true,
-        收起: { '工作区': false, '萃纮': false } };
+        收起: {} };
 
     // 原版分组按这个顺序排；不认识的类型接在后面
     var 组顺序 = ['考古', '箱子', '实体', '方块', '钓鱼', '交易', '馈赠', '通用'];
@@ -4031,18 +4197,53 @@
             '</span></div>';
     }
 
-    // 一个能折叠的表头。层 = '块'（全部 / 萃纮 / 原版 / 工作区）或下面的小类
+    // 战利品表按类型分堆（考古 / 箱子 / 方块 …），顺序照 组顺序 走，不认识的接后面
+    function 分类型堆(rows) {
+        var 组 = {};
+        rows.forEach(function (row) {
+            var 名 = 类型标签(row);
+            if (!组[名]) {
+                组[名] = [];
+            }
+            组[名].push(row);
+        });
+        var 出 = [];
+        组顺序.forEach(function (名) {
+            if (组[名]) {
+                出.push({ 名: 名, 行: 组[名] });
+                delete 组[名];
+            }
+        });
+        Object.keys(组).sort().forEach(function (名) {
+            出.push({ 名: 名, 行: 组[名] });
+        });
+        return 出;
+    }
+
+    // 一个能折叠的表头。层 = '块'（全部 / 原版 / 工作区）/ '模组' / '类型'
+    var 组头样式 = { '块': 'top', '模组': 'mod', '类型': 'sub' };
+
     function 组头(key, 名, 数量, 层, 收, 单位) {
-        var cls = 'loot-group ' + (层 === '块' ? 'top' : 'sub') + (收 ? ' closed' : ' open');
+        var cls = 'loot-group ' + (组头样式[层] || 'sub') + (收 ? ' closed' : ' open');
         return '<div class="' + cls + '" data-group="' + esc(key) + '" data-layer="' + 层 +
+            '" data-depth="' + (String(key).split('/').length - 1) +
             '" title="点一下' + (收 ? '展开' : '收起') + '">' +
             '<span class="arrow">' + (收 ? '▸' : '▾') + '</span>' +
             '<span class="gname">' + esc(名) + '</span>' +
             '<span class="num">' + 数量 + ' ' + (单位 || '张') + '</span></div>';
     }
 
+    // 战利品库的折叠默认：工作区那块、还有里面的模组那层是展开的；全部 / 原版 / 类型收着
+    // （不展开模组就只看到三个大块，分不清哪个模组有哪些箱子/实体）
     function 库收着(店, 键) {
-        return 店.收起[键] !== false;   // 没记过就收着；工作区 / 萃纮 一开始是展开的
+        if (Object.prototype.hasOwnProperty.call(店.收起, 键)) {
+            return !!店.收起[键];       // 点过就按玩家点的来
+        }
+        var 段 = String(键).split('/');
+        if (段.length === 1) {
+            return 段[0] !== '工作区';
+        }
+        return !(段[0] === '工作区' && 段.length === 2);
     }
 
     function renderLootList() {
@@ -4065,32 +4266,17 @@
         var 显示 = list.slice(0, 上限);
         var 工作区行 = [];
         var 原版行 = [];
-        var 萃纮行 = [];
-        var 原版组 = {};
         显示.forEach(function (row) {
-            if (row.ns === 'cuihom') {
-                萃纮行.push(row);
-            }
             if (row.src === 'project') {
                 工作区行.push(row);
-                return;
-            }
-            原版行.push(row);
-            var key = 类型标签(row);
-            if (!原版组[key]) {
-                原版组[key] = [];
-            }
-            原版组[key].push(row);
-        });
-        var 类型们 = [];
-        组顺序.forEach(function (名) {
-            if (原版组[名]) {
-                类型们.push({ 名: 名, 行: 原版组[名] });
-                delete 原版组[名];
+            } else {
+                原版行.push(row);
             }
         });
-        Object.keys(原版组).sort().forEach(function (名) {
-            类型们.push({ 名: 名, 行: 原版组[名] });
+        // 原版：按类型分；工作区：先按模组分，模组里再按箱子 / 实体 / 方块… 分
+        var 原版类型 = 分类型堆(原版行);
+        var 工作区模组 = 分模组堆(工作区行).map(function (堆) {
+            return { ns: 堆.ns, 名: 堆.名, 行: 堆.行, 类型们: 分类型堆(堆.行) };
         });
 
         function 行们(rows) {
@@ -4105,35 +4291,48 @@
         }
 
         var html = '';
-        // —— 全部：工作区 + 原版 + 模组，一条不落地铺开 ——
+        // —— 全部：工作区 + 原版，一条不落地铺开 ——
         html += 组头('全部', '全部', 显示.length, '块', 收('全部'));
         if (!收('全部')) {
             html += 显示.length ? 行们(显示) : 空话('没有符合条件的战利品表');
         }
-        // —— 萃纮：本模组命名空间 cuihom 的表 ——
-        html += 组头('萃纮', '萃纮', 萃纮行.length, '块', 收('萃纮'));
-        if (!收('萃纮')) {
-            html += 萃纮行.length ? 行们(萃纮行) : 空话('工作区里还没有 cuihom 的战利品表');
-        }
         // —— 原版：先列类型，点类型才展开那一类的表 ——
         html += 组头('原版', '原版', 原版行.length, '块', 收('原版'));
         if (!收('原版')) {
-            if (!类型们.length) {
+            if (!原版类型.length) {
                 html += 空话('原版这边没有符合的表');
             }
-            类型们.forEach(function (组) {
+            原版类型.forEach(function (组) {
                 var 键 = '原版/' + 组.名;
-                var 子收 = text ? true : 库收着(loot, 键);
+                var 子收 = 收(键);
                 html += 组头(键, 组.名, 组.行.length, '类型', 子收);
                 if (!子收) {
                     html += 行们(组.行);
                 }
             });
         }
-        // —— 工作区 ——
+        // —— 工作区：模组 → 类型 → 表 ——
         html += 组头('工作区', '工作区', 工作区行.length, '块', 收('工作区'));
         if (!收('工作区')) {
-            html += 工作区行.length ? 行们(工作区行) : 空话('工作区里还没有战利品表');
+            if (!工作区模组.length) {
+                html += 空话('工作区里还没有战利品表');
+            }
+            工作区模组.forEach(function (堆) {
+                var 模键 = '工作区/' + 堆.ns;
+                var 模收 = 收(模键);
+                html += 组头(模键, 堆.名, 堆.行.length, '模组', 模收);
+                if (模收) {
+                    return;
+                }
+                堆.类型们.forEach(function (组) {
+                    var 键 = 模键 + '/' + 组.名;
+                    var 子收 = 收(键);
+                    html += 组头(键, 组.名, 组.行.length, '类型', 子收);
+                    if (!子收) {
+                        html += 行们(组.行);
+                    }
+                });
+            });
         }
         if (list.length > 上限) {
             html += '<div class="more">还有 ' + (list.length - 上限) + ' 条，输点字缩小范围</div>';
@@ -5087,7 +5286,7 @@
             '<input type="number" step="1" min="1" data-field="kidCountMax" data-entry="' + 父号 +
             '" data-child="' + 子号 + '" value="' + 子.countMax + '"></label>' +
             '<button data-action="del-child" data-entry="' + 父号 + '" data-child="' + 子号 +
-            '" title="删掉这一条（按着 X 点这一行也行）">×</button></div>';
+            '" title="删掉这一条（按住 Shift 点这一行也行）">×</button></div>';
         // 选中的那一条才展开「附加」，不然一堆子条目太占地方
         if (选中) {
             行 += '<div class="loot-kid-fn">' + 掉落细项(子, 父号, 子号, true) + '</div>';
@@ -5145,7 +5344,7 @@
         } else {
             // 文字尽量短：这行里还要放权重、概率、数量、×，长了会把它们挤到下一行
             head = '<span class="loot-empty" data-action="pick" data-entry="' + rowIndex +
-                '" title="先在右边选好物品，再点这里就填进来；按着 X 点是清空；' +
+                '" title="先在右边选好物品，再点这里就填进来；按住 Shift 点是清空；' +
                 '这条空着不会写进 json" style="cursor:pointer">空位</span>';
         }
         // 组类条目没有数量、也不挂函数、也没有权重：都给组里那几条
@@ -5475,7 +5674,7 @@
         var 有物品 = !!目.id;
         // 空位也留「删除」：那条本来就没物品，删的就是这一条（整条或一行子条目）
         $('menuDelete').hidden = 目.来源 === '列表' || (!有物品 && 目.来源 !== '掉落');
-        $('menuDeleteHint').textContent = 有物品 ? 'X 点删' : '点一下就删';
+        $('menuDeleteHint').textContent = 有物品 ? 'Shift 点删' : '点一下就删';
         $('menuDelete').classList.toggle('instant', !有物品);
         $('menuCopy').hidden = !有物品;
         $('menuPaste').hidden = !state.剪贴 || 目.来源 === '列表' || 目.来源 === '候选';
@@ -5741,11 +5940,11 @@
         关闭菜单();
     }
 
-    function 菜单开备选() {
+    function 菜单开候选() {
         state.altMode = !state.altMode;
         renderTools();
         $('banner').textContent = state.altMode
-            ? '备选开着：放进去的是“任意一种”材料' : '备选关掉了';
+            ? '候选开着：放进去的是“任意一种”材料' : '候选关掉了';
         关闭菜单();
     }
 
@@ -5970,7 +6169,7 @@
         反查.物品 = 物品;
         反查.模式 = 反查名[模式] ? 模式 : 'result';
         var 面板 = $('sniffPanel');
-        $('sniffTitle').textContent = '反查 · ' + 反查名[反查.模式] + ' · ' + displayName(物品);
+        $('sniffTitle').textContent = '反查搜索 · ' + 反查名[反查.模式] + ' · ' + displayName(物品);
         $('sniffBody').innerHTML = '<div class="more">正在找…</div>';
         $('sniffBody').scrollTop = 0;
         面板.hidden = false;
