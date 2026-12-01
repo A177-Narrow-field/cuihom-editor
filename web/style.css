@@ -171,7 +171,9 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     text-overflow: ellipsis;
 }
 
-.loot-row input[type="number"] { width: 54px; flex: none; }
+.loot-row input[type="number"] { width: 46px; flex: none; }
+/* 名字可以让步：挤的时候省略名字，别把 × 挤到下一行去 */
+.loot-row > .loot-item { flex: 1 1 60px; min-width: 0; }
 .loot-row .x { color: var(--dim); font-size: 11px; flex: none; }
 .loot-row > button { flex: none; }
 
@@ -507,6 +509,114 @@ input[type="number"] { width: 64px; }
     white-space: nowrap;
     flex: none;
 }
+
+/* 预览里“权重占 6.7%，再过一次 5% 条件” */
+.loot-pct em {
+    font-style: normal;
+    color: var(--dim);
+    font-size: 11px;
+}
+
+.loot-pct.pct-gate { color: var(--warn); }
+
+/* 方块表顶上那句“这是哪个方块被打掉时掉的” */
+.loot-src {
+    margin: 0 0 8px;
+    padding: 6px 9px;
+    border: 1px dashed #4a5568;
+    border-radius: 6px;
+    color: #cfe0ee;
+    background: #1a2030;
+    font-size: 12px;
+}
+
+/* 一条掉落的细项：条件 + nbt + 附加 */
+.loot-extra {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    margin-top: 2px;
+}
+
+.loot-cond-bar,
+.loot-nbt-bar {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+    font-size: 11px;
+    color: var(--dim);
+}
+
+/* 没展开的条目上那几个小标记：条件 / 附加 / nbt */
+.loot-compact {
+    flex: none;
+    font-size: 11px;
+    color: var(--warn);
+    border: 1px solid #5a4f2f;
+    background: #2a2418;
+    border-radius: 999px;
+    padding: 0 6px;
+    white-space: nowrap;
+}
+
+.loot-cond-bar.pool { margin: 2px 0 6px; }
+
+/* 没展开时提示这一条带 nbt / 附加，点一下就展开 */
+.loot-more {
+    font-size: 11px;
+    color: var(--tag);
+    border: 1px dashed #3d4d6d;
+    border-radius: 999px;
+    padding: 0 6px;
+    align-self: flex-start;
+}
+
+.loot-nbt-bar .loot-nbt {
+    flex: 1;
+    min-width: 160px;
+    font-size: 11px;
+    padding: 2px 6px;
+}
+
+.loot-cond {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 1px 4px 1px 7px;
+    border: 1px solid #4a5568;
+    border-radius: 999px;
+    background: #1a2030;
+    color: #d8c489;
+    white-space: nowrap;
+}
+
+.loot-cond input {
+    width: 46px;
+    padding: 0 3px;
+    font-size: 11px;
+}
+
+.loot-cond button {
+    border: 0;
+    background: none;
+    color: var(--dim);
+    padding: 0 2px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.loot-cond button:hover { color: var(--bad); background: none; border: 0; }
+
+.loot-cond-add {
+    font-size: 11px;
+    padding: 1px 4px;
+    color: var(--dim);
+    flex: none;
+}
+
+.loot-cond-add:hover { color: #fff; }
 
 .panel {
     background: var(--panel);
@@ -939,6 +1049,45 @@ pre.json { min-height: 120px; flex: 1; }
 .item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .id { color: var(--dim); font-size: 11px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .tagmark { width: 24px; text-align: center; color: var(--tag); font-weight: 700; }
+
+/* 标签图标：成员物品的贴图 + 右下角一个 # 角标（原版没有“标签图标”这种东西） */
+.tagicon {
+    position: relative;
+    display: inline-flex;
+    width: 24px;
+    height: 24px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+}
+
+.tagicon img {
+    width: 22px;
+    height: 22px;
+    image-rendering: pixelated;
+    object-fit: contain;
+}
+
+.tagicon em {
+    position: absolute;
+    right: -2px;
+    bottom: -3px;
+    font-style: normal;
+    font-size: 10px;
+    line-height: 1;
+    padding: 1px 2px;
+    border-radius: 3px;
+    background: #2a3550;
+    color: #9fc6ff;
+    border: 1px solid #3d4d6d;
+}
+
+/* 战利品条目里地方小，标签图标跟着缩小 */
+.loot-item .tagicon { width: 20px; height: 20px; }
+.loot-item .tagicon img { width: 18px; height: 18px; }
+.loot-kid-line .loot-item .tagicon { width: 18px; height: 18px; }
+.loot-kid-line .loot-item .tagicon img { width: 16px; height: 16px; }
+.loot-kid-line .loot-item .tagicon em { font-size: 8px; }
 .more { color: var(--dim); font-size: 12px; padding: 6px; text-align: center; }
 
 .hint { color: var(--dim); font-size: 12px; }
@@ -994,6 +1143,32 @@ pre.json { min-height: 120px; flex: 1; }
 }
 
 .holdbtn .holdlabel {
+    position: relative;
+    pointer-events: none;
+}
+
+/* 「清空」也要按住 1 秒：进度条从左边填满，松手就退回 */
+.holdreset {
+    position: relative;
+    overflow: hidden;
+    user-select: none;
+    touch-action: none;
+}
+
+.holdreset:active { transform: none; }
+
+.holdreset .holdfill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: #a03030;
+    opacity: .55;
+    pointer-events: none;
+}
+
+.holdreset .holdlabel {
     position: relative;
     pointer-events: none;
 }
@@ -1473,6 +1648,31 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     background: #2a1c1c;
 }
 
+/* 「＋ 加文件」点开的小菜单：文件夹 / jar */
+.add-menu {
+    position: fixed;
+    z-index: 70;
+    min-width: 168px;
+    padding: 4px;
+    background: var(--panel-2);
+    border: 1px solid #3a4254;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+
+.add-menu button {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    background: none;
+    padding: 6px 9px;
+    border-radius: 5px;
+    font-size: 12px;
+}
+
+.add-menu button:hover { background: #2c3343; color: #fff; }
+
 /* 右键菜单：弹在鼠标右边，不挡住鼠标 */
 .item-menu {
     position: fixed;
@@ -1541,6 +1741,21 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     background: var(--line);
 }
 
+.item-menu .menu-row.has-sub { cursor: default; }
+.item-menu .menu-row.has-sub .menu-kbd { color: var(--accent); }
+
+/* 「反查」右边那四种：鼠标停在「反查」上才弹出来 */
+.item-menu .menu-sub {
+    position: absolute;
+    z-index: 3;
+    min-width: 158px;
+    padding: 4px;
+    background: var(--panel-2);
+    border: 1px solid #3a4254;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+
 /* 嗅探结果面板：弹在菜单原来的位置，自己滚 */
 .sniff-panel {
     position: fixed;
@@ -1556,6 +1771,8 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     font-size: 12px;
 }
 
+.sniff-panel.dragging { opacity: .92; box-shadow: 0 14px 34px rgba(0, 0, 0, .65); }
+
 .sniff-head {
     display: flex;
     align-items: center;
@@ -1563,7 +1780,12 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     padding: 7px 9px;
     border-bottom: 1px solid var(--line);
     color: #fff;
+    cursor: grab;
+    user-select: none;
+    touch-action: none;
 }
+
+.sniff-panel.dragging .sniff-head { cursor: grabbing; }
 
 .sniff-head span {
     flex: 1;

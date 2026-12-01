@@ -603,10 +603,28 @@ class Editor:
                     item["readonly"] = bool(space.是jar)
                     out.append(item)
             out.extend(self.原版配方(种类))
+            if 种类 == "loot":
+                self._补方块名(out)
             out.sort(key=lambda row: (row.get("src") != "project",
                                       0 if row.get("ns") == "cuihom" else 1,
                                       row.get("type", ""), row.get("id", "")))
             return out
+
+    def _补方块名(self, rows):
+        """方块表顺手带上"这是哪个方块"的中文名：列表里光看 blocks/xxx 猜不出掉的是种子。"""
+        for row in rows:
+            if row.get("type") != "minecraft:block" or row.get("block_name"):
+                continue
+            表 = str(row.get("id") or "")
+            ns, _, path = 表.partition(":")
+            if not path:
+                ns, path = "minecraft", ns
+            if path.startswith("blocks/"):
+                path = path[len("blocks/"):]
+            name = self.资源.item_name(ns, path) if self.资源 else None
+            if name:
+                row["block_name"] = name
+                row["result"] = "%s · %s" % (name, row.get("result") or "")
 
     def 按id找(self, rid, root="", 种类="recipe"):
         for entry in self.配方表(False, 种类):
@@ -695,6 +713,17 @@ class Editor:
                     桶[名字] = _去重(桶[名字])
             self._嗅探缓存[种类] = 索引
             return 索引
+
+    def 预热嗅探(self):
+        """后台先把反查索引建好（第一次右键要现读一遍，几百上千张表约 0.7 秒）。"""
+        def 跑():
+            try:
+                self._嗅探索引("recipe")
+                self._嗅探索引("loot")
+            except Exception:
+                pass
+
+        threading.Thread(target=跑, daemon=True).start()
 
     def 嗅探(self, 物品, 模式="result"):
         """这个物品在哪当结果 / 当材料、哪张战利品表会掉它、哪个修理台配方用得到它。"""
@@ -832,9 +861,11 @@ class Editor:
                 if not rel.endswith(".json"):
                     continue
                 tag_id = "minecraft:" + rel[:-5]
+                data = self._读标签("minecraft", "tags/items/" + rel)
                 found.append({"id": "#" + tag_id,
                               "label": "#" + rel.split("/")[-1][:-5],
-                              "hint": self._tag_hint(tag_id, self._读标签("minecraft", rel)),
+                              "hint": self._tag_hint(tag_id, data),
+                              "first": self._tag_first(data),
                               "ns": "minecraft"})
             for ns in self.资源.namespaces():
                 if ns == "minecraft":
@@ -843,13 +874,26 @@ class Editor:
                     if not rel.endswith(".json"):
                         continue
                     tag_id = "%s:%s" % (ns, rel[:-5])
+                    data = self._读标签(ns, "tags/items/" + rel)
                     found.append({"id": "#" + tag_id,
                                   "label": "#" + rel.split("/")[-1][:-5],
-                                  "hint": self._tag_hint(tag_id, self._读标签(ns, rel)),
+                                  "hint": self._tag_hint(tag_id, data),
+                                  "first": self._tag_first(data),
                                   "ns": ns})
             found.sort(key=lambda entry: entry["id"])
             self._tags = found
             return found
+
+    @staticmethod
+    def _tag_first(data):
+        """标签里第一个具体物品的 id：列表里拿它当图标，比一个 # 好看懂。"""
+        values = data.get("values") if isinstance(data, dict) else None
+        for value in values or []:
+            if isinstance(value, dict):
+                value = value.get("id")
+            if isinstance(value, str) and value and not value.startswith("#"):
+                return value
+        return ""
 
     def _读标签(self, ns, rel):
         raw = self.来源.读数据(ns, rel)
@@ -1138,6 +1182,14 @@ class Handler(BaseHTTPRequestHandler):
                 item = (query.get("item") or [""])[0]
                 mode = (query.get("mode") or ["result"])[0]
                 return self.send_json(EDITOR.嗅探(item, mode))
+            if route == "/api/name":
+                # 方块表要靠它把 blocks/attached_melon_stem 说成“附着西瓜茎”
+                想要 = (query.get("id") or [""])[0].strip()
+                if not 想要:
+                    return self.send_json({"id": "", "name": ""})
+                ns, path = split_id(想要)
+                name = EDITOR.资源.item_name(ns, path) if EDITOR.资源 else None
+                return self.send_json({"id": 想要, "name": name or ""})
             if route == "/api/items":
                 return self.send_json({
                     "items": EDITOR.items("refresh" in query),
@@ -1177,6 +1229,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._下载更新(body)
             if route == "/api/update/install":
                 return self._安装更新(body)
+            if route == "/api/update/install-local":
+                return self._安装本地安装包(body)
             if route == "/api/uninstall":
                 return self._卸载()
             if route == "/api/pick-folder":
@@ -1192,6 +1246,9 @@ class Handler(BaseHTTPRequestHandler):
                 EDITOR.移除工作区(path)
                 配置.forget_workspace(EDITOR.配置, path)
                 return self.send_json({"ok": True, "state": EDITOR.状态()})
+            if route == "/api/warm":
+                EDITOR.预热嗅探()
+                return self.send_json({"ok": True})
             if route == "/api/refresh":
                 EDITOR.刷新工作区()
                 return self.send_json({"ok": True, "state": EDITOR.状态()})
@@ -1250,8 +1307,31 @@ class Handler(BaseHTTPRequestHandler):
         return self.send_json({"ok": True,
                                "message": "安装程序已启动，编辑器马上关掉"})
 
-    # ---- 卸载 ----
+    def _安装本地安装包(self, body):
+        """手动下载的安装包拖进窗口：只认像本编辑器安装包的 exe，静默覆盖装。"""
+        路径 = str(body.get("path") or "").strip()
+        if not 路径 or not os.path.isfile(路径):
+            return self.send_json({"error": "没找到这个文件：%s" % 路径}, 400)
+        if not 路径.lower().endswith(".exe"):
+            return self.send_json({"error": "只认 .exe 安装包"}, 400)
+        名字 = os.path.basename(路径).lower()
+        if "cuihom" not in 名字 and "工匠" not in 名字 and "setup" not in 名字:
+            return self.send_json({"error": "这个 exe 不像是本编辑器的安装包"}, 400)
+        try:
+            太小 = os.path.getsize(路径) < 1024 * 1024
+        except OSError:
+            太小 = True
+        if 太小:
+            return self.send_json({"error": "文件太小，不像是安装包"}, 400)
+        try:
+            更新.安装(路径)
+        except Exception as 错误:
+            return self.send_json({"error": "启动安装程序失败：%s" % 错误}, 500)
+        _延迟退出()
+        return self.send_json({"ok": True,
+                               "message": "安装程序已启动，编辑器马上关掉，装完重新打开就是新版"})
 
+    # ---- 卸载 ----
     def _卸载(self):
         if not 更新.卸载器():
             return self.send_json({"error": "这个版本不是安装出来的，没有卸载程序"}, 400)
@@ -1315,7 +1395,12 @@ class Handler(BaseHTTPRequestHandler):
     def _选客户端jar(self, body):
         current = (EDITOR.配置.get("client_jar") or EDITOR.配置.get("game_dir") or "")
         初始 = current if os.path.isdir(current) else os.path.dirname(current)
-        chosen = _在子进程里选文件夹("选 1.20.1 客户端 jar", 初始, "file")
+        # 加 jar 多半是加模组：游戏目录下有 mods 就从 mods 开始找
+        模组目录 = os.path.join(EDITOR.配置.get("game_dir") or "", "mods")
+        if os.path.isdir(模组目录):
+            初始 = 模组目录
+        chosen = _在子进程里选文件夹("选客户端 jar 或模组 jar（模组 jar 会当工作区挂上）",
+                                        初始, "file")
         if not chosen:
             return self.send_json({"ok": False, "canceled": True})
         if not 来源.原版jar._探测(chosen):
@@ -1337,7 +1422,9 @@ class Handler(BaseHTTPRequestHandler):
                                        "也没有模组 jar 的 assets/ 或 data/"}, 400)
         EDITOR.设置客户端jar(chosen)
         配置.save(EDITOR.配置)
-        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态()})
+        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
+                               "message": "已经把 %s 当客户端 jar（原版物品和中文名从它读）"
+                                          % os.path.basename(chosen)})
 
     @staticmethod
     def _像游戏目录(path):

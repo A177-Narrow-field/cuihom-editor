@@ -2,23 +2,16 @@
 (function (root) {
     'use strict';
 
-    // 编辑模式：工匠台两种（5×5）+ 原版合成两种（3×3）+ 原版烹饪四种（单格）+ 锻造台
+    // 编辑模式：原版合成（3×3）+ 原版烹饪 + 锻造台，然后是萃纮的工匠台（5×5）和修理台。
+    // 顺序照玩家的直觉走：先原版那几种，再本模组自己的台子
     var MODES = {
-        'workbench-shaped': {
-            type: 'cuihom:workbench', shaped: true, size: 5, folder: 'workbench',
-            label: '工匠台 · 有形状'
-        },
-        'workbench-shapeless': {
-            type: 'cuihom:workbench', shaped: false, size: 5, folder: 'workbench',
-            label: '工匠台 · 无形状'
-        },
         'vanilla-shaped': {
             type: 'minecraft:crafting_shaped', shaped: true, size: 3, folder: 'vanilla',
-            label: '原版 · 有形状'
+            label: '原版 · 工作台有形状'
         },
         'vanilla-shapeless': {
             type: 'minecraft:crafting_shapeless', shaped: false, size: 3, folder: 'vanilla',
-            label: '原版 · 无形状'
+            label: '原版 · 工作台无形状'
         },
         // 四种烹饪共用一个样子：一格原料 + 一个产物 + 经验 + 时间
         'vanilla-smelting': {
@@ -41,6 +34,14 @@
         'vanilla-smithing': {
             type: 'minecraft:smithing_transform', shaped: false, size: 1, folder: 'vanilla',
             layout: 'smithing', slots: 3, label: '原版 · 锻造台'
+        },
+        'workbench-shaped': {
+            type: 'cuihom:workbench', shaped: true, size: 5, folder: 'workbench',
+            label: '工匠台 · 有形状'
+        },
+        'workbench-shapeless': {
+            type: 'cuihom:workbench', shaped: false, size: 5, folder: 'workbench',
+            label: '工匠台 · 无形状'
         },
         // 修理台：不是合成，是"这个物品拿什么修、每份修多少"，一个目标 + 一串材料
         repair: {
