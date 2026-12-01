@@ -1,37 +1,13 @@
-/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
+﻿/* 界面逻辑：读物品表/配方，拼 5×5 或 3×3，实时出 json。 */
 (function () {
     'use strict';
 
     var core = window.RecipeCore;
     var $ = function (id) { return document.getElementById(id); };
 
-    // X：按住再点 = 删掉点到的那一格（Shift+X 不算，那是右键）
-    var 按着X键 = false;
-    var 本击X = false;
-    var X标的 = null;
-    var 鼠位 = { x: 0, y: 0 };
+    // 删除只有一种手势：按住 Shift 点（以前还留着 X 键，两套容易互相干扰，现在统一成 Shift）
     // 方向键 / WASD 管哪一块：格子 / 掉落 / 候选（配方库、战利品库按页签算）；右边物品列表不用键盘挪
     var 焦点 = { 区: '格子' };
-
-    function 是X键(event) { return event.key === 'x'; }
-    function X能按() {
-        var a = document.activeElement;
-        return !(a && a.closest && a.closest('input, textarea, select'));
-    }
-    function X是标的(el) {
-        if (X标的) { X标的.classList.remove('x-mark'); }
-        X标的 = el;
-        if (el) { el.classList.add('x-mark'); }
-    }
-    function X看着() {
-        var el = 按着X键 && document.elementFromPoint(鼠位.x, 鼠位.y);
-        if (!el || !el.closest) {
-            X是标的(null);
-            return;
-        }
-        X是标的(el.closest('.loot-kid-line[data-child]') || el.closest(
-            '.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry], .cand-row[data-alt]'));
-    }
     var state = {
         data: core.createState('workbench-shaped'),
         items: [],
@@ -254,12 +230,12 @@
         return !!(cell && cell.items && cell.items.length);
     }
 
-    // 这一下点击是不是“删”：按住 Shift 点（X 键的老手势也留着，习惯改不过来的人不用改）
+    // 这一下点击是不是“删”：按住 Shift 点
     function 要删点击(event) {
-        return 本击X || !!(event && event.shiftKey);
+        return !!(event && event.shiftKey);
     }
 
-    // X+点：直接清掉这一格/这个产物，不用先选中再点“清空”
+    // Shift 点：直接清掉这一格/这个产物，不用先选中再点“清空”
     function clearTarget(kind, index) {
         if (kind === 'out') {
             state.data.outputs[index] = undefined;
@@ -1569,7 +1545,7 @@
             return true;
         }
         var 格 = cellAt(kind, index);
-        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就按 X 点
+        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就 Shift 点它
         var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
         if ((追加 || 修理目标) && 格 && 格.items && 格.items.length) {
             if (格.items.indexOf(id) < 0) {
@@ -2904,7 +2880,7 @@
             var box = event.target.closest('.strip i[data-alt]');
             // 按着 Shift（或 X）就是“删”的意思：清空这一格，光放物品进去当然不对
             var 要删 = 要删点击(event);
-            // X+点某个小框：单独删掉这一种（连放开着也照样删）
+            // Shift 点某个小框：单独删掉这一种（连放开着也照样删）
             if (box && 要删 &&
                 box.getAttribute('data-alt') !== 'add') {
                 var stripCell = cellAt(kind, target);
@@ -2938,7 +2914,7 @@
                 return;
             }
             if (要删 && cellFilled(kind, target)) {
-                // X+点直接清空这一格，不用先选中再点“清空”
+                // Shift 点直接清空这一格，不用先选中再点“清空”
                 clearTarget(kind, target);
                 renderAll();
                 $('banner').textContent = '已清空这一格';
@@ -3196,24 +3172,6 @@
             list.hidden = !list.hidden;
             this.textContent = list.hidden ? '▸ 怎么用？' : '▾ 怎么用？';
         });
-        // 按着 X 的点击：先在捕获阶段定下"这一下是不是要删"，各处的点击处理只看 本击X；
-        // 连放开着时按 X 点 = 关连放（点在那一格上就不填也不删）
-        document.addEventListener('click', function (event) {
-            // 物品名那几处本身是 button（战利品的 pick、候选的 ×），不能一律当按钮挡掉
-            var 可点 = event.target.closest &&
-                !event.target.closest('input, textarea, select, option, .modal') &&
-                (!event.target.closest('button') ||
-                    event.target.closest('.slot, .shapeless-row, .loot-row, .loot-kid-line, .cand-row'));
-            本击X = 按着X键 && 可点;
-            if (!state.brushMode || !本击X) {
-                return;
-            }
-            if (X标的 && X标的.contains(event.target)) {
-                event.preventDefault();
-                event.stopPropagation();
-            }
-            关连放();
-        }, true);
         // 右键：浏览器菜单一律不弹；点在物品上就弹自己的菜单（弹在鼠标右边，不挡鼠标）
         document.addEventListener('contextmenu', function (event) {
             event.preventDefault();
@@ -3814,7 +3772,7 @@
             if (要删点击(event) && 点到的行 && !控件) {
                 var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
                 var 待清 = pool.entries[行号];
-                // 有物品才清物品（条目和权重留着）；空位、组条目没东西可清，X+点就是删掉这一条
+                // 有物品才清物品（条目和权重留着）；空位、组条目没东西可清，Shift 点就是删掉这一条
                 if (待清 && String(待清.name || '').trim() && 清空物品(待清)) {
                     state.lootSel = { pool: poolIndex, entry: 行号 };
                     renderLootEdit();
@@ -4044,7 +4002,7 @@
                 }
                 return;
             }
-            // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 X+点 一个效果）
+            // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 Shift 点一个效果）
             if (清空物品(条)) {
                 renderLootEdit();
                 updateJson();
@@ -4188,7 +4146,7 @@
             切json编辑(false);
             updateJson();
         });
-        // 清空：按住 1 秒才动手（清空整条配方很容易手滑）；按着 X 键点一下就直接清
+        // 清空：按住 1 秒才动手（清空整条配方很容易手滑）；Shift 点一下就直接清
         var 清空按 = { 定时: 0, 摁着: false, 抬手: false };
         function 清空收手() {
             if (!清空按.摁着) {
@@ -4233,8 +4191,8 @@
                 return;
             }
             event.preventDefault();
-            // 按着 X = “立刻清”，跟别处 X 点删一个意思
-            if (按着X键) {
+            // Shift+点 = “立刻清”，跟别处 Shift 点删一个意思
+            if (event.shiftKey) {
                 清空按.抬手 = true;
                 清空真做();
                 return;
@@ -4288,36 +4246,6 @@
         $('holdButton').addEventListener('pointerdown', 按住开始);
         window.addEventListener('pointerup', 按住结束);
         window.addEventListener('pointercancel', 按住结束);
-
-        // X 键：按住时光标变叉、鼠标底下那格描红，点下去就删
-        document.addEventListener('keydown', function (event) {
-            if (!是X键(event) || !X能按()) {
-                return;
-            }
-            按着X键 = true;
-            document.body.classList.add('x-held');
-            X看着();
-        }, true);
-        document.addEventListener('keyup', function (event) {
-            if (!是X键(event)) {
-                return;
-            }
-            按着X键 = false;
-            document.body.classList.remove('x-held');
-            X看着();
-        }, true);
-        window.addEventListener('blur', function () {
-            按着X键 = false;
-            document.body.classList.remove('x-held');
-            X看着();
-        });
-        document.addEventListener('mousemove', function (event) {
-            鼠位.x = event.clientX;
-            鼠位.y = event.clientY;
-            if (按着X键) {
-                X看着();
-            }
-        }, true);
 
         // Ctrl+C / Ctrl+V：复制选中的格子（或整格候选）、粘到选中的格子/掉落上
         document.addEventListener('keydown', function (event) {
@@ -6565,7 +6493,8 @@
     // 右键一件物品：哪些配方拿它当结果 / 当材料、哪些战利品表会掉它、哪些修理台配方用得到它。
     var 反查 = { 物品: '', 模式: 'result', 手动: false };
     var 反查名 = {
-        result: '当结果', ingredient: '当材料', loot: '战利品', repair: '修理台'
+        result: '当结果', ingredient: '当材料', loot: '战利品',
+        repair_result: '修理结果', repair_material: '修理材料', repair: '修理台'
     };
 
     function 嗅探这件(模式) {
@@ -6694,9 +6623,11 @@
         var 战利品 = (数据 && 数据.战利品) || [];
         var 模式 = 反查.模式;
         var html = '';
-        // 四种各看各的：当结果 / 当材料 / 修理台只看配方，战利品只看战利品表
+        // 五种各看各的：当结果 / 当材料 / 修理结果 / 修理材料只看配方，战利品只看战利品表
         if (!配方.length && !战利品.length) {
             html += '<div class="sniff-none">' + (模式 === 'loot' ? '没有战利品表会掉它'
+                : 模式 === 'repair_result' ? '没有修理台配方要修它'
+                : 模式 === 'repair_material' ? '没有修理台配方拿它当材料'
                 : 模式 === 'repair' ? '没有修理台配方用得到它'
                 : 模式 === 'ingredient' ? '没有配方拿它当材料'
                 : '没有配方做它') + '</div>';
@@ -6710,13 +6641,18 @@
             $('sniffBody').innerHTML = html;
             return;
         }
-        var 标题 = 模式 === 'repair' ? '修理台配方 · 拿它修 / 拿它当材料'
+        var 标题 = 模式 === 'repair_result' ? '修理台配方 · 修的就是它'
+            : 模式 === 'repair_material' ? '修理台配方 · 拿它当材料'
+            : 模式 === 'repair' ? '修理台配方 · 拿它修 / 拿它当材料'
             : 模式 === 'ingredient' ? '配方 · 拿它当材料' : '配方 · 它当产物';
+        var 空话 = 模式 === 'repair_result' ? '没有修理台配方要修它'
+            : 模式 === 'repair_material' ? '没有修理台配方拿它当材料'
+            : 模式 === 'ingredient' ? '没有配方拿它当材料' : '没有配方做它';
         html += '<div class="sniff-sec">' + 标题 +
             '<span class="num">' + 配方.length + ' 条</span></div>';
         html += 配方.length
             ? 配方.slice(0, 80).map(function (row) { return 嗅探行(row, '配方'); }).join('')
-            : '<div class="more">没有配方' + (模式 === 'ingredient' ? '拿它当材料' : '做它') + '</div>';
+            : '<div class="more">' + 空话 + '</div>';
         $('sniffBody').innerHTML = html;
     }
 

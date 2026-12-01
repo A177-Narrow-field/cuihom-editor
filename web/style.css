@@ -1683,16 +1683,6 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .slot.pick { border-color: var(--accent); }
 
-/* 按着 X：光标变叉，鼠标底下那格描红 */
-body.x-held, body.x-held * { cursor: crosshair !important; }
-body.x-held .x-mark { box-shadow: 0 0 0 2px var(--bad) inset; }
-body.x-held .x-mark .strip i:not(.add) { border-color: var(--bad); }
-body.x-held .slot.x-mark:hover, body.x-held .shapeless-row.x-mark:hover,
-body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
-    border-color: var(--bad);
-    background: #2a1c1c;
-}
-
 /* 重新扫描时的进度条：不确定多久，就走一条来回跑的亮条 */
 .ws-progress {
     height: 3px;
@@ -1893,6 +1883,18 @@ body.x-held .cand-row.x-mark, body.x-held .loot-kid-line.x-mark {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+/* 标题右边那点空：放一句很轻的提示（Shift 点一条 = 跳过去、不留面板） */
+.sniff-head .sniff-tip {
+    flex: 0 1 auto;
+    color: #7fb2c2;
+    opacity: .5;
+    font-size: 11px;
+    font-weight: 400;
+    text-align: right;
+    user-select: none;
+    pointer-events: none;
 }
 
 .sniff-body { overflow: auto; padding: 4px 6px 8px; }
