@@ -1485,11 +1485,21 @@
         renderTools();
     }
 
-    // 右边列表里那点高亮跟着 state.选品 走：放完东西不用重画 400 行，只改 class
+    // 手里现在拿的是哪件：连放开着就用连放那件，不然就是列表里点中的那件。
+    // 「已选」小条、列表高亮、各处“放进去”都只认这个，免得连放换了物品、条上还写着上一次选的那件
+    function 当前物品() {
+        if (state.brushMode && state.brush) {
+            return state.brush;
+        }
+        return state.选品;
+    }
+
+    // 右边列表里那点高亮跟着手里那件走：放完东西不用重画 400 行，只改 class
     function 刷选品高亮() {
+        var 手里 = 当前物品();
         var 行们 = document.querySelectorAll('#itemList .item');
         Array.prototype.forEach.call(行们, function (行) {
-            行.classList.toggle('on', 行.getAttribute('data-id') === state.选品);
+            行.classList.toggle('on', 行.getAttribute('data-id') === 手里);
         });
     }
 
@@ -1498,19 +1508,20 @@
         刷选品高亮();
         $('altMode').classList.toggle('on', state.altMode);
         $('brushMode').classList.toggle('on', state.brushMode);
-        var 图 = state.选品 || state.brush;
+        var 图 = 当前物品();
         var chip = $('pickChip');
+        var 连放中 = !!(state.brushMode && state.brush);
         chip.hidden = !图;
-        chip.classList.toggle('brush', !state.选品 && !!state.brush);
+        chip.classList.toggle('brush', 连放中);
         if (图) {
             var url = iconUrl(lookup(图));
             $('pickChipIcon').hidden = !url;
             if (url) {
                 $('pickChipIcon').src = url;
             }
-            $('pickTag').textContent = state.选品 ? '选' : '连放';
+            $('pickTag').textContent = 连放中 ? '连放' : '选';
             $('pickChipName').textContent = displayName(图);
-            chip.title = (state.选品 ? '选中：' : '连放：') + displayName(图) + '（× 取消）';
+            chip.title = (连放中 ? '连放：' : '选中：') + displayName(图) + '（× 取消）';
         }
         $('brushHint').textContent = !图 && state.brushMode ? '先点一个物品开连放' : '';
     }
@@ -1543,19 +1554,63 @@
         renderTools();
     }
 
-    // 点格子：有选中的物品就放进去（放完清掉选中，要连着放用连放）
-    function 放置选品(kind, index, event) {
-        var id = state.选品;
+    // 一个位置放东西的统一入口：格子 / 中心格 / 材料行是 {items, count}，产物是 {id, nbt, count}。
+    // 追加 = 这一格再加一种（候选开关、修理台目标）；其余的整格换掉。
+    // 产物只有一件，加不了第二种，所以追加对产物就是换
+    function 放物品(kind, index, id, 追加) {
         if (!id) {
             return false;
         }
+        if (kind === 'out') {
+            var 旧 = state.data.outputs[index] || {};
+            state.data.outputs[index] = {
+                id: id, count: 旧.count || 1, nbt: 旧.nbt || ''
+            };
+            return true;
+        }
+        var 格 = cellAt(kind, index);
+        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就按 X 点
+        var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
+        if ((追加 || 修理目标) && 格 && 格.items && 格.items.length) {
+            if (格.items.indexOf(id) < 0) {
+                格.items.push(id);
+            }
+            return true;
+        }
+        setCellAt(kind, index, { items: [id], count: 格 ? 格.count : 1 });
+        return true;
+    }
+
+    function 位置名(kind, index) {
+        if (kind === 'out') {
+            return '产物 ' + (index + 1);
+        }
+        return 候选在哪({ kind: kind, index: index });
+    }
+
+    // 点左边的位置：手里有东西就放进去。
+    // 连放的刷子放完还拿着，能接着点下一格；只是“选中”的放完就清掉。
+    // 格子、中心格、材料行、产物都走这一条，别每块各写一套
+    function 放置选品(kind, index, event) {
+        // 按着 Shift（或 X）点 = 删：这一下别再往空格子里放东西
+        if (要删点击(event)) {
+            return false;
+        }
+        var id = 当前物品();
+        if (!id) {
+            return false;
+        }
+        var 连放中 = !!(state.brushMode && state.brush);
         // Shift 现在是"删"的意思，追加一种只认候选开关，不再兼职
-        var alt = state.altMode;
-        state.选品 = null;
+        放物品(kind, index, id, state.altMode);
+        if (!连放中) {
+            state.选品 = null;
+        }
         selectTarget(kind, index);
-        assign(id, alt);
+        renderPicker();
         renderTools();
-        $('banner').textContent = '已放入：' + displayName(id);
+        $('banner').textContent = (连放中 ? '连放：' + displayName(id) + ' → ' : '已放入：' + displayName(id)) +
+            位置名(kind, index);
         return true;
     }
 
@@ -1612,72 +1667,106 @@
         w: 'up', s: 'down', a: 'left', d: 'right'
     };
 
-    // 挪选中框：网格按行列走，材料行上下走，烹饪 / 锻造 / 修理台 / 产物按一排左右走。
-    // 走到网格中间那一格（工匠台的中心格）时切成“中心格”，右边那个大框跟着亮
+    // 方向键能挪的位置：格子、中心格、材料行、产物都算，按它们在屏幕上摆的样子找邻居。
+    // 这样从格子最右边再往右就到产物、从产物往左回到格子，不用每块各写一套边界逻辑
+    function 可挪位置() {
+        var 节点 = document.querySelectorAll(
+            '#viewEdit .slot[data-kind], #viewEdit .shapeless-row[data-kind]');
+        var 们 = [];
+        var 见过 = {};
+        Array.prototype.forEach.call(节点, function (node) {
+            // 藏起来的那块（战利品页、修理台没有产物）不算
+            if (!node.offsetParent) {
+                return;
+            }
+            var kind = node.getAttribute('data-kind');
+            var raw = node.getAttribute('data-index');
+            var index = kind === 'center' ? 0 : parseInt(raw, 10);
+            if (!kind || isNaN(index)) {
+                return;
+            }
+            // 中心格在格子里和右边各画了一个，认第一个（格子里那个，位置对得上）
+            var 键 = kind + ':' + index;
+            if (见过[键]) {
+                return;
+            }
+            var 框 = node.getBoundingClientRect();
+            if (!框.width && !框.height) {
+                return;
+            }
+            见过[键] = true;
+            们.push({ kind: kind, index: index, 框: 框 });
+        });
+        return 们;
+    }
+
+    // 按屏幕位置挑“这个方向最近的一格”：正对着的（同一行 / 同一列）优先，越近越好
+    function 找下一格(们, 现在, 方向) {
+        if (现在 < 0) {
+            return 0;      // 没选中过（或者选中的那块现在看不见）：从第一个开始
+        }
+        var 起 = 们[现在].框;
+        var 心x = 起.left + 起.width / 2;
+        var 心y = 起.top + 起.height / 2;
+        var 最好 = -1;
+        var 最好分 = 0;
+        for (var i = 0; i < 们.length; i++) {
+            if (i === 现在) {
+                continue;
+            }
+            var 框 = 们[i].框;
+            var dx = 框.left + 框.width / 2 - 心x;
+            var dy = 框.top + 框.height / 2 - 心y;
+            var 主;
+            var 副;
+            if (方向 === 'up') {
+                主 = -dy;
+                副 = Math.abs(dx);
+            } else if (方向 === 'down') {
+                主 = dy;
+                副 = Math.abs(dx);
+            } else if (方向 === 'left') {
+                主 = -dx;
+                副 = Math.abs(dy);
+            } else {
+                主 = dx;
+                副 = Math.abs(dy);
+            }
+            if (主 <= 1) {
+                continue;      // 不在这一方向上
+            }
+            // 副方向差得多的要罚：斜对门比隔两格的正对门还远
+            var 分 = 主 + 副 * 2.5;
+            if (最好 < 0 || 分 < 最好分) {
+                最好 = i;
+                最好分 = 分;
+            }
+        }
+        return 最好;
+    }
+
+    // 方向键挪选中框：按屏幕上谁挨着谁走，格子和产物 / 中心格 / 材料行之间能直接过去
     function 挪选中框(方向) {
         if (isLootMode() || !state.data.sel) {
             return false;
         }
+        var 们 = 可挪位置();
+        if (!们.length) {
+            return false;
+        }
         var sel = state.data.sel;
-        var 下 = 方向 === 'down' || 方向 === 'right';
-        var 上 = 方向 === 'up' || 方向 === 'left';
-        if (!下 && !上) {
+        var 现在 = -1;
+        for (var i = 0; i < 们.length; i++) {
+            if (们[i].kind === sel.kind && 们[i].index === (sel.index || 0)) {
+                现在 = i;
+                break;
+            }
+        }
+        var 目标 = 找下一格(们, 现在, 方向);
+        if (目标 < 0 || 目标 === 现在) {
             return false;
         }
-        if (sel.kind === 'out') {
-            var 产数 = core.isWorkbench(state.data.mode) ? 3 : 1;
-            var 新产 = sel.index + (下 ? 1 : -1);
-            if (新产 === sel.index || 新产 < 0 || 新产 >= 产数) {
-                return false;
-            }
-            selectTarget('out', 新产);
-            return true;
-        }
-        var 布局 = core.layoutOf(state.data.mode);
-        if (布局 === 'shapeless') {
-            var 料们 = state.data.shapeless || [];
-            var 新料 = sel.index + (下 ? 1 : -1);
-            if (新料 === sel.index || 新料 < 0 || 新料 >= 料们.length) {
-                return false;
-            }
-            selectTarget('shapeless', 新料);
-            return true;
-        }
-        if (布局 !== 'grid') {
-            var 总格 = core.slotCount(state.data.mode);
-            var 新格 = sel.index + (下 ? 1 : -1);
-            if (新格 === sel.index || 新格 < 0 || 新格 >= 总格) {
-                return false;
-            }
-            selectTarget('cell', 新格);
-            return true;
-        }
-        var size = (core.MODES[state.data.mode] || {}).size || 3;
-        var 中心 = core.isWorkbench(state.data.mode) ? core.centerIndex(state.data.mode) : -1;
-        var 现在 = sel.kind === 'center' ? 中心 : sel.index;
-        var 行 = Math.floor(现在 / size);
-        var 列 = 现在 % size;
-        if (方向 === 'left') {
-            列--;
-        } else if (方向 === 'right') {
-            列++;
-        } else if (方向 === 'up') {
-            行--;
-        } else {
-            行++;
-        }
-        if (列 < 0 || 列 >= size || 行 < 0 || 行 >= size) {
-            return false;
-        }
-        var 目标 = 行 * size + 列;
-        if (目标 === 现在) {
-            return false;
-        }
-        if (目标 === 中心) {
-            selectTarget('center', 0);
-        } else {
-            selectTarget('cell', 目标);
-        }
+        selectTarget(们[目标].kind, 们[目标].index);
         return true;
     }
 
@@ -2212,6 +2301,8 @@
         }
         state.brush = id;
         state.brushMode = true;
+        // 换成连放的那件以后，之前“选中”的那件就不算了，小条上只留一件
+        state.选品 = null;
         renderTools();
         renderPicker();
         $('banner').textContent = '连放：' + displayName(id) +
@@ -2269,26 +2360,7 @@
             return;
         }
         var sel = state.data.sel;
-        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就按 X 点
-        if (core.layoutOf(state.data.mode) === 'repair' && sel.kind === 'cell') {
-            asAlternative = true;
-        }
-        if (sel.kind === 'out') {
-            var old = state.data.outputs[sel.index] || { count: 1, nbt: '' };
-            state.data.outputs[sel.index] = {
-                id: id, count: old.count || 1, nbt: old.nbt || ''
-            };
-        } else {
-            var cell = cellAt(sel.kind, sel.index);
-            if (asAlternative && cell && cell.items.length) {
-                if (cell.items.indexOf(id) < 0) {
-                    cell.items.push(id);
-                }
-            } else {
-                cell = { items: [id], count: cell ? cell.count : 1 };
-                setCellAt(sel.kind, sel.index, cell);
-            }
-        }
+        放物品(sel.kind, sel.index, id, asAlternative);
         renderAll();
         renderTools();
     }
@@ -2844,24 +2916,7 @@
                     return;
                 }
             }
-            if (state.brush && !要删) {
-                // 连放：普通格子直接换；修理台目标、或者「候选」开着，都是“再加一种”
-                // （以前这里只认连放，两个开关一起开的时候候选就白开了）
-                var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
-                var 目标格 = cellAt(kind, target);
-                if ((修理目标 || state.altMode) && 目标格 && 目标格.items && 目标格.items.length) {
-                    if (目标格.items.indexOf(state.brush) < 0) {
-                        目标格.items.push(state.brush);
-                    }
-                } else {
-                    setCellAt(kind, target, { items: [state.brush], count: 1 });
-                }
-                renderAll();
-                renderPicker();
-                renderTools();
-                return;
-            }
-            // 右边选好了物品：点哪个格子就放到哪个格子
+            // 右边选好了物品（或者连放举着刷子）：点哪个格子就放到哪个格子
             if (放置选品(kind, target, event)) {
                 return;
             }
@@ -3321,9 +3376,13 @@
                 return;
             }
             if (state.brushMode) {
+                // 连放开着：点物品就是换刷子。原来选中的那件不再算数，
+                // 不然小条上还写着上一件，看着像没换成
                 state.brush = id;
+                state.选品 = null;
                 renderPicker();
                 renderTools();
+                $('banner').textContent = '连放：' + displayName(id) + '，点格子 / 产物 / 材料行就填它';
                 return;
             }
             // 只选中，不塞进格子：再点左边的空位（或拖过去）才放进去
@@ -3348,8 +3407,16 @@
             state.brushMode = !state.brushMode;
             if (!state.brushMode) {
                 state.brush = null;
+            } else if (!state.brush && state.选品) {
+                // 已经选好一件了，开连放就直接拿它当刷子，不用再去列表里点一遍
+                state.brush = state.选品;
+                state.选品 = null;
             }
+            renderPicker();
             renderTools();
+            if (state.brushMode && !state.brush) {
+                $('banner').textContent = '连放：开着呢，点一件物品当刷子（中键点物品也行）';
+            }
         });
 
         $('tabEdit').addEventListener('click', goEditTab);
@@ -3703,10 +3770,12 @@
                         $('banner').textContent = '已删掉这条子条目';
                         return;
                     }
-                    var 要放 = state.选品 || (state.brushMode && state.brush ? state.brush : '');
+                    var 要放 = 当前物品();
                     if (要放) {
                         换物品(子, { kind: 'minecraft:item', name: 要放 });
-                        state.选品 = null;
+                        if (!state.brushMode) {
+                            state.选品 = null;
+                        }
                         state.lootSel = { pool: poolIndex, entry: 父号, child: 子号 };
                         renderLootEdit();
                         updateJson();
