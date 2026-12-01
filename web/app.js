@@ -2800,6 +2800,11 @@
         if (状态json.在编) {
             切json编辑(false);
         }
+        // 换类型时把连放 / 候选 / 手上那件一起收掉：换过去以后格子根本对不上，
+        // 还举着刷子的话一不小心就填错地方，不如清干净重新来
+        关模式();
+        // 类型下拉框点完还占着焦点，方向键会被它当成“换选项”吃掉，看着像不点一下就不动
+        $('mode').blur();
         if (String(mode).indexOf('loot:') === 0) {
             // 切到战利品表：只换右侧编辑面板，配方内容原封不动留着
             state.lootActive = true;
@@ -2814,9 +2819,8 @@
         }
         state.lootActive = false;
         state.lootMode = '';
-        if (焦点.区 === '掉落') {
-            焦点.区 = '格子';
-        }
+        // 换完类型方向键该管新的格子；原来若停在候选/掉落那边，会看着像按了没反应
+        焦点.区 = '格子';
         delete $('name').dataset.loot;
         $('name').value = state.data.name;
         if (state.data.mode === mode) {
@@ -3349,6 +3353,19 @@
             if (event.button === 1) {
                 event.preventDefault();
             }
+        });
+        // Shift+点这些行是“删”，不是选文字：先按下的那一下也别把字选起来
+        // （css 里已经不让选，这里再挡一道，按钮、输入框旁边的名字就都不会选中了）
+        document.addEventListener('mousedown', function (event) {
+            if (!event.shiftKey || event.button !== 0) {
+                return;
+            }
+            if (!event.target.closest || !event.target.closest(
+                '.slot, .shapeless-row, .cand-row, .loot-row, .loot-kid-line, ' +
+                '#itemList .item, .recipe-row, .loot-pool-head')) {
+                return;
+            }
+            event.preventDefault();
         });
 
         $('search').addEventListener('input', function () {
