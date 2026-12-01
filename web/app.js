@@ -1580,13 +1580,21 @@
 
     // 方向键挪选中框：网格按行列走，材料行上下走，烹饪 / 锻造 / 修理台 / 产物按一排左右走。
     // 走到网格中间那一格（工匠台的中心格）时切成“中心格”，右边那个大框跟着亮
-    function 挪选中框(键) {
+    // 方向键和 WASD 都算“往哪边走”：上下左右统一成 up / down / left / right
+    var 方向键表 = {
+        ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right',
+        w: 'up', s: 'down', a: 'left', d: 'right'
+    };
+
+    // 挪选中框：网格按行列走，材料行上下走，烹饪 / 锻造 / 修理台 / 产物按一排左右走。
+    // 走到网格中间那一格（工匠台的中心格）时切成“中心格”，右边那个大框跟着亮
+    function 挪选中框(方向) {
         if (isLootMode() || !state.data.sel) {
             return false;
         }
         var sel = state.data.sel;
-        var 下 = 键 === 'ArrowDown' || 键 === 'ArrowRight';
-        var 上 = 键 === 'ArrowUp' || 键 === 'ArrowLeft';
+        var 下 = 方向 === 'down' || 方向 === 'right';
+        var 上 = 方向 === 'up' || 方向 === 'left';
         if (!下 && !上) {
             return false;
         }
@@ -1623,11 +1631,11 @@
         var 现在 = sel.kind === 'center' ? 中心 : sel.index;
         var 行 = Math.floor(现在 / size);
         var 列 = 现在 % size;
-        if (键 === 'ArrowLeft') {
+        if (方向 === 'left') {
             列--;
-        } else if (键 === 'ArrowRight') {
+        } else if (方向 === 'right') {
             列++;
-        } else if (键 === 'ArrowUp') {
+        } else if (方向 === 'up') {
             行--;
         } else {
             行++;
@@ -4032,14 +4040,16 @@
             }
         });
 
-        // 方向键挪选中的那一格：网格按行列走，材料行上下走，烹饪 / 锻造 / 产物按一排左右走
+        // 方向键 / WASD 挪选中的那一格：网格按行列走，材料行上下走，烹饪 / 锻造 / 产物按一排左右走
         document.addEventListener('keydown', function (event) {
-            var 键 = event.key;
-            if (键 !== 'ArrowLeft' && 键 !== 'ArrowRight' &&
-                键 !== 'ArrowUp' && 键 !== 'ArrowDown') {
+            if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
                 return;
             }
-            // 打字时方向键还是给输入框用；菜单开着、人在配方库/战利品库也都不动左边
+            var 方向 = 方向键表[event.key] || 方向键表[String(event.key || '').toLowerCase()];
+            if (!方向) {
+                return;
+            }
+            // 打字时方向键和字母还是给输入框用；菜单开着、人在配方库/战利品库也都不动左边
             var 活 = document.activeElement;
             if (活 && 活.closest && 活.closest('input, textarea, select, [contenteditable]')) {
                 return;
@@ -4051,7 +4061,7 @@
             if (document.querySelector('#modal:not([hidden]), #quitModal:not([hidden])')) {
                 return;
             }
-            if (挪选中框(键)) {
+            if (挪选中框(方向)) {
                 event.preventDefault();
             }
         });
