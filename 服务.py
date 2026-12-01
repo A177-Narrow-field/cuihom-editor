@@ -358,6 +358,7 @@ class Editor:
         self.资源 = None
         self._items = None
         self._tags = None
+        self._命名空间名 = None
         self._原版配方 = None
         self._原版战利品表 = None
         # 嗅探索引：物品 id -> 哪些配方拿它当结果 / 当材料、哪张战利品表会掉它
@@ -423,8 +424,17 @@ class Editor:
         with self.锁:
             if not self.工作区们:
                 raise 工作区模块.工作区错误(400, "还没有选择工作区")
+            留下 = []
             for space in self.工作区们:
+                还在 = os.path.isfile(space.root) if space.是jar else os.path.isdir(space.root)
+                if not 还在:
+                    continue        # 目录/jar 被删了：直接从列表里摘掉，别留个空壳
                 space.扫描()
+                留下.append(space)
+            if len(留下) != len(self.工作区们):
+                self.工作区们 = 留下
+                self.配置["workspaces"] = [space.root for space in 留下]
+                self._重建来源()
             self._原版配方 = None
             self._原版战利品表 = None
             self._嗅探缓存 = {}
@@ -469,6 +479,7 @@ class Editor:
         self.资源 = Assets(self.来源)
         self._items = None
         self._tags = None
+        self._命名空间名 = None
         self._原版配方 = None
         self._嗅探缓存 = {}
         if old is not None:
@@ -851,6 +862,41 @@ class Editor:
                 self._items = self.资源.items()
             return self._items
 
+    def 命名空间标签(self):
+        """非原版命名空间 -> 模组显示名（工作区优先，其次游戏目录 mods 里的 jar）。"""
+        with self.锁:
+            if self._命名空间名 is not None:
+                return self._命名空间名
+            名 = {}
+            if self.来源 is not None:
+                名.update(self.来源.模组.命名空间名())
+            for space in self.工作区们:
+                try:
+                    声明 = (来源.模组名表(jar=space.root) if space.是jar
+                            else 来源.模组名表(目录=space.root))
+                except Exception:
+                    声明 = {}
+                for ns, 标 in 声明.items():
+                    if 标:
+                        名[ns] = 标
+            self._命名空间名 = 名
+            return 名
+
+    def 命名空间们(self):
+        """物品列表筛选片用的：[{ns, label, count}]，按物品多的排前面。"""
+        with self.锁:
+            计数 = {}
+            for item in self.items():
+                ns = item["ns"]
+                if ns == "minecraft":
+                    continue
+                计数[ns] = 计数.get(ns, 0) + 1
+            标签 = self.命名空间标签()
+            出 = [{"ns": ns, "label": 标签.get(ns) or ns, "count": 计数[ns]}
+                  for ns in 计数]
+            出.sort(key=lambda row: (-row["count"], row["ns"]))
+            return 出
+
     def tags(self):
         """可选的物品标签（写配方时可以只要求"任何木板"）；hint 是中文说明。"""
         with self.锁:
@@ -1194,6 +1240,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({
                     "items": EDITOR.items("refresh" in query),
                     "tags": EDITOR.tags(),
+                    "namespaces": EDITOR.命名空间们(),
                     "warnings": EDITOR.warnings(),
                 })
             if route == "/api/tex":
@@ -1251,6 +1298,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if route == "/api/refresh":
                 EDITOR.刷新工作区()
+                配置.save(EDITOR.配置)
                 return self.send_json({"ok": True, "state": EDITOR.状态()})
             if route == "/api/save":
                 result = EDITOR.保存(body,
