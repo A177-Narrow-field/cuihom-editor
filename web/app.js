@@ -238,9 +238,19 @@
     function clearTarget(kind, index) {
         if (kind === 'out') {
             state.data.outputs[index] = undefined;
-        } else {
-            setCellAt(kind, index, null);
+            return;
         }
+        if (kind === 'shapeless') {
+            // 材料是一格一件：清掉就整格去掉，别留个空框（删一件，那排就短一格）
+            state.data.shapeless.splice(index, 1);
+            var sel = state.data.sel;
+            if (sel && sel.kind === 'shapeless' && sel.index >= index) {
+                state.data.sel = { kind: 'shapeless',
+                    index: Math.max(0, Math.min(index - 1, state.data.shapeless.length - 1)) };
+            }
+            return;
+        }
+        setCellAt(kind, index, null);
     }
 
     // ==================== 渲染 ====================
@@ -427,31 +437,39 @@
         $('repairTag').value = repair.tag || '';
     }
 
-    // 点材料那一大块框的空处 / 标题时，落到哪一份材料：选中的那一份，没选就最后一格
-    // （末尾那一格一般就是等着放的空格）
+    // 点材料那一大块框的空处 / 标题时，落到哪一份材料：选中的那一份，没选就末尾空格
+    // （到上限了就是最后一份）
     function 材料落点() {
         var 料们 = state.data.shapeless || [];
         var sel = state.data.sel;
         if (sel && sel.kind === 'shapeless' && sel.index < 料们.length) {
             return sel.index;
         }
+        var 空格 = 下一个材料格();
+        if (空格 >= 0) {
+            return 空格;
+        }
         return 料们.length ? 料们.length - 1 : -1;
     }
 
-    // 材料格子：一格一件（修理台一份、无形状一项），一排横着摆，末尾总留一个空格等着放下一件。
+    // 材料格子：一格一件（修理台一份、无形状一项），一排横着摆。
+    // 末尾那个空格只是画出来等你放，不存进配方；删掉一件，格子跟着少一个。
     // 无形状和修理台共用这一套，别各写一遍
     function 材料格子们() {
         var 料们 = state.data.shapeless || [];
-        var 尾 = 料们.length ? 料们[料们.length - 1] : null;
-        if (!料们.length || !!(尾 && 尾.items && 尾.items.length)) {
-            料们.push(null);
-        }
+        var 上限 = 材料上限();
         var sel = state.data.sel;
         var html = '';
         for (var i = 0; i < 料们.length; i++) {
             html += slotNode(料们[i], {
                 kind: 'shapeless', index: i,
                 selected: sel.kind === 'shapeless' && sel.index === i
+            });
+        }
+        if (料们.length < 上限) {
+            html += slotNode(null, {
+                kind: 'shapeless', index: 料们.length,
+                selected: sel.kind === 'shapeless' && sel.index === 料们.length
             });
         }
         return html;
@@ -645,7 +663,13 @@
         var 名 = displayName(cell.items[i]);
         cell.items.splice(i, 1);
         if (!cell.items.length) {
-            setCellAt(sel.kind, sel.index, null);
+            // 材料是一格一件：这一格空了就整格去掉，别留空框
+            if (sel.kind === 'shapeless') {
+                state.data.shapeless.splice(sel.index, 1);
+                关候选();
+            } else {
+                setCellAt(sel.kind, sel.index, null);
+            }
         }
         state.选中项 = null;
         renderAll();
@@ -1717,7 +1741,10 @@
             sel = Shift放哪();
         }
         if (!sel) {
-            $('banner').textContent = '左边没有空位了：先点一个格子再 Shift 点物品';
+            $('banner').textContent = (core.layoutOf(state.data.mode) === 'repair' &&
+                state.data.shapeless.length >= 材料上限())
+                ? '修理台最多 4 份材料：先清掉一份再放'
+                : '左边没有空位了：先点一个格子再 Shift 点物品';
             return false;
         }
         焦点.区 = '格子';
@@ -2032,13 +2059,13 @@
             return 当前;
         }
         if (当前 && 当前.kind === 'shapeless') {
-            // 修理台 / 无形状：选中那一份还空着就填它；已经有东西就放末尾那个空格，
-            // 末尾也满了才再接一格（以前直接 push，末尾本来就有空格，结果中间空出一格）
+            // 修理台 / 无形状：选中那一份还空着就填它；已经有东西就放到末尾那个空格里
             if (布局 === 'repair' || 布局 === 'shapeless') {
                 if (!cellFilled('shapeless', 当前.index)) {
                     return { kind: 'shapeless', index: 当前.index };
                 }
-                return { kind: 'shapeless', index: 下一个材料格() };
+                var 空格 = 下一个材料格();
+                return 空格 < 0 ? null : { kind: 'shapeless', index: 空格 };
             }
         }
         if (当前 && !cellFilled(当前.kind, 当前.index)) {
@@ -2047,32 +2074,29 @@
         return 第一个空格子();
     }
 
-    // 末尾那个空格就是下一份材料的位置；末格已经有东西才再接一格（别在中间空出洞来）
-    function 下一个材料格() {
-        var 料们 = state.data.shapeless;
-        var 尾 = 料们.length - 1;
-        if (尾 < 0 || cellFilled('shapeless', 尾)) {
-            料们.push(null);
-            尾 = 料们.length - 1;
-        }
-        return 尾;
+    // 材料格最多几个：修理台那边一份一份摆，最多 4 份；无形状不限
+    function 材料上限() {
+        return core.layoutOf(state.data.mode) === 'repair' ? 4 : 999;
     }
 
-    // 没选格子时 Shift 点物品：自己找第一个空位（无形状就补一行新材料）
+    // 末尾那个空格的编号（只是画出来等你放，不存进配方）；已经到上限就返回 -1
+    function 下一个材料格() {
+        var 料们 = state.data.shapeless || [];
+        if (料们.length >= 材料上限()) {
+            return -1;
+        }
+        return 料们.length;
+    }
+
+    // 没选格子时 Shift 点物品：自己找第一个空位（无形状就接在末尾）
     function 第一个空格子() {
         var 布局 = core.layoutOf(state.data.mode);
         if (布局 === 'repair') {
             return { kind: 'cell', index: 0 };
         }
         if (布局 === 'shapeless') {
-            var 料们 = state.data.shapeless || [];
-            for (var i = 0; i < 料们.length; i++) {
-                if (!料们[i] || !料们[i].items || !料们[i].items.length) {
-                    return { kind: 'shapeless', index: i };
-                }
-            }
-            state.data.shapeless.push(null);
-            return { kind: 'shapeless', index: state.data.shapeless.length - 1 };
+            var 空格 = 下一个材料格();
+            return 空格 < 0 ? null : { kind: 'shapeless', index: 空格 };
         }
         var 格们 = state.data.cells || [];
         for (var 号 = 0; 号 < 格们.length; 号++) {
@@ -2179,6 +2203,9 @@
         function 放(位, 值) {
             if (位.kind === 'out') {
                 state.data.outputs[位.index] = 值;
+            } else if (位.kind === 'shapeless' && !值) {
+                // 材料是一格一件：搬空了就整格去掉，别留空框
+                state.data.shapeless.splice(位.index, 1);
             } else {
                 setCellAt(位.kind, 位.index, 值);
             }
@@ -2961,10 +2988,6 @@
         state.nameAuto = true;
         state.选中项 = null;
         关候选();
-        // 无形状没有格子，材料框就是“放东西的地方”：空着也给一行
-        if (core.layoutOf(mode) === 'shapeless' && !state.data.shapeless.length) {
-            state.data.shapeless.push(null);
-        }
         $('name').value = state.data.name;
         renderAll();
         $('banner').textContent = '换成了「' + core.MODES[mode].label + '」：格子清空了，重新放';
@@ -3099,7 +3122,7 @@
                 // Shift 点直接清空这一格，不用先选中再点“清空”
                 clearTarget(kind, target);
                 renderAll();
-                $('banner').textContent = '已清空这一格';
+                $('banner').textContent = kind === 'shapeless' ? '已删掉这一份材料' : '已清空这一格';
                 return;
             }
             selectTarget(kind, target);

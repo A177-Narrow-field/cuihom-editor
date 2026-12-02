@@ -386,22 +386,34 @@
         }
 
         var materials = [];
+        // 修理台最多认 4 份材料（台子上就那几格），多的不写进去
+        var 材料上限 = 4;
+        var 写了 = 0;
+        var 材料总数 = 0;
         for (var i = 0; i < state.shapeless.length; i++) {
             var cell = state.shapeless[i];
             if (isEmptyCell(cell)) {
                 continue;
             }
+            材料总数++;
+            if (写了 >= 材料上限) {
+                continue;
+            }
             var items = cellItems(cell);
             if (items.length > 1) {
-                warnings.push('第 ' + (i + 1) + ' 行材料写了多个物品，修理台只认第一个');
+                warnings.push('第 ' + (i + 1) + ' 份材料写了多个物品，修理台只认第一个');
             }
             var 一件 = 一件Json(items[0]);
             var count = Math.max(1, cell.count || 1);
             一件.count = count;
             materials.push(一件);
+            写了++;
+        }
+        if (材料总数 > 材料上限) {
+            warnings.push('修理台最多 4 份材料，多出来的没写进 json');
         }
         if (!materials.length) {
-            warnings.push('还没有加材料：点下面「材料」那一块里的「＋」，再点右边的物品');
+            warnings.push('还没有加材料：点下面「材料」那一排的末尾空格，再点右边的物品');
         }
         json.materials = materials;
 
