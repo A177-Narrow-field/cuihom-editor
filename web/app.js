@@ -2532,7 +2532,10 @@
         }
         if (Array.isArray(json.pattern)) {
             var rows = json.pattern.map(String);
-            var width = rows.reduce(function (max, row) { return Math.max(max, row.length); }, 0);
+            // 有些模组的图样右边带一串空格占位（"XXX  "）：那不算格数，按最后一个符号算宽度
+            var width = rows.reduce(function (max, row) {
+                return Math.max(max, row.replace(/[ ]+$/, '').length);
+            }, 0);
             var size = Math.max(width, rows.length, 1);
             var key = json.key || {};
             html += '<div class="preview-grid" style="grid-template-columns:repeat(' + size +
