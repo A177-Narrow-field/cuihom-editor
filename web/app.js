@@ -447,10 +447,13 @@
             var names = items.length
                 ? items.map(displayName).join(' / ')
                 : '空（点这里放选中的物品）';
+            // 和修理台目标那个「+」一个意思：点一下，把手里那件再添一种到这一行
+            var 添 = '<button class="row-add" data-addrow="' + index +
+                '" title="再添一种：先点右边一件物品，再点这个＋">＋</button>';
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
                 (items.length ? ' draggable="true"' : '') +
                 '" data-kind="shapeless" data-index="' + index + '">' + icons +
-                '<span>' + esc(names) + '</span>' +
+                '<span>' + esc(names) + '</span>' + 添 +
                 '<span class="hint">×' + (cell ? cell.count : 1) + '</span></div>';
         }).join('');
         $('shapelessList').innerHTML = rows || '<div class="hint">还没有材料，点下面加一项</div>';
@@ -2805,6 +2808,10 @@
         }
         var old = state.data;
         state.data = core.switchMode(old, mode);
+        // 无形状没有格子，材料行就是“放东西的地方”：空着也给一行，省得先点「加一项材料」
+        if (core.layoutOf(state.data.mode) === 'shapeless' && !state.data.shapeless.length) {
+            state.data.shapeless.push(null);
+        }
         renderAll();
     }
 
@@ -3004,6 +3011,17 @@
             }
             焦点.区 = '格子';
             var index = parseInt(row.getAttribute('data-index'), 10);
+            // 行尾那个「＋」：把手里那件再添一种到这一行（和修理台目标的 + 一样）
+            if (event.target.closest('[data-addrow]')) {
+                var 手里 = 当前物品();
+                if (!手里) {
+                    $('banner').textContent = '先点右边一件物品，再点这个「＋」';
+                    selectTarget('shapeless', index);
+                    return;
+                }
+                加进一行(index, 手里);
+                return;
+            }
             if (要删点击(event)) {
                 // 无序材料是列表，Shift+点直接把这一项删掉
                 state.data.shapeless.splice(index, 1);
@@ -3017,6 +3035,25 @@
             }
             selectTarget('shapeless', index);
         });
+
+        // 往材料行的候选里再添一种（行尾那个 ＋ 用）
+        function 加进一行(index, id) {
+            var 格 = state.data.shapeless[index];
+            if (!格 || !格.items) {
+                格 = { items: [], count: 1 };
+                state.data.shapeless[index] = 格;
+            }
+            if (格.items.indexOf(id) >= 0) {
+                $('banner').textContent = '这一行已经有它了：' + displayName(id);
+            } else {
+                格.items.push(id);
+                $('banner').textContent = '已加进这一行：' + displayName(id) +
+                    (格.items.length > 1 ? '（这一行现在有 ' + 格.items.length + ' 种候选）' : '');
+            }
+            selectTarget('shapeless', index);
+            renderPicker();
+            renderTools();
+        }
 
         // 产物下面那行：数量 + nbt（只作用在选中的那个产物上）
         $('outputExtra').addEventListener('input', function (event) {
@@ -3410,7 +3447,7 @@
             $('tabLoot').classList.add('primary');
             $('tabEdit').classList.remove('primary');
             $('tabBrowse').classList.remove('primary');
-            renderLootFilter();
+            renderLootChips();
             if (!loot.loaded) {
                 loadLoot(false);
             }
@@ -3634,14 +3671,17 @@
         });
         $('lootHideSelf').addEventListener('change', function () {
             loot.hideSelfDrops = this.checked;
-            renderLootFilter();
             renderLootList();
         });
-        // 筛选这一项不常动，收在「筛选」里，省一行
-        $('lootFilterToggle').addEventListener('click', function () {
-            var 框 = $('lootFilterBox');
-            框.hidden = !框.hidden;
-            renderLootFilter();
+        // 筛选片：和配方库一样，点一片看一类
+        $('lchips').addEventListener('click', function (event) {
+            var 片 = event.target.closest('button[data-kind]');
+            if (!片) {
+                return;
+            }
+            loot.kind = 片.getAttribute('data-kind');
+            $('lootList').scrollTop = 0;
+            renderLootList();
         });
         $('lootList').addEventListener('click', function (event) {
             // 点块头 / 类型头 = 收起 / 展开
@@ -4149,9 +4189,8 @@
         // 清空：按住 1 秒才动手（清空整条配方很容易手滑）；Shift 点一下就直接清
         var 清空按 = { 定时: 0, 摁着: false, 抬手: false };
         function 清空收手() {
-            if (!清空按.摁着) {
-                return;
-            }
+            // 不管这一下是松手、取消还是已经清完了，进度条都收回 0：
+            // 以前清完以后条子停在满格，得再点一下才消失
             clearTimeout(清空按.定时);
             清空按.定时 = 0;
             清空按.摁着 = false;
@@ -4206,8 +4245,7 @@
             fill.style.width = '100%';
             清空按.定时 = setTimeout(function () {
                 清空按.定时 = 0;
-                清空按.摁着 = false;
-                清空真做();
+                清空真做();     // 清空真做 里的 清空收手 会把进度条收回 0
             }, 1000);
         });
         $('reset').addEventListener('click', function (event) {
@@ -4497,12 +4535,12 @@
         return !!state.lootActive;
     }
 
-    // 「战利品表」页签的浏览列表：三个大块（全部 / 原版 / 工作区）。
-    // 原版和工作区里都还能按类型（考古、方块、箱子、实体……）分；工作区下面先分模组，
-    // 每个模组自己里面再分类型，这样多挂几个模组也一眼分得清。
+    // 「战利品表」页签的浏览列表：跟配方库一个样子 —— 上面一排筛选片（全部 / 工作区 /
+    // 原版 / 考古 / 箱子 / 实体 / 方块……），下面直接是表。
+    // 原版和工作区里再按类型分堆（点表头能收起），多挂几个模组也一眼分得清。
     // hideSelfDrops：方块掉自己那种表（1 池 1 条、掉的还是方块本身）默认藏起来
     var loot = { list: [], query: '', loaded: false, hideSelfDrops: true,
-        收起: {} };
+        kind: 'all', 收起: {} };
 
     // 原版分组按这个顺序排；不认识的类型接在后面
     var 组顺序 = ['考古', '箱子', '实体', '方块', '钓鱼', '交易', '馈赠', '通用'];
@@ -4554,23 +4592,62 @@
         });
     }
 
-    // 「筛选」折起来的时候也要看得出筛了什么
-    function renderLootFilter() {
-        var 展开 = !$('lootFilterBox').hidden;
-        $('lootFilterToggle').textContent = (展开 ? '▾' : '▸') + ' 筛选' +
-            (loot.hideSelfDrops ? '' : ' · 显示自掉');
+    // 筛选片：和配方库一样，选中哪片就看哪一类
+    function 片名(kind) {
+        if (kind === 'all') {
+            return '全部';
+        }
+        if (kind === 'project') {
+            return '工作区';
+        }
+        if (kind === 'vanilla') {
+            return '原版';
+        }
+        return kind;
+    }
+
+    function renderLootChips() {
+        var 有 = {};
+        loot.list.forEach(function (row) {
+            var 名 = 类型标签(row);
+            有[名] = (有[名] || 0) + 1;
+        });
+        var chips = ['all', 'project', 'vanilla'];
+        组顺序.forEach(function (名) {
+            if (有[名]) {
+                chips.push(名);
+            }
+        });
+        Object.keys(有).forEach(function (名) {
+            if (chips.indexOf(名) < 0) {
+                chips.push(名);
+            }
+        });
+        $('lchips').innerHTML = chips.map(function (kind) {
+            var 数 = kind === 'all' ? loot.list.length
+                : kind === 'project' ? loot.list.filter(function (row) { return row.src === 'project'; }).length
+                : kind === 'vanilla' ? loot.list.filter(function (row) { return row.src !== 'project'; }).length
+                : 有[kind] || 0;
+            return '<button data-kind="' + esc(kind) + '"' +
+                (loot.kind === kind ? ' class="on"' : '') +
+                ' title="' + esc(片名(kind)) + '：' + 数 + ' 张">' +
+                esc(片名(kind)) + '</button>';
+        }).join('');
     }
 
     // 方块掉自己：1 个池子、1 条掉落、掉的物品就是方块自己（木头掉木头那种），
-    // 这种表没什么可看的，默认不列出来
+    // 这种表没什么可看的，默认不列出来。
+    // 只认 blocks/… 这类“方块自己的表”：别的表哪怕碰巧只掉一件同名物品，也不算
     function 是自掉表(row) {
         if (row.pools !== 1 || row.entries !== 1 || !row.result_item) {
             return false;
         }
         var 表 = String(row.id || '').replace(/^[^:]+:/, '');
+        if (表.indexOf('blocks/') !== 0) {
+            return false;
+        }
         var 物 = String(row.result_item).replace(/^[^:]+:/, '');
-        var 短 = 表.replace(/^blocks\//, '');
-        return 物 === 短 || 物 === 表;
+        return 物 === 表.slice('blocks/'.length);
     }
 
     // 列表行拿哪个物品当图标 / 反查目标：普通表用 result_item，组表退回 icon_item
@@ -4634,20 +4711,13 @@
             '<span class="num">' + 数量 + ' ' + (单位 || '张') + '</span></div>';
     }
 
-    // 战利品库的折叠默认：工作区那块、还有里面的模组那层是展开的；全部 / 原版 / 类型收着
-    // （不展开模组就只看到三个大块，分不清哪个模组有哪些箱子/实体）
+    // 战利品库的表头默认展开：点了才收起来，点过就按玩家点的记
     function 库收着(店, 键) {
-        if (Object.prototype.hasOwnProperty.call(店.收起, 键)) {
-            return !!店.收起[键];       // 点过就按玩家点的来
-        }
-        var 段 = String(键).split('/');
-        if (段.length === 1) {
-            return 段[0] !== '工作区';
-        }
-        return !(段[0] === '工作区' && 段.length === 2);
+        return !!店.收起[键];
     }
 
     function renderLootList() {
+        renderLootChips();
         var text = loot.query.trim().toLowerCase();
         var 藏了 = 0;
         var list = loot.list.filter(function (row) {
@@ -4663,80 +4733,63 @@
             }
             return true;
         });
-        var 上限 = 800;
-        var 显示 = list.slice(0, 上限);
-        var 工作区行 = [];
-        var 原版行 = [];
-        显示.forEach(function (row) {
-            if (row.src === 'project') {
-                工作区行.push(row);
-            } else {
-                原版行.push(row);
+        // 筛选片再筛一道：从全量里筛，数量不会跟着下面 800 条的上限乱变
+        var 本类 = list.filter(function (row) {
+            if (loot.kind === 'all') {
+                return true;
             }
+            if (loot.kind === 'project') {
+                return row.src === 'project';
+            }
+            if (loot.kind === 'vanilla') {
+                return row.src !== 'project';
+            }
+            return 类型标签(row) === loot.kind;
         });
-        // 原版：按类型分；工作区：先按模组分，模组里再按箱子 / 实体 / 方块… 分
-        var 原版类型 = 分类型堆(原版行);
-        var 工作区模组 = 分模组堆(工作区行).map(function (堆) {
-            return { ns: 堆.ns, 名: 堆.名, 行: 堆.行, 类型们: 分类型堆(堆.行) };
-        });
+        var 上限 = 800;
+        var 已画 = 0;
 
         function 行们(rows) {
-            return '<div class="loot-rows inside">' + rows.map(行html).join('') + '</div>';
-        }
-        function 空话(话) {
-            return '<div class="more">' + esc(话) + '</div>';
-        }
-        // 搜东西时只展开「全部」，结果不会重复三遍
-        function 收(键) {
-            return text ? 键 !== '全部' : 库收着(loot, 键);
+            var 剩 = Math.max(0, 上限 - 已画);
+            var 显示 = rows.slice(0, 剩);
+            已画 += 显示.length;
+            return '<div class="loot-rows inside">' + 显示.map(行html).join('') +
+                (rows.length > 显示.length
+                    ? '<div class="more">还有 ' + (rows.length - 显示.length) + ' 条，输点字缩小范围</div>'
+                    : '') + '</div>';
         }
 
-        var html = '';
-        // —— 全部：工作区 + 原版，一条不落地铺开 ——
-        html += 组头('全部', '全部', 显示.length, '块', 收('全部'));
-        if (!收('全部')) {
-            html += 显示.length ? 行们(显示) : 空话('没有符合条件的战利品表');
-        }
-        // —— 原版：先列类型，点类型才展开那一类的表 ——
-        html += 组头('原版', '原版', 原版行.length, '块', 收('原版'));
-        if (!收('原版')) {
-            if (!原版类型.length) {
-                html += 空话('原版这边没有符合的表');
-            }
-            原版类型.forEach(function (组) {
-                var 键 = '原版/' + 组.名;
-                var 子收 = 收(键);
-                html += 组头(键, 组.名, 组.行.length, '类型', 子收);
-                if (!子收) {
+        function 一堆(前缀, 堆) {
+            var html = '';
+            堆.forEach(function (组) {
+                var 键 = 前缀 + '/' + 组.名;
+                var 收起 = 库收着(loot, 键);
+                html += 组头(键, 组.名, 组.行.length, '类型', 收起);
+                if (!收起) {
                     html += 行们(组.行);
                 }
             });
+            return html;
         }
-        // —— 工作区：模组 → 类型 → 表 ——
-        html += 组头('工作区', '工作区', 工作区行.length, '块', 收('工作区'));
-        if (!收('工作区')) {
-            if (!工作区模组.length) {
-                html += 空话('工作区里还没有战利品表');
-            }
-            工作区模组.forEach(function (堆) {
-                var 模键 = '工作区/' + 堆.ns;
-                var 模收 = 收(模键);
-                html += 组头(模键, 堆.名, 堆.行.length, '模组', 模收);
-                if (模收) {
+
+        var html = '';
+        if (!本类.length) {
+            html = '<div class="more">这一类里没有战利品表</div>';
+        } else if (loot.kind === 'vanilla') {
+            html = 一堆('原版', 分类型堆(本类));
+        } else if (loot.kind === 'project') {
+            // 工作区：先按模组分，模组里再按类型分
+            分模组堆(本类).forEach(function (模) {
+                var 键 = '工作区/' + 模.ns;
+                var 收起 = 库收着(loot, 键);
+                html += 组头(键, 模.名, 模.行.length, '模组', 收起);
+                if (收起) {
                     return;
                 }
-                堆.类型们.forEach(function (组) {
-                    var 键 = 模键 + '/' + 组.名;
-                    var 子收 = 收(键);
-                    html += 组头(键, 组.名, 组.行.length, '类型', 子收);
-                    if (!子收) {
-                        html += 行们(组.行);
-                    }
-                });
+                html += 一堆(键, 分类型堆(模.行));
             });
-        }
-        if (list.length > 上限) {
-            html += '<div class="more">还有 ' + (list.length - 上限) + ' 条，输点字缩小范围</div>';
+        } else {
+            html = 行们(本类);
         }
         if (藏了) {
             html += '<div class="more">已藏起 ' + 藏了 + ' 张方块自掉的表（上面那个开关可以放出来）</div>';
@@ -5133,7 +5186,9 @@
     function lootPreviewHtml(model, label) {
         var pools = model.pools || [];
         if (!pools.length) {
-            return '<div class="hint">这张表没有池子，什么都不掉</div>';
+            return '<div class="hint">这张表没有池子，所以什么都不掉。原版里有些表本来就这样' +
+                '（比如蜜蜂的掉落表，它不掉东西，只带一个随机序列）；想让它掉东西，' +
+                '点下面的「载入编辑器」，再加一个池子就行。</div>';
         }
         var html = '';
         pools.forEach(function (pool, index) {
@@ -7061,7 +7116,7 @@
         renderModeSelect();
         renderChips();
         renderRecipeChips();
-        renderLootFilter();
+        renderLootChips();
         renderTools();
         bindEvents();
         renderAll();

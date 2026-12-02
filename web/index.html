@@ -16,7 +16,6 @@
     <button id="tabLoot">战利品库</button>
     <button id="reload">重新扫描</button>
     <button id="uninstall" class="danger" title="卸掉这个程序（会先确认，再按住 3 秒）" hidden>卸载</button>
-    <span class="hint">平时只读；点“保存到…”才写工作区里的 recipes 和 loot_tables</span>
     <span class="verbox">
         <span class="ver" id="ver"></span>
         <button id="checkUpdate" class="verlink" hidden>检查版本更新</button>
@@ -105,6 +104,15 @@
 
         <div id="leftWarn" class="left-warn" hidden></div>
 
+        <div class="panel" id="shapelessPanel" hidden>
+            <h2 id="shapelessTitle">材料</h2>
+            <div id="shapelessList" class="shapeless-list"></div>
+            <div class="actions" style="margin-top:8px">
+                <button id="addShapeless">＋ 加一项材料</button>
+                <span class="hint">点左边物品就填进选中的那一项；一行里的「＋」是再添一种</span>
+            </div>
+        </div>
+
         <div class="panel" id="candPanel">
             <div class="cand-head">
                 <h2>候选 <span class="hint" id="candWhere"></span></h2>
@@ -112,17 +120,6 @@
             </div>
             <div id="candList" class="cand-list"></div>
             <div class="hint" id="candHint"></div>
-        </div>
-
-        <div class="panel" id="advPanel" hidden>
-            <div class="adv-head">
-                <h2>解锁进度 <span class="hint">玩家拿到材料后，配方书里解锁这条配方</span></h2>
-                <span style="flex:1"></span>
-                <button id="advSave" class="mini"
-                        title="点一下弹「另存为」自己挑存哪个文件夹；按住 Shift 点 = 直接存到上次挑的位置（没挑过就存默认位置）">使用并保存解锁进度功能</button>
-            </div>
-            <div class="hint" id="advWhere"></div>
-            <div class="hint" id="advState"></div>
         </div>
 
         <div class="panel" id="cookingPanel" hidden>
@@ -174,13 +171,15 @@
                 条目之间拖着 = 只把物品挪过去，权重和数量留在原来那行；拖到外面就是丢掉。Shift 点 = 只清掉物品，点 × 才是删掉这一条</div>
         </div>
 
-        <div class="panel" id="shapelessPanel" hidden>
-            <h2 id="shapelessTitle">材料</h2>
-            <div id="shapelessList" class="shapeless-list"></div>
-            <div class="actions" style="margin-top:8px">
-                <button id="addShapeless">加一项材料</button>
-                <span class="hint">点左边物品就能填进选中的那一项</span>
+        <div class="panel" id="advPanel" hidden>
+            <div class="adv-head">
+                <h2>解锁进度 <span class="hint">玩家拿到材料后，配方书里解锁这条配方</span></h2>
+                <span style="flex:1"></span>
+                <button id="advSave" class="mini"
+                        title="点一下弹「另存为」自己挑存哪个文件夹；按住 Shift 点 = 直接存到上次挑的位置（没挑过就存默认位置）">使用并保存解锁进度功能</button>
             </div>
+            <div class="hint" id="advWhere"></div>
+            <div class="hint" id="advState"></div>
         </div>
 
         <div class="panel helpPanel">
@@ -199,7 +198,7 @@
                 <li>格子里有东西时可以直接拖着换位置：拖到空格就挪过去，拖到有东西的格子就对调；格子、中心格、材料行、产物之间都能互相拖（一格有好几种候选时挪不进产物，先删到只剩一种）；松手落在格子缝里也算最近的那一格，不会丢东西；只有真拖出左边这块编辑区才当“丢掉这一格”</li>
                 <li>按住 Shift 点右边的物品 = 不用先选中，直接放进左边选中的那一格（没选格子就找第一个空位）；Shift+点已经放好的物品/掉落 = 直接删掉它，不用先右键再按住删</li>
                 <li>数量的两个办法：滚轮直接调（Shift+滚轮一次十个），或者右键菜单里填数字</li>
-                <li>无形状不用格子：材料一行一项，工匠台的中心格在右边</li>
+                <li>无形状不用格子：材料一行一项（切换过去会先给一行空的），工匠台的中心格在右边；每行尾巴那个「＋」是“再添一种候选”——先点右边一件物品，再点它</li>
                 <li>手动从 GitHub 下的安装包可以不放桌面：直接把它拖进这个窗口，按住 1.5 秒就静默覆盖安装</li>
                 <li>「修理台 · 修复规则」：目标格子放要修的东西（或填目标标签），材料在「材料」里一行一项；下面几个数字定每份修多少、几级台子、每份经验</li>
                 <li>修理台目标：右边选好物品再点那个「+」就多添一种；点某个物品就是单独选中它，Shift 点它只删它一个</li>
@@ -210,7 +209,7 @@
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
                 <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
                 <li>编辑配方时下面有「解锁进度」：玩家拿到材料后，配方书里解锁这条配方。点「使用并保存解锁进度功能」会弹「另存为」自己挑位置（想单独放一个文件夹就挑它），按住 Shift 点就是直接存到上次挑的位置；已存在会再问一次，不进配方库</li>
-                <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查搜索（四种）；左边那个列表只用来点选，不用右键</li>
+                <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查搜索（五种）；左边那个列表只用来点选，不用右键</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
                 <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制 / 保存到… 不写工作区</li>
             </ul>
@@ -297,12 +296,10 @@
         <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
             <div class="head" style="display:flex;flex-direction:column;gap:6px;margin-bottom:8px">
                 <input id="lsearch" placeholder="搜战利品表 id 或物品">
-                <button id="lootFilterToggle" class="foldHead" type="button" title="筛选和「隐藏方块自掉表」收在这里">▸ 筛选</button>
-                <div id="lootFilterBox" hidden>
-                    <label class="lootToggle" title="1 个池子、1 条掉落、掉的还是方块自己（木头掉木头这种），平常没什么可看的">
-                        <input type="checkbox" id="lootHideSelf" checked> 隐藏方块自掉表
-                    </label>
-                </div>
+                <div class="chips" id="lchips"></div>
+                <label class="lootToggle" title="1 个池子、1 条掉落、掉的还是方块自己（木头掉木头这种），平常没什么可看的">
+                    <input type="checkbox" id="lootHideSelf" checked> 隐藏方块自掉表
+                </label>
             </div>
             <div id="lootList" class="recipe-list"></div>
         </div>
@@ -312,6 +309,17 @@
             <h2 id="lootTitle">选一张战利品表看内容</h2>
             <div class="hint" id="lootMeta"></div>
             <div id="lootPreview" class="lootPreview"></div>
+            <details class="loot-help">
+                <summary>这些字段是什么意思？</summary>
+                <ul>
+                    <li><b>池子（pools）</b>：一张表可以有好几个池子，各掷各的；「掷 N 次」就是抽 N 回</li>
+                    <li><b>权重（weight）</b>：同一个池子里按权重随机挑一条，权重越大越容易中；「几率 100%」说明这个池子只有一条</li>
+                    <li><b>数量</b>：固定数、区间（uniform），或者二项分布（binomial：n 次机会、每次 p 的概率；南瓜茎就是最多 3 颗、每颗约 6.7%）</li>
+                    <li><b>函数（functions）</b>：抽到之后再加工，比如 set_count 改数量、set_nbt 加 nbt、抢夺附魔加成</li>
+                    <li><b>条件（conditions）</b>：满足才掉，比如方块的状态（Age 是多少）、要玩家亲手打死、不能被炸掉</li>
+                    <li><b>随机序列（random_sequence）</b>：给随机数用的种子键，同一个世界里同一处掉落能复现</li>
+                </ul>
+            </details>
             <pre id="lootJson" class="json"></pre>
             <div class="actions" style="margin-top:8px">
                 <button id="loadLoot" disabled>载入编辑器</button>
