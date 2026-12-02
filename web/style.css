@@ -54,7 +54,6 @@ header .stats {
 
 header .spacer { flex: 1; }
 
-/* 点了就干活的那些行：Shift 点等于“删”，别让它顺手把字选中（看着像选中了别的什么） */
 .shapeless-row,
 .cand-row,
 .loot-row,
@@ -67,7 +66,6 @@ header .spacer { flex: 1; }
     user-select: none;
 }
 
-/* 输入框里的字照样能拖选、Ctrl+A，别被上面那些“不让选字”的行带掉 */
 input,
 textarea {
     user-select: text;
@@ -1575,7 +1573,6 @@ pre.json { min-height: 120px; flex: 1; }
 .grid.flat {
     display: block;
     padding: 10px 12px;
-    /* 烹饪 / 锻造 / 修理台左边没有格子占位，整块铺开；不然「目标」那个大框会缩成一小条 */
     flex: 1 1 auto;
     min-width: 320px;
 }

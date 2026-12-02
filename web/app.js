@@ -5,8 +5,6 @@
     var core = window.RecipeCore;
     var $ = function (id) { return document.getElementById(id); };
 
-    // 删除只有一种手势：按住 Shift 点（以前还留着 X 键，两套容易互相干扰，现在统一成 Shift）
-    // 方向键 / WASD 管哪一块：格子 / 掉落 / 候选（配方库、战利品库按页签算）；右边物品列表不用键盘挪
     var 焦点 = { 区: '格子' };
     var state = {
         data: core.createState('workbench-shaped'),
@@ -91,10 +89,6 @@
         return url ? '<img src="' + esc(url) + '" alt="">' : '<span class="tagmark">?</span>';
     }
 
-    // 一格里的图标：所有格子（格子 / 中心格 / 锻造槽 / 材料格 / 预览）都走这一条。
-    // 一种就画大的；好几种“任意一种”时：
-    //   wide（修理台目标、预览里那种长条）→ 一个物品一个小框横着排开，能单独点；
-    //   普通方框 → 2×2 挤在框里，最多画 4 个，多的挂 +N
     function slotInner(cell, opts) {
         opts = opts || {};
         var items = cell && cell.items ? cell.items : [];
@@ -333,7 +327,6 @@
         }
         var inner = '';
         if (cell && cell.items.length) {
-            // 中心格也是方框，候选多了跟格子一样挤在框里（2×2），别摆成一排撑破 56px
             inner = slotInner(cell, {});
         }
         slot.className = classes.join(' ');
@@ -380,8 +373,6 @@
         var html = '';
         for (var i = 0; i < core.slotCount(mode); i++) {
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
-            // 修理台的目标是一块大框，里面好几件就横着排开；锻造台 / 烹饪的一格就一个框，
-            // 候选（任意一种）要跟格子里一样挤在这个框里（2×2 小图标），别散成一排
             var box = slotNode(state.data.cells[i], {
                 kind: 'cell', index: i, selected: chosen, wide: layout === 'repair'
             });
@@ -391,8 +382,6 @@
         }
         grid.hidden = false;
         if (layout === 'repair') {
-            // 目标单独成块，跟下面的材料隔开，别看着像一堆材料。
-            // 这一整块本身也认点：点框里的空处 = 点目标这一格（原来只有里面的小图标能吃点击）
             var 选中目标 = state.data.sel.kind === 'cell' && state.data.sel.index === 0;
             grid.className = 'grid flat target-grid';
             grid.innerHTML = '<div class="flat-sec' + (选中目标 ? ' sel' : '') +
@@ -437,8 +426,6 @@
         $('repairTag').value = repair.tag || '';
     }
 
-    // 点材料那一大块框的空处 / 标题时，落到哪一份材料：选中的那一份，没选就末尾空格
-    // （到上限了就是最后一份）
     function 材料落点() {
         var 料们 = state.data.shapeless || [];
         var sel = state.data.sel;
@@ -543,8 +530,6 @@
     }
 
     // ==================== 候选 ====================
-    // 一格能放好几种“任意一种”：右键那一格 →「候选…」才弹出这个小窗。
-    // 窗开着时再往里放 / 拖 = 再加一种，不会把原来的换掉（原来是个常亮的「候选」开关）。
 
     function 候选目标() {
         if (isLootMode() || !state.cand) {
@@ -1024,7 +1009,6 @@
         if (钮) {
             钮.classList.toggle('on', !!开);
         }
-        // 网格是按 3 列写死的，收起来时得把列数也改掉，右边空出来的位置才会给物品栏
         var 页 = $('viewEdit');
         if (页) {
             页.classList.toggle('json-closed', !开);
@@ -1170,8 +1154,6 @@
             : '';
         $('ver').dataset.clickable = info.version ? '1' : '';
         $('checkUpdate').hidden = !info.version;
-        // 卸载按钮一直显示：真装过的走安装包的卸载程序，免安装版（自己拷出来的文件夹）
-        // 点开会说明「直接删文件夹」，免得像现在这样连按钮都找不到
         state.installed = !!info.installed;
         $('uninstall').hidden = false;
         $('uninstall').title = state.installed
@@ -1292,8 +1274,6 @@
         return /\.(jar|zip)$/i.test(String(root || ''));
     }
 
-    // 保存 / 清空两个按钮没有单独的「覆盖 / 删除文件」了：都靠按住 Shift 变出来，
-    // 这里只把当前这条有没有文件写进提示里
     function renderSaveButtons() {
         var rel = isLootMode() ? (lootEdit.rel || '')
             : ((state.source && state.source.rel) || '');
@@ -1371,7 +1351,6 @@
         doSave(payload, true, false);
     }
 
-    // 另存为：系统对话框挑位置（只读的 jar 工作区、或者想单独放一个文件夹时用）
     function 另存为() {
         var payload = savePayload('');
         payload.rel = isLootMode() ? (lootEdit.rel || '')
@@ -1411,7 +1390,6 @@
         });
     }
 
-    // Shift + 清空 = 把工作区里的这个文件一起删掉（没有文件就什么都不做，只提示）
     function 删除当前文件() {
         var 目标 = 删除目标();
         if (!目标.rel) {
@@ -1578,8 +1556,6 @@
         renderTools();
     }
 
-    // 手里现在拿的是哪件：连放开着就用连放那件，不然就是列表里点中的那件。
-    // 「已选」小条、列表高亮、各处“放进去”都只认这个，免得连放换了物品、条上还写着上一次选的那件
     function 当前物品() {
         if (state.brushMode && state.brush) {
             return state.brush;
@@ -1587,7 +1563,6 @@
         return state.选品;
     }
 
-    // 右边列表里那点高亮跟着手里那件走：放完东西不用重画 400 行，只改 class
     function 刷选品高亮() {
         var 手里 = 当前物品();
         var 行们 = document.querySelectorAll('#itemList .item');
@@ -1596,7 +1571,6 @@
         });
     }
 
-    // 连放的显示（modeBtn 是底样式，留着，只切换 on）。候选不再占按钮，全走右键
     function renderTools() {
         刷选品高亮();
         $('brushMode').classList.toggle('on', state.brushMode);
@@ -1618,7 +1592,6 @@
         $('brushHint').textContent = !图 && state.brushMode ? '先点一个物品开连放' : '';
     }
 
-    // Esc / 清空 / 载入配方：把两个开关、候选小窗和选中一起收掉，按钮不会亮着不动
     function 关模式() {
         state.brushMode = false;
         state.brush = null;
@@ -1646,9 +1619,6 @@
         renderTools();
     }
 
-    // 一个位置放东西的统一入口：格子 / 中心格 / 材料行是 {items, count}，产物是 {id, nbt, count}。
-    // 追加 = 这一格再加一种（候选开关、修理台目标）；其余的整格换掉。
-    // 产物只有一件，加不了第二种，所以追加对产物就是换
     function 放物品(kind, index, id, 追加) {
         if (!id) {
             return false;
@@ -1764,8 +1734,6 @@
         w: 'up', s: 'down', a: 'left', d: 'right'
     };
 
-    // 方向键能挪的位置：格子、中心格、材料行、产物都算，按它们在屏幕上摆的样子找邻居。
-    // 这样从格子最右边再往右就到产物、从产物往左回到格子，不用每块各写一套边界逻辑
     function 可挪位置() {
         var 节点 = document.querySelectorAll(
             '#viewEdit .slot[data-kind]');
@@ -1797,7 +1765,6 @@
         return 们;
     }
 
-    // 按屏幕位置挑“这个方向最近的一格”：正对着的（同一行 / 同一列）优先，越近越好
     function 找下一格(们, 现在, 方向) {
         if (现在 < 0) {
             return 0;      // 没选中过（或者选中的那块现在看不见）：从第一个开始
@@ -1842,7 +1809,6 @@
         return 最好;
     }
 
-    // 方向键挪选中框：按屏幕上谁挨着谁走，格子和产物 / 中心格 / 材料行之间能直接过去
     function 挪选中框(方向) {
         if (isLootMode() || !state.data.sel) {
             return false;
@@ -2959,7 +2925,6 @@
         // 换类型时把连放 / 候选 / 手上那件一起收掉：换过去以后格子根本对不上，
         // 还举着刷子的话一不小心就填错地方，不如清干净重新来
         关模式();
-        // 类型下拉框点完还占着焦点，方向键会被它当成“换选项”吃掉，看着像不点一下就不动
         $('mode').blur();
         if (String(mode).indexOf('loot:') === 0) {
             // 切到战利品表：只换右侧编辑面板，配方内容原封不动留着
@@ -2983,8 +2948,6 @@
             renderAll();
             return;
         }
-        // 换类型 = 重新开一张干净的：上一份的物品、形状、配方纸、nbt 一律不带过来
-        // （以前会尽量挪过去，结果换完还留着上一台的格子，看着像没换）
         state.data = core.createState(mode);
         // 换了类型就不是原来那个文件了：覆盖指向的文件也一起清掉，免得盖错
         state.source = null;
@@ -3152,8 +3115,6 @@
             renderAdv(core.build(state.data).json);
         });
 
-        // 候选小窗：点一行 = 选中它，× = 只删这一种，＋ = 把右边选中的物品加进来
-        // × 走 pointerdown：按钮窄，按下和松开之间手一抖 click 就没了
         $('candList').addEventListener('pointerdown', function (event) {
             var 叉 = event.target.closest('[data-del]');
             if (!叉) {
@@ -3413,8 +3374,6 @@
                 event.preventDefault();
             }
         });
-        // Shift+点这些行是“删”，不是选文字：先按下的那一下也别把字选起来
-        // （css 里已经不让选，这里再挡一道，按钮、输入框旁边的名字就都不会选中了）
         document.addEventListener('mousedown', function (event) {
             if (!event.shiftKey || event.button !== 0) {
                 return;
@@ -3877,7 +3836,6 @@
             if (要删点击(event) && 点到的行 && !控件) {
                 var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
                 var 待清 = pool.entries[行号];
-                // 有物品才清物品（条目和权重留着）；空位、组条目没东西可清，Shift 点就是删掉这一条
                 if (待清 && String(待清.name || '').trim() && 清空物品(待清)) {
                     state.lootSel = { pool: poolIndex, entry: 行号 };
                     renderLootEdit();
@@ -4107,7 +4065,6 @@
                 }
                 return;
             }
-            // 拖到没地方放 = 丢掉这一条的物品（条目还留着，和 Shift 点一个效果）
             if (清空物品(条)) {
                 renderLootEdit();
                 updateJson();
@@ -4194,7 +4151,6 @@
             updateJson();
         });
 
-        // JSON 栏：默认收着，顶上的「JSON」按钮开 / 关（在别的页签点它先回编辑页）
         $('jsonShow').addEventListener('click', function () {
             var 开着 = !$('jsonCol').classList.contains('collapsed');
             if (!开着) {
@@ -4206,8 +4162,6 @@
         });
         开json栏(false);
 
-        // —— 两个「按住才做」的按钮 ——
-        // 正常按住 0.25 秒；按着 Shift 时字变成 覆盖 / 删除，要按住 1 秒
         var 按住Shift = false;
         function 刷按钮字() {
             $('saveLabel').textContent = 按住Shift ? '覆盖' : '保存';
@@ -4288,7 +4242,6 @@
             }
         });
 
-        // 清空：把这一条恢复成空白（不动工作区里的文件；要删文件按 Shift 按住 1 秒）
         function 清空真做() {
             var mode = state.data.mode;
             if (状态json.在编) {
@@ -4458,7 +4411,6 @@
             }).observe(提示条, {childList: true, characterData: true, subtree: true});
         }
 
-        // 从右边物品直接拖到左边：拖到哪个格子/材料格/产物就放到哪儿（跟点击用同一套落点）
         ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
             开拖动放置(id, 点击命中);
         });
@@ -4560,10 +4512,6 @@
         return !!state.lootActive;
     }
 
-    // 「战利品表」页签的浏览列表：跟配方库一个样子 —— 上面一排筛选片（全部 / 工作区 /
-    // 原版 / 考古 / 箱子 / 实体 / 方块……），下面直接是表。
-    // 原版和工作区里再按类型分堆（点表头能收起），多挂几个模组也一眼分得清。
-    // hideSelfDrops：方块掉自己那种表（1 池 1 条、掉的还是方块本身）默认藏起来
     var loot = { list: [], query: '', loaded: false, hideSelfDrops: true,
         kind: 'all', 收起: {} };
 
@@ -4637,8 +4585,6 @@
             var 名 = 类型标签(row);
             有[名] = (有[名] || 0) + 1;
         });
-        // 就跟配方库一样只留三个大类；考古 / 箱子 / 实体 … 是「原版」里面的分组，
-        // 点开原版以后按类型分段列（原来做成顶上一排片，把「原版」这层挤没了）
         var chips = ['all', 'project', 'vanilla'];
         $('lchips').innerHTML = chips.map(function (kind) {
             var 数 = kind === 'all' ? loot.list.length
@@ -6008,7 +5954,6 @@
             return { 来源: '候选', kind: 候目.kind, index: 候目.index, alt: 候号,
                 id: 候id || '', 名: displayName(候id), label: displayName(候id) };
         }
-        // 格子 / 材料格 / 中心格 / 产物：跟点击、滚轮用同一套落点（点击命中）
         var 命中 = 点击命中(el);
         if (命中) {
             var kind = 命中.kind;
@@ -6665,7 +6610,6 @@
         var 战利品 = (数据 && 数据.战利品) || [];
         var 模式 = 反查.模式;
         var html = '';
-        // 五种各看各的：当结果 / 当材料 / 修理结果 / 修理材料只看配方，战利品只看战利品表
         if (!配方.length && !战利品.length) {
             html += '<div class="sniff-none">' + (模式 === 'loot' ? '没有战利品表会掉它'
                 : 模式 === 'repair_result' ? '没有修理台配方要修它'
@@ -6924,8 +6868,6 @@
         });
     }
 
-    // 点 / 滚轮落到了哪一处：格子 / 中心格 / 材料格 / 产物都认这一份。
-    // 材料框的空白处 / 标题算作选中（没有就末尾）那一份
     function 点击命中(el) {
         if (!el || !el.closest) {
             return null;
@@ -6947,8 +6889,6 @@
         return null;
     }
 
-    // 滚轮调数量的唯一入口：调得了就返回 true（外面据此决定要不要拦下页面滚动）。
-    // 数量一路都是 1~64；Shift 一次十个
     function 调数量(kind, index, delta, step) {
         var 布局 = core.layoutOf(state.data.mode);
         var 上限 = 64;
