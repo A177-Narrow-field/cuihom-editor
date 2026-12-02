@@ -688,7 +688,7 @@ class 工作区:
             # 1.20.5 之后 result 里的字段从 item 改成了 id，两种都认
             result_item = first.get("item") or first.get("id") or ""
             result_item = result_item if isinstance(result_item, str) else ""
-            result = "%s x%s" % (first.get("item", "?"), first.get("count", 1))
+            result = first.get("item") or first.get("id") or "?"
             if len(outputs) > 1:
                 result += " 等%d项" % len(outputs)
         else:
@@ -697,12 +697,11 @@ class 工作区:
                 # 1.20.5 之后 result 里的字段从 item 改成了 id，两种都认
                 result_item = first.get("item") or first.get("id") or ""
                 result_item = result_item if isinstance(result_item, str) else ""
-                result = "%s x%s" % (first.get("item") or first.get("id") or "?",
-                                     first.get("count", 1))
+                result = first.get("item") or first.get("id") or "?"
             elif isinstance(first, str):
                 # 熔炼、切石这类写法里 result 直接就是物品 id
                 result_item = first
-                result = "%s x%s" % (first, data.get("count", 1))
+                result = first
         formula = data.get("formula")
         return {
             "src": "project",

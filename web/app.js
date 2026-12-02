@@ -2683,20 +2683,27 @@
         return '其它';
     }
 
-    function 配方行(recipe) {
+    // 行上只写产物中文名（配方 id 太长、又全是英文，放 title 里）；分组视图里类型在表头上写着，就不再占一列
+    function 配方行(recipe, 显示类型) {
         var chosen = state.browse.id === recipe.id && state.browse.src === recipe.src;
         var icon = recipe.result_item ? lookup(recipe.result_item) : null;
         var iconHtml = icon && iconUrl(icon)
             ? '<img class="rico" src="' + esc(iconUrl(icon)) + '" alt="">'
             : '<span class="rico"></span>';
+        var 中文 = recipe.result_item ? displayName(recipe.result_item) : '';
+        var id = String(recipe.id || '');
+        var 结果 = String(recipe.result || '');
+        if (recipe.result_item && 结果.indexOf(recipe.result_item) === 0) {
+            结果 = 中文 + 结果.slice(recipe.result_item.length);
+        }
+        var 标题 = (中文 || id) + (中文 && 结果.indexOf(中文) === 0 ? 结果.slice(中文.length) : '');
         return '<div class="recipe-row' + (chosen ? ' sel' : '') +
-            '" data-src="' + esc(recipe.src) + '" data-id="' + esc(recipe.id) + '">' +
+            '" data-src="' + esc(recipe.src) + '" data-id="' + esc(id) + '" title="' + esc(id) + '">' +
             iconHtml +
-            '<span class="rid" title="' + esc(recipe.id) + '">' + esc(recipe.id) + '</span>' +
+            '<span class="rid">' + esc(标题) + '</span>' +
             (recipe.formula ? '<span class="rgate" title="要配方纸：' + esc(recipe.formula) +
                 '">纸</span>' : '') +
-            '<span class="rres">' + esc(recipe.result || '') + '</span>' +
-            '<span class="rtype">' + esc(recipe.type) + '</span></div>';
+            (显示类型 ? '<span class="rtype">' + esc(recipe.type) + '</span>' : '') + '</div>';
     }
 
     // 按类型分小堆，顺序表里没点到的接在后面
@@ -2803,10 +2810,12 @@
                 (recipe.result || '').toLowerCase().indexOf(text) >= 0;
         });
         var 上限 = 400;
-        function 行们(rows, 最多) {
+        function 行们(rows, 最多, 显示类型) {
             var 限 = 最多 || 上限;
             var 显示 = rows.slice(0, 限);
-            return '<div class="loot-rows inside">' + 显示.map(配方行).join('') +
+            return '<div class="loot-rows inside">' + 显示.map(function (row) {
+                return 配方行(row, 显示类型);
+            }).join('') +
                 (rows.length > 显示.length
                     ? '<div class="more">还有 ' + (rows.length - 显示.length) + ' 条，输点字缩小范围</div>'
                     : '') + '</div>';
@@ -2833,8 +2842,8 @@
         }
         var html = '';
         if (kind === 'all') {
-            // 全部就是全部：不折叠、也不截断
-            html = 行们(list, 5000);
+            // 全部就是全部：不折叠、也不截断；平铺没有表头，类型跟着每行走
+            html = 行们(list, 5000, true);
         } else if (kind === 'vanilla') {
             html = 组们('原版', 分小堆(list, ['合成', '熔炼', '切石', '锻造', '其它']));
         } else if (kind === 'project') {
@@ -6598,11 +6607,15 @@
         var 图 = 物 && iconUrl(lookup(物))
             ? '<img class="rico" src="' + esc(iconUrl(lookup(物))) + '" alt="">'
             : '<span class="rico"></span>';
+        var 结果 = String(row.result || '');
+        if (row.result_item && 结果.indexOf(row.result_item) === 0) {
+            结果 = displayName(row.result_item) + 结果.slice(row.result_item.length);
+        }
         return '<div class="sniff-row" data-kind="' + 类型 + '" data-src="' + esc(row.src || '') +
             '" data-id="' + esc(row.id) + '" data-rel="' + esc(row.rel || '') +
             '" data-root="' + esc(row.root || '') + '" title="' + esc(row.id) + '">' + 图 +
             '<span class="sname">' + esc(row.id) + '</span>' +
-            '<span class="sres">' + esc(row.result || '') + '</span></div>';
+            '<span class="sres">' + esc(结果) + '</span></div>';
     }
 
     function 渲染嗅探(数据) {

@@ -1094,7 +1094,7 @@ input[type="number"] { width: 64px; }
 .recipe-row:hover { background: var(--panel-2); }
 .recipe-row.sel { background: var(--panel-2); border-color: var(--accent); }
 .recipe-row .rid { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.recipe-row .rtype { font-size: 11px; color: var(--dim); }
+.recipe-row .rtype { flex: none; font-size: 11px; color: var(--dim); }
 .recipe-row .rres { font-size: 11px; color: var(--ok); }
 .recipe-row .rgate {
     font-size: 10px;
