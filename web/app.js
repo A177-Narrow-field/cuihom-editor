@@ -35,6 +35,8 @@
         nameAuto: true,
         updateUrl: '',
         updateLatest: '',
+        // 上一次生成的警告：有警告就不覆盖原文件
+        warnings: [],
         // 编辑页签里现在编的是战利品表还是配方；战利品表不动 state.data，
         // 切回去配方内容还在
         lootActive: false,
@@ -665,10 +667,11 @@
         if (isLootMode()) {
             var lootJson = 战利品json();
             $('jsonOut').textContent = JSON.stringify(lootJson, null, 2);
-            renderWarnings(空掉落提醒());
+            state.warnings = 空掉落提醒();
+            renderWarnings(state.warnings);
             $('lootWhere').textContent = '存到 ' + 战利品位置();
             renderSaveButtons();
-            return { json: lootJson, warnings: [] };
+            return { json: lootJson, warnings: state.warnings };
         }
         var built = core.build(state.data);
         var conflicts = gateConflicts();
@@ -676,6 +679,7 @@
             built.warnings.push('这个配方纸 id 已经在给 ' + conflicts.join('、') + ' 用，' +
                 '同一张配方纸会一起解锁这些配方');
         }
+        state.warnings = built.warnings;
         $('jsonOut').textContent = JSON.stringify(built.json, null, 2);
         renderWarnings(built.warnings);
         renderGate(built);
@@ -1328,6 +1332,12 @@
     function 保存现在(覆盖) {
         if (!覆盖) {
             另存为();
+            return;
+        }
+        var 毛病 = state.warnings || [];
+        if (毛病.length) {
+            $('banner').textContent = '有警告，这次不覆盖：' + 毛病[0] +
+                (毛病.length > 1 ? '（一共 ' + 毛病.length + ' 条，看编辑区左边）' : '');
             return;
         }
         var root = isLootMode() ? (lootEdit.root || '')
