@@ -57,6 +57,7 @@
 </div>
 
 <section id="viewEdit" class="view">
+    <button id="jsonShow" class="json-handle" type="button" hidden title="展开 json 栏">JSON</button>
     <div class="col">
         <div class="panel">
             <div class="toolbar">
@@ -108,6 +109,7 @@
         </div>
 
         <div id="leftWarn" class="left-warn" hidden></div>
+        <div id="shapelessHome"></div>
 
         <div class="panel" id="shapelessPanel" hidden>
             <h2 id="shapelessTitle">材料</h2>
@@ -192,7 +194,7 @@
             <ul class="help" id="helpList" hidden>
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、候选、数量、反查搜索</li>
-                <li>顶上两个按钮都是「按住才做」：<b>保存</b> 按住 0.5 秒存到工作区（重名自动加数字），<b>清空</b> 按住 0.5 秒把这一条清空；按着 Shift 时它们会变成 <b>覆盖</b> / <b>删除</b>，要按住 1 秒——覆盖 = 直接盖掉原文件，删除 = 连工作区里的文件一起删。jar 里的（只读）按保存会弹「另存为」让你挑个数据包放</li>
+                <li>顶上两个按钮都是「按住才做」：<b>保存</b> 按住 0.5 秒 = 自己挑位置另存；<b>清空</b> 按住 0.5 秒 = 把这一条清空。按着 Shift 时它们会变成 <b>覆盖</b> / <b>删除</b>，要按住 1 秒——覆盖 = 直接写回原来那个文件，删除 = 连工作区里的文件一起删</li>
                 <li>顶部「＋ 加文件」一个按钮管全部：选文件夹是加数据包/项目目录，选 jar 是加客户端 jar（原版来源）或模组 jar（只读工作区）；模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就按「保存」另存到文件夹</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；每行的 nbt 框填了就按 <code>forge:nbt</code> 写（配方里要这件物品带这个 nbt），留空就是普通物品</li>
@@ -203,13 +205,13 @@
                 <li>格子里有东西时可以直接拖着换位置：拖到空格就挪过去，拖到有东西的格子就对调；格子、中心格、材料行、产物之间都能互相拖（一格有好几种候选时挪不进产物，先删到只剩一种）；松手落在格子缝里也算最近的那一格，不会丢东西；只有真拖出左边这块编辑区才当“丢掉这一格”</li>
                 <li>按住 Shift 点右边的物品 = 不用先选中，直接放进左边选中的那一格（没选格子就找第一个空位）；Shift+点已经放好的物品/掉落 = 直接删掉它，不用先右键再按住删</li>
                 <li>数量的两个办法：滚轮直接调（Shift+滚轮一次十个），或者右键菜单里填数字</li>
-                <li>无形状不用格子：材料一行一项（切换过去会先给一行空的），工匠台的中心格在右边；每行尾巴那个「＋」是“再添一种候选”——先点右边一件物品，再点它</li>
+                <li>无形状不用格子：材料一行一项（切换过去会先给一行空的），工匠台的中心格在右边；一行就是一个框，里面能放好几种（其中任意一种）；要再加一种就用右键菜单 / 候选面板</li>
                 <li>手动从 GitHub 下的安装包可以不放桌面：直接把它拖进这个窗口，按住 1.5 秒就静默覆盖安装</li>
                 <li>「修理台 · 修复规则」：目标格子放要修的东西（或填目标标签），材料在「材料」里一行一项；下面几个数字定每份修多少、几级台子、每份经验</li>
-                <li>修理台目标：右边选好物品再点那个「+」就多添一种；点某个物品就是单独选中它，Shift 点它只删它一个</li>
+                <li>修理台目标：右边选好物品、点目标框就放进去；要加“其中任意一种”就用「候选」那个「＋ 加一种」，或者开着候选模式放。点框里某个物品就是单独选中它，Shift 点它只删它一个</li>
                 <li>战利品表：点中一条掉落，它下面就铺开条件和 nbt（随机概率、被炸后还在、玩家击杀、精准采集……），池子也能挂条件；没点中的条目只用「条件 1 / 附加 2」小标提醒。「其中一种」是按顺序取第一个条件满足的，不是随机挑</li>
                 <li>战利品表：每条左边的类型能改成「其中一种 / 全都给 / 按顺序给」，里面用「＋加一条」加子条目；组里那几行也能点、能拖、能右键</li>
-                <li>右边「生成的 json」平时只读，点「编写」能直接改，改完点「应用」就按这段 json 重画界面（写错了会提示，不会动你正在改的内容）</li>
+                <li>右边「生成的 json」整栏平时收在右边，点屏幕右边缘竖着的「JSON」才展开，栏里点「收起 ›」收回去；展开后点「编写」能直接改，改完点「应用」就按这段 json 重画界面（写错了会提示，不会动你正在改的内容）</li>
                 <li>Shift 点格子/产物/材料行/某条掉落 = 直接清掉那一个，不用先选中；战利品表里 Shift 点某条掉落只清掉它的物品，这一条还留着</li>
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
                 <li>配方纸是闸口：只有“特殊合成”才勾，勾了配方槽里的配方纸 id 必须对得上；其余正常合成不用管它</li>
@@ -250,13 +252,14 @@
     <div class="col" id="jsonCol">
         <div class="panel jsonPanel">
             <div class="jsonHead">
-                <button id="jsonToggle" class="foldHead" type="button" title="展开 / 收起这段 json">▸ 生成的 json</button>
+                <span class="jsonTitle">生成的 json</span>
                 <span style="flex:1"></span>
+                <button id="jsonHide" class="mini" title="把整栏收到右边（点右边的「json」再打开）">收起 ›</button>
                 <button id="jsonEdit" class="mini" title="直接改这段 json，改完再点一下「应用」">编写</button>
                 <button id="jsonCancel" class="mini" hidden title="不改了，退回只读">取消</button>
                 <button id="copy" class="mini" title="把整段 json 复制到剪贴板">复制</button>
             </div>
-            <div id="jsonBody" hidden>
+            <div id="jsonBody">
                 <pre id="jsonOut" class="json"></pre>
                 <textarea id="jsonEditBox" class="json json-edit" spellcheck="false" hidden></textarea>
             </div>

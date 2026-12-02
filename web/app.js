@@ -373,8 +373,7 @@
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
             // 修理台的目标可以有很多种“任意一种”，给个 + 框，点一下再点物品就能添
             var box = slotNode(state.data.cells[i], {
-                kind: 'cell', index: i, selected: chosen, strip: true,
-                add: layout === 'repair'
+                kind: 'cell', index: i, selected: chosen, strip: true
             });
             html += layout === 'repair' ? box
                 : '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
@@ -421,8 +420,28 @@
         $('repairTag').value = repair.tag || '';
     }
 
+    // 材料那一块摆哪：无形状摆在板子下面；修理台并进「参数」面板里，不单独占一块
+    function 摆材料面板() {
+        var 面板 = $('shapelessPanel');
+        var 家 = $('shapelessHome');
+        if (!面板 || !家) {
+            return;
+        }
+        if (core.layoutOf(state.data.mode) === 'repair') {
+            var 修理 = $('repairPanel');
+            if (修理 && 面板.parentNode !== 修理) {
+                修理.appendChild(面板);
+            }
+            return;
+        }
+        if (面板.parentNode !== 家.parentNode || 面板.previousSibling !== 家) {
+            家.parentNode.insertBefore(面板, 家.nextSibling);
+        }
+    }
+
     function renderShapeless() {
         var layout = core.layoutOf(state.data.mode);
+        摆材料面板();
         // 修理台的材料也是一行一项，跟无形状共用这套列表
         var rows_needed = layout === 'shapeless' || layout === 'repair';
         $('shapelessPanel').hidden = !rows_needed;
@@ -433,26 +452,23 @@
         if (title) {
             title.textContent = layout === 'repair' ? '材料 · 一份消耗多少' : '材料';
         }
+        // 一行就是一个框，里面能摆好几种（“其中任意一种”）：跟修理台那个目标框一个样子，
+        // 不再写一长串名字，鼠标停上去才看全名
         var rows = state.data.shapeless.map(function (cell, index) {
             var chosen = state.data.sel.kind === 'shapeless' && state.data.sel.index === index;
             var items = cell && cell.items ? cell.items : [];
-            // 一行里好几种“任意一种”时把图标都摆出来，光看名字对不上号
             var icons = items.length
-                ? '<span class="row-icons">' + items.slice(0, 6).map(function (id) {
-                    return '<i>' + iconMark(id) + '</i>';
+                ? '<span class="row-icons">' + items.slice(0, 8).map(function (id) {
+                    return '<i title="' + esc(displayName(id)) + '">' + iconMark(id) + '</i>';
                 }).join('') + '</span>'
                 : '<span class="row-icons empty"></span>';
-            var names = items.length
-                ? items.map(displayName).join(' / ')
-                : '空（点这里放选中的物品）';
-            // 和修理台目标那个「+」一个意思：点一下，把手里那件再添一种到这一行
-            var 添 = '<button class="row-add" data-addrow="' + index +
-                '" title="再添一种：先点右边一件物品，再点这个＋">＋</button>';
+            var names = items.length ? items.map(displayName).join(' / ') : '空（点这里放物品）';
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
                 (items.length ? ' draggable="true"' : '') +
-                '" data-kind="shapeless" data-index="' + index + '">' + icons +
-                '<span>' + esc(names) + '</span>' + 添 +
-                '<span class="hint">×' + (cell ? cell.count : 1) + '</span></div>';
+                '" title="' + esc(names) + '"' +
+                ' data-kind="shapeless" data-index="' + index + '">' + icons +
+                '<span class="hint">' + (items.length ? '×' + (cell ? cell.count : 1) : '空') +
+                '</span></div>';
         }).join('');
         $('shapelessList').innerHTML = rows || '<div class="hint">还没有材料，点下面加一项</div>';
     }
@@ -930,14 +946,24 @@
     // 平时只读；点「编写」换成文本框，改完点「应用」按这段 json 把界面重画一遍
     var 状态json = { 在编: false };
 
-    function 开json(开) {
-        $('jsonBody').hidden = !开;
-        $('jsonToggle').textContent = (开 ? '▾' : '▸') + ' 生成的 json';
+    // 整栏收起来（缩到右边），右边留一条竖把手「JSON」点开
+    function 开json栏(开) {
+        var 栏 = $('jsonCol');
+        if (!栏) {
+            return;
+        }
+        栏.classList.toggle('collapsed', !开);
+        $('jsonShow').hidden = !!开;
+        // 网格是按 3 列写死的，收起来时得把列数也改掉，右边空出来的位置才会给物品栏
+        var 页 = $('viewEdit');
+        if (页) {
+            页.classList.toggle('json-closed', !开);
+        }
     }
 
     function 切json编辑(开) {
         状态json.在编 = !!开;
-        开json(true);
+        开json栏(true);
         $('jsonOut').hidden = 状态json.在编;
         $('jsonEditBox').hidden = !状态json.在编;
         $('jsonEdit').textContent = 状态json.在编 ? '应用' : '编写';
@@ -1247,20 +1273,25 @@
         });
     }
 
-    // 保存：位置就是工作区里算好的那个；重名自动换个名字（加数字），要盖掉得按 Shift。
-    // jar 里的表本身写不了，这种时候还是弹「另存为」让你挑个数据包放。
+    // 保存 = 弹「另存为」自己挑位置（同名会由系统框问要不要替换）；
+    // 覆盖 = 直接写回这条原来那个文件，不问
     function 保存现在(覆盖) {
+        if (!覆盖) {
+            另存为();
+            return;
+        }
         var root = isLootMode() ? (lootEdit.root || '')
             : ((state.source && state.source.root) || '');
         if (来自jar(root)) {
+            $('banner').textContent = 'jar 里的是只读的，盖不了；改用「保存」另存到数据包';
             另存为();
             return;
         }
         var payload = savePayload('');
         payload.rel = isLootMode() ? (lootEdit.rel || '')
             : ((state.source && state.source.rel) || '');
-        payload.overwrite = !!覆盖;
-        doSave(payload, !!覆盖, false);
+        payload.overwrite = true;
+        doSave(payload, true, false);
     }
 
     // 另存为：系统对话框挑位置（只读的 jar 工作区、或者想单独放一个文件夹时用）
@@ -3014,17 +3045,6 @@
             }
             焦点.区 = '格子';
             var index = parseInt(row.getAttribute('data-index'), 10);
-            // 行尾那个「＋」：把手里那件再添一种到这一行（和修理台目标的 + 一样）
-            if (event.target.closest('[data-addrow]')) {
-                var 手里 = 当前物品();
-                if (!手里) {
-                    $('banner').textContent = '先点右边一件物品，再点这个「＋」';
-                    selectTarget('shapeless', index);
-                    return;
-                }
-                加进一行(index, 手里);
-                return;
-            }
             if (要删点击(event)) {
                 // 无序材料是列表，Shift+点直接把这一项删掉
                 state.data.shapeless.splice(index, 1);
@@ -3038,25 +3058,6 @@
             }
             selectTarget('shapeless', index);
         });
-
-        // 往材料行的候选里再添一种（行尾那个 ＋ 用）
-        function 加进一行(index, id) {
-            var 格 = state.data.shapeless[index];
-            if (!格 || !格.items) {
-                格 = { items: [], count: 1 };
-                state.data.shapeless[index] = 格;
-            }
-            if (格.items.indexOf(id) >= 0) {
-                $('banner').textContent = '这一行已经有它了：' + displayName(id);
-            } else {
-                格.items.push(id);
-                $('banner').textContent = '已加进这一行：' + displayName(id) +
-                    (格.items.length > 1 ? '（这一行现在有 ' + 格.items.length + ' 种候选）' : '');
-            }
-            selectTarget('shapeless', index);
-            renderPicker();
-            renderTools();
-        }
 
         // 产物下面那行：数量 + nbt（只作用在选中的那个产物上）
         $('outputExtra').addEventListener('input', function (event) {
@@ -4132,10 +4133,14 @@
             updateJson();
         });
 
-        // JSON 面板：默认收着，点标题展开
-        $('jsonToggle').addEventListener('click', function () {
-            开json($('jsonBody').hidden);
+        // JSON 栏：默认收在右边，点右边那条竖的「JSON」展开，栏里点「收起 ›」收回去
+        $('jsonShow').addEventListener('click', function () {
+            开json栏(true);
         });
+        $('jsonHide').addEventListener('click', function () {
+            开json栏(false);
+        });
+        开json栏(false);
 
         // —— 两个「按住才做」的按钮 ——
         // 正常按住 0.5 秒；按着 Shift 时字变成 覆盖 / 删除，要按住 1 秒
@@ -4143,8 +4148,6 @@
         function 刷按钮字() {
             $('saveLabel').textContent = 按住Shift ? '覆盖' : '保存';
             $('resetLabel').textContent = 按住Shift ? '删除' : '清空';
-            $('save').classList.toggle('danger', 按住Shift);
-            $('save').classList.toggle('primary', !按住Shift);
         }
         document.addEventListener('keydown', function (event) {
             if (event.key === 'Shift' && !按住Shift) {
