@@ -606,6 +606,11 @@
             $('banner').textContent = '产物只有一件，没有候选';
             return;
         }
+        // 修理台的一份材料 json 里只认第一件，候选在这儿没意义
+        if (core.layoutOf(state.data.mode) === 'repair' && kind === 'shapeless') {
+            $('banner').textContent = '修理台的一份材料只放一件：要加材料就点下面「＋ 再加一项材料」';
+            return;
+        }
         state.cand = { kind: kind, index: 号 };
         state.data.sel = { kind: kind, index: 号 };
         state.选中项 = null;
@@ -1669,13 +1674,12 @@
             return true;
         }
         var 格 = cellAt(kind, index);
-        // 修理台的目标、修理台的材料行（一行能放好几种）：点物品是“再加一种”，不覆盖已经有的；
-        // 无形状的材料是一格一件（跟在格子里放东西一样，整格换掉），想加“其中任意一种”用候选小窗
+        // 修理台的目标能放好几种（“任意一种”），点物品是再加一种；
+        // 材料那一行就是一份材料（json 只认第一件），点物品 = 换掉这一份
         var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
-        var 材料行 = kind === 'shapeless' && core.layoutOf(state.data.mode) === 'repair';
         // 候选小窗开着的那一格：放进去也是“再加一种”，不换掉原来的
         var 候选中 = !!(state.cand && state.cand.kind === kind && state.cand.index === index);
-        if ((追加 || 修理目标 || 材料行 || 候选中) && 格 && 格.items && 格.items.length) {
+        if ((追加 || 修理目标 || 候选中) && 格 && 格.items && 格.items.length) {
             if (格.items.indexOf(id) < 0) {
                 格.items.push(id);
             }
@@ -1747,8 +1751,7 @@
         }
         var sel = 候选目标();
         if (!sel) {
-            var 当前 = state.data.sel;
-            sel = 当前 && 当前.kind === 'out' ? 当前 : 第一个空格子();
+            sel = Shift放哪();
         }
         if (!sel) {
             $('banner').textContent = '左边没有空位了：先点一个格子再 Shift 点物品';
@@ -2054,6 +2057,43 @@
             return '格子';
         }
         return 焦点.区;
+    }
+
+    // Shift 点右边物品该放哪：先看选中的那个位置。
+    // 修理台选着材料就往那一份里加（以前会跳过材料、直接顶到目标格去）；
+    // 无形状选中那格满了就往右接一格；其余的选中格空着就放它，满了再找空位
+    function Shift放哪() {
+        var 当前 = state.data.sel;
+        var 布局 = core.layoutOf(state.data.mode);
+        if (当前 && 当前.kind === 'out') {
+            return 当前;
+        }
+        if (当前 && 当前.kind === 'shapeless') {
+            if (布局 === 'repair') {
+                // 修理台：选中那一份还空着就填它；已经有东西就再加一份材料
+                if (!cellFilled('shapeless', 当前.index)) {
+                    return { kind: 'shapeless', index: 当前.index };
+                }
+                state.data.shapeless.push(null);
+                return { kind: 'shapeless', index: state.data.shapeless.length - 1 };
+            }
+            if (布局 === 'shapeless') {
+                if (!cellFilled('shapeless', 当前.index)) {
+                    return { kind: 'shapeless', index: 当前.index };
+                }
+                var 料们 = state.data.shapeless;
+                var 尾 = 料们.length - 1;
+                if (尾 < 0 || cellFilled('shapeless', 尾)) {
+                    料们.push(null);
+                    尾 = 料们.length - 1;
+                }
+                return { kind: 'shapeless', index: 尾 };
+            }
+        }
+        if (当前 && !cellFilled(当前.kind, 当前.index)) {
+            return { kind: 当前.kind, index: 当前.index };
+        }
+        return 第一个空格子();
     }
 
     // 没选格子时 Shift 点物品：自己找第一个空位（无形状就补一行新材料）
@@ -3067,16 +3107,17 @@
             }
             selectTarget(kind, target);
         });
-        $('grid').addEventListener('wheel', function (event) {
-            var slot = event.target.closest('.slot[data-kind], .flat-sec[data-kind]');
-            if (!slot) {
+        // 滚轮调数量：格子 / 中心格 / 材料格 / 材料行 / 产物都走这一条（以前每块各挂一个监听）
+        $('viewEdit').addEventListener('wheel', function (event) {
+            var 命中 = 滚轮目标(event.target);
+            if (!命中) {
                 return;
             }
-            var kind = slot.getAttribute('data-kind');
-            var index = slot.getAttribute('data-index');
-            event.preventDefault();
-            nudgeCount(kind, index === null ? 0 : parseInt(index, 10),
-                event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
+            // 能调才拦下滚动；调不了的（比如原版无形状的材料）让页面照常滚
+            if (调数量(命中.kind, 命中.index,
+                event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1)) {
+                event.preventDefault();
+            }
         }, { passive: false });
 
         $('outputs').addEventListener('click', function (event) {
@@ -3101,14 +3142,6 @@
             }
             selectTarget('out', index);
         });
-        $('outputs').addEventListener('wheel', function (event) {
-            var slot = event.target.closest('.slot');
-            if (!slot) {
-                return;
-            }
-            event.preventDefault();
-            nudgeOut(parseInt(slot.getAttribute('data-index'), 10), event.deltaY < 0 ? 1 : -1);
-        }, { passive: false });
 
         $('centerSlot').addEventListener('click', function (event) {
             焦点.区 = '格子';
@@ -3126,21 +3159,6 @@
             }
             selectTarget('center', 0);
         });
-        $('centerSlot').addEventListener('wheel', function (event) {
-            event.preventDefault();
-            nudgeCenter(event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
-        }, { passive: false });
-
-        // 材料行同样滚轮调数量（原来那条操作栏上的 −1 / +1 按钮没了，滚轮和右键菜单顶上）
-        $('shapelessPanel').addEventListener('wheel', function (event) {
-            var row = event.target.closest('.shapeless-row[data-index]');
-            if (!row) {
-                return;
-            }
-            event.preventDefault();
-            nudgeCount('shapeless', parseInt(row.getAttribute('data-index'), 10),
-                event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
-        }, { passive: false });
 
         // 整块材料框都认点：点行 = 那一项，点框里的空处 = 选中的那一项（跟修理台目标一个手劲）
         $('shapelessPanel').addEventListener('click', function (event) {
@@ -6254,9 +6272,10 @@
         $('menuSep2').hidden = !有物品;
         $('menuBrushMark').textContent = state.brushMode ? '✓' : '';
         $('menuAltMark').textContent = '';
-        // 「候选…」只对格子 / 材料行有意义（产物只有一件）
+        // 「候选…」只对格子 / 材料行有意义（产物只有一件；修理台的一份材料 json 只认第一件）
         $('menuAlt').hidden = 目.来源 === '列表' || 目.来源 === '预览' ||
-            目.kind === 'out' || !目.kind;
+            目.kind === 'out' || !目.kind ||
+            (core.layoutOf(state.data.mode) === 'repair' && 目.kind === 'shapeless');
         var 数 = 有物品 ? 当前数量(目) : null;
         $('menuCountRow').hidden = !数;
         if (数) {
@@ -7058,48 +7077,76 @@
         });
     }
 
-    function nudgeCount(kind, index, delta, step) {
-        // 原版无形状没有数量这回事（要多个就再加一行）；工匠台和修理台的材料才有份数
-        if (kind === 'shapeless' && !core.isWorkbench(state.data.mode) &&
-            core.layoutOf(state.data.mode) !== 'repair') {
-            return;
+    // 滚轮落在哪个能调数量的位置上：格子 / 中心格 / 材料格 / 材料行 / 产物都认
+    function 滚轮目标(el) {
+        if (!el || !el.closest) {
+            return null;
+        }
+        var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind], .flat-sec[data-kind]');
+        if (slot) {
+            var kind = slot.getAttribute('data-kind');
+            var raw = slot.getAttribute('data-index');
+            var index = kind === 'center' ? 0 : parseInt(raw, 10);
+            if (!kind || isNaN(index)) {
+                return null;
+            }
+            return { kind: kind, index: index };
+        }
+        // 材料框的空白处 / 标题上滚：调选中的那一项（没有就第一项）
+        if (el.closest('#shapelessPanel')) {
+            var sel = state.data.sel;
+            if (sel && sel.kind === 'shapeless') {
+                return { kind: 'shapeless', index: sel.index };
+            }
+            var 料们 = state.data.shapeless || [];
+            return 料们.length ? { kind: 'shapeless', index: 0 } : null;
+        }
+        return null;
+    }
+
+    // 滚轮调数量的唯一入口：调得了就返回 true（外面据此决定要不要拦下页面滚动）。
+    // 数量一路都是 1~64；Shift 一次十个
+    function 调数量(kind, index, delta, step) {
+        var 布局 = core.layoutOf(state.data.mode);
+        var 上限 = 64;
+        var 增 = delta * step;
+        // 修理台的目标只有一个（有耐久的也堆不起来），数量没意义
+        if (布局 === 'repair' && kind === 'cell') {
+            return false;
+        }
+        // 原版无形状没有数量这回事（要多个就再放一格）；工匠台和修理台的材料才有份数
+        if (kind === 'shapeless' && !core.isWorkbench(state.data.mode) && 布局 !== 'repair') {
+            return false;
         }
         if (kind === 'center') {
-            nudgeCenter(delta, step);
-            return;
+            state.data.center.count = Math.max(1, Math.min(上限,
+                (state.data.center.count || 1) + 增));
+            renderCenter();
+            $('centerCount').value = state.data.center.count;
+            updateJson();
+            return true;
         }
-        // 修理台的目标只有一个，不讲数量，滚轮别去改它
-        if (core.layoutOf(state.data.mode) === 'repair' && kind === 'cell') {
-            return;
+        if (kind === 'out') {
+            var out = state.data.outputs[index];
+            if (!out || !out.id) {
+                return false;
+            }
+            out.count = Math.max(1, Math.min(上限, (out.count || 1) + 增));
+            renderOutputs();
+            renderOutputExtra();
+            updateJson();
+            return true;
         }
         var cell = cellAt(kind, index);
-        if (!cell) {
-            return;
+        if (!cell || !cell.items || !cell.items.length) {
+            return false;
         }
-        cell.count = Math.max(1, Math.min(64, (cell.count || 1) + delta * step));
+        cell.count = Math.max(1, Math.min(上限, (cell.count || 1) + 增));
         renderGrid();
         renderShapeless();
         renderOutputExtra();
         updateJson();
-    }
-
-    function nudgeCenter(delta, step) {
-        state.data.center.count = Math.max(1, Math.min(64,
-            (state.data.center.count || 1) + delta * step));
-        renderCenter();
-        $('centerCount').value = state.data.center.count;
-        updateJson();
-    }
-
-    function nudgeOut(index, delta) {
-        var out = state.data.outputs[index];
-        if (!out) {
-            return;
-        }
-        out.count = Math.max(1, Math.min(64, (out.count || 1) + delta));
-        renderOutputs();
-        renderOutputExtra();
-        updateJson();
+        return true;
     }
 
     function copyText(text) {
