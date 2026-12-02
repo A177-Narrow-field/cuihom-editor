@@ -1,6 +1,6 @@
 # 工匠编辑器
 
-在电脑上点点鼠标，就能做 Minecraft 1.20.1 的配方 —— 萃纮模组的工匠台，原版的工作台 / 熔炉 / 锻造台都能编，不用写代码，也不用记格式。
+能用于原版Minecraft 1.20.1的原版工作台 / 熔炉 / 锻造台，或者萃纮模组的 工匠台/修理台。不用写代码，要么直接点或者直接拖。
 
 [![下载](https://img.shields.io/badge/下载-Windows%20安装包-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/cuihom-editor/releases/latest/download/Cuihom-Editor-Setup.exe)
 
