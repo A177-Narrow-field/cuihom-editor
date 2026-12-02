@@ -22,7 +22,8 @@
         filter: { text: '', ns: 'all' },
             browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
         brush: null,
-        altMode: false,
+        // 候选小窗开着的那一格（右键 →「候选…」才开）：{kind, index}
+        cand: null,
         brushMode: false,
         // 右侧列表里点中的物品：只"选上"，要再点左边的格子（或拖过去）才真放进去
         选品: null,
@@ -381,9 +382,12 @@
         }
         grid.hidden = false;
         if (layout === 'repair') {
-            // 目标单独成块，跟下面的材料隔开，别看着像一堆材料
+            // 目标单独成块，跟下面的材料隔开，别看着像一堆材料。
+            // 这一整块本身也认点：点框里的空处 = 点目标这一格（原来只有里面的小图标能吃点击）
+            var 选中目标 = state.data.sel.kind === 'cell' && state.data.sel.index === 0;
             grid.className = 'grid flat target-grid';
-            grid.innerHTML = '<div class="flat-sec">' +
+            grid.innerHTML = '<div class="flat-sec' + (选中目标 ? ' sel' : '') +
+                '" data-kind="cell" data-index="0">' +
                 '<div class="sec-title">目标 · 要修的东西</div>' +
                 '<div class="slot-row">' + html + '</div></div>';
         } else {
@@ -432,9 +436,10 @@
         if (title) {
             title.textContent = layout === 'repair' ? '材料 · 一份消耗多少' : '材料';
         }
-        // 一行就是一个框，里面能摆好几种（“其中任意一种”）：跟修理台那个目标框一个样子，
+        var rows_ = state.data.shapeless || [];
+        // 一行就是一项材料，里面能摆好几种（“其中任意一种”）：跟修理台那个目标框一个样子，
         // 不再写一长串名字，鼠标停上去才看全名
-        var rows = state.data.shapeless.map(function (cell, index) {
+        var rows = rows_.map(function (cell, index) {
             var chosen = state.data.sel.kind === 'shapeless' && state.data.sel.index === index;
             var items = cell && cell.items ? cell.items : [];
             var icons = items.length
@@ -453,10 +458,19 @@
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
                 (items.length ? ' draggable="true"' : '') +
                 '" title="' + esc(names) + '"' +
-                ' data-kind="shapeless" data-index="' + index + '">' + icons +
+                ' data-kind="shapeless" data-index="' + index + '">' +
+                '<span class="row-no">' + (index + 1) + '</span>' + icons +
                 '<span class="hint">' + 尾 + '</span></div>';
         }).join('');
-        $('shapelessList').innerHTML = rows || '<div class="hint">还没有材料，点下面加一项</div>';
+        // 整块框本身也认点：点框里的空处 = 放到选中的那一项（没选就放最后一项）
+        var 当前行 = state.data.sel.kind === 'shapeless'
+            ? state.data.sel.index : Math.max(0, rows_.length - 1);
+        $('shapelessPanel').setAttribute('data-kind', 'shapeless');
+        $('shapelessPanel').setAttribute('data-index', String(当前行));
+        $('shapelessList').innerHTML = rows +
+            '<div class="shapeless-row addrow" data-add="1" title="再加一项材料">' +
+            '<span class="row-no"></span><span class="addcell">＋</span>' +
+            '<span class="hint">再加一项材料</span></div>';
     }
 
     // 产物那一格选中时，下面多一行：数量 + nbt。
@@ -526,13 +540,15 @@
         }).join('') + '</ul>';
     }
 
-    // 候选：把选中那一格里的物品逐行列出来（产物没有候选）
+    // ==================== 候选 ====================
+    // 一格能放好几种“任意一种”：右键那一格 →「候选…」才弹出这个小窗。
+    // 窗开着时再往里放 / 拖 = 再加一种，不会把原来的换掉（原来是个常亮的「候选」开关）。
+
     function 候选目标() {
-        var sel = state.data.sel;
-        if (isLootMode() || !sel || sel.kind === 'out') {
+        if (isLootMode() || !state.cand) {
             return null;
         }
-        return sel;
+        return { kind: state.cand.kind, index: state.cand.index };
     }
 
     function 候选在哪(sel) {
@@ -545,9 +561,66 @@
         return '第 ' + (sel.index + 1) + ' 格';
     }
 
+    // 某一个位置在屏幕上的框（候选小窗贴在它旁边；点大框弹窗时也用它）
+    function 找位置框(kind, index) {
+        // 先找小框（格子、材料行），找不到再退回那一整块大框
+        var 组 = ['#viewEdit .slot[data-kind], #viewEdit .shapeless-row[data-kind]',
+            '#viewEdit .flat-sec[data-kind]'];
+        for (var g = 0; g < 组.length; g++) {
+            var 节点 = document.querySelectorAll(组[g]);
+            for (var i = 0; i < 节点.length; i++) {
+                var node = 节点[i];
+                if (!node.offsetParent) {
+                    continue;
+                }
+                var k = node.getAttribute('data-kind');
+                var raw = node.getAttribute('data-index');
+                var idx = k === 'center' ? 0 : parseInt(raw, 10);
+                if (k === kind && idx === index) {
+                    return node.getBoundingClientRect();
+                }
+            }
+        }
+        return null;
+    }
+
+    function 开候选(kind, index, x, y) {
+        if (isLootMode()) {
+            return;
+        }
+        var 号 = index || 0;
+        if (kind === 'out') {
+            $('banner').textContent = '产物只有一件，没有候选';
+            return;
+        }
+        state.cand = { kind: kind, index: 号 };
+        state.data.sel = { kind: kind, index: 号 };
+        state.选中项 = null;
+        renderAll();
+        var pop = $('candPop');
+        pop.hidden = false;
+        if (typeof x !== 'number' || typeof y !== 'number') {
+            var 框 = 找位置框(kind, 号);
+            x = 框 ? 框.right + 10 : 320;
+            y = 框 ? 框.top + 6 : 200;
+        }
+        摆菜单(pop, x, y);
+        renderTools();
+    }
+
+    function 关候选() {
+        if (!state.cand) {
+            $('candPop').hidden = true;
+            return;
+        }
+        state.cand = null;
+        $('candPop').hidden = true;
+        renderTools();
+    }
+
     function renderCand() {
         var sel = 候选目标();
-        $('candPanel').hidden = !sel;
+        $('candPop').hidden = !sel;
         if (!sel) {
             return;
         }
@@ -557,8 +630,8 @@
         $('candWhere').textContent = 候选在哪(sel) +
             (items.length > 1 ? '　' + items.length + ' 种，任选一种' : '');
         $('candHint').textContent = items.length
-            ? '点一行 = 选中它；nbt 写在行里；× 单独删；Shift 点这一格 = 全清'
-            : '这一格还空着：右边点一件物品，再点「＋ 加一种」';
+            ? '点一行 = 选中它；nbt 写在行里；× 单独删。这窗开着时放物品 = 再加一种'
+            : '还空着：右边点一件物品，再点「＋ 加一种」';
         $('candList').innerHTML = items.map(function (key, i) {
             var 选中 = 项 && 项.kind === sel.kind && 项.index === sel.index && 项.alt === i;
             var 件 = core.拆物品(key);
@@ -1271,14 +1344,21 @@
         }
         var root = isLootMode() ? (lootEdit.root || '')
             : ((state.source && state.source.root) || '');
+        var rel = isLootMode() ? (lootEdit.rel || '')
+            : ((state.source && state.source.rel) || '');
+        if (!rel) {
+            // 刚换了类型（或本来就没存过）：没有“原文件”可盖，退回另存为
+            $('banner').textContent = '这条还没存过：先「保存」挑个位置，以后才能覆盖';
+            另存为();
+            return;
+        }
         if (来自jar(root)) {
             $('banner').textContent = 'jar 里的是只读的，盖不了；改用「保存」另存到数据包';
             另存为();
             return;
         }
         var payload = savePayload('');
-        payload.rel = isLootMode() ? (lootEdit.rel || '')
-            : ((state.source && state.source.rel) || '');
+        payload.rel = rel;
         payload.overwrite = true;
         doSave(payload, true, false);
     }
@@ -1412,6 +1492,11 @@
         renderCenter();
         // 修理台没有产物，右边整块收起来
         $('outputBox').hidden = core.layoutOf(state.data.mode) === 'repair';
+        var 边栏 = document.querySelector('#viewEdit .stage .side');
+        if (边栏) {
+            // 修理台右边一个字都不剩，连那条空栏一起收掉，目标那块才能铺满
+            边栏.hidden = core.layoutOf(state.data.mode) === 'repair';
+        }
         renderOutputs();
         renderOutputExtra();
         renderShapeless();
@@ -1508,7 +1593,7 @@
     // 候选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
     function renderTools() {
         刷选品高亮();
-        $('altMode').classList.toggle('on', state.altMode);
+        $('altMode').classList.toggle('on', !!state.cand);
         $('brushMode').classList.toggle('on', state.brushMode);
         var 图 = 当前物品();
         var chip = $('pickChip');
@@ -1528,12 +1613,12 @@
         $('brushHint').textContent = !图 && state.brushMode ? '先点一个物品开连放' : '';
     }
 
-    // Esc / 清空 / 载入配方：把两个开关和选中一起收掉，按钮不会亮着不动
+    // Esc / 清空 / 载入配方：把两个开关、候选小窗和选中一起收掉，按钮不会亮着不动
     function 关模式() {
-        state.altMode = false;
         state.brushMode = false;
         state.brush = null;
         state.选品 = null;
+        关候选();
         renderPicker();
         renderTools();
     }
@@ -1575,7 +1660,9 @@
         // 想换掉就 Shift 点那个图标只删它
         var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
         var 材料行 = kind === 'shapeless';
-        if ((追加 || 修理目标 || 材料行) && 格 && 格.items && 格.items.length) {
+        // 候选小窗开着的那一格：放进去也是“再加一种”，不换掉原来的
+        var 候选中 = !!(state.cand && state.cand.kind === kind && state.cand.index === index);
+        if ((追加 || 修理目标 || 材料行 || 候选中) && 格 && 格.items && 格.items.length) {
             if (格.items.indexOf(id) < 0) {
                 格.items.push(id);
             }
@@ -1605,8 +1692,8 @@
             return false;
         }
         var 连放中 = !!(state.brushMode && state.brush);
-        // Shift 现在是"删"的意思，追加一种只认候选开关，不再兼职
-        放物品(kind, index, id, state.altMode);
+        // 追加只认候选小窗：窗开着那一格就是“再加一种”
+        放物品(kind, index, id, false);
         if (!连放中) {
             state.选品 = null;
         }
@@ -1656,7 +1743,7 @@
         }
         焦点.区 = '格子';
         state.data.sel = { kind: sel.kind, index: sel.index };
-        assign(id, state.altMode);
+        assign(id, false);
         renderAll();
         renderTools();
         $('banner').textContent = '已放入 ' + 候选在哪(sel) + '：' + displayName(id);
@@ -1777,7 +1864,7 @@
     // 候选栏：上下挪选中的那一种
     function 挪候选(方向) {
         var sel = 候选目标();
-        if (!sel || $('candPanel').hidden) {
+        if (!sel || $('candPop').hidden) {
             return false;
         }
         var 行们 = document.querySelectorAll('#candList .cand-row');
@@ -1950,7 +2037,7 @@
         if (焦点.区 === '掉落') {
             return '格子';
         }
-        if (焦点.区 === '候选' && $('candPanel').hidden) {
+        if (焦点.区 === '候选' && $('candPop').hidden) {
             return '格子';
         }
         return 焦点.区;
@@ -2029,7 +2116,7 @@
             return;
         }
         selectTarget(命中.kind, 命中.index);
-        assign(id, state.altMode);
+        assign(id, false);
         renderTools();
         $('banner').textContent = '已放入：' + displayName(id);
     }
@@ -2826,23 +2913,35 @@
         // 换完类型方向键该管新的格子；原来若停在候选/掉落那边，会看着像按了没反应
         焦点.区 = '格子';
         delete $('name').dataset.loot;
-        $('name').value = state.data.name;
         if (state.data.mode === mode) {
+            $('name').value = state.data.name;
             renderAll();
             return;
         }
-        var old = state.data;
-        state.data = core.switchMode(old, mode);
-        // 无形状没有格子，材料行就是“放东西的地方”：空着也给一行，省得先点「加一项材料」
-        if (core.layoutOf(state.data.mode) === 'shapeless' && !state.data.shapeless.length) {
+        // 换类型 = 重新开一张干净的：上一份的物品、形状、配方纸、nbt 一律不带过来
+        // （以前会尽量挪过去，结果换完还留着上一台的格子，看着像没换）
+        state.data = core.createState(mode);
+        // 换了类型就不是原来那个文件了：覆盖指向的文件也一起清掉，免得盖错
+        state.source = null;
+        state.nameAuto = true;
+        state.选中项 = null;
+        关候选();
+        // 无形状没有格子，材料框就是“放东西的地方”：空着也给一行
+        if (core.layoutOf(mode) === 'shapeless' && !state.data.shapeless.length) {
             state.data.shapeless.push(null);
         }
+        $('name').value = state.data.name;
         renderAll();
+        $('banner').textContent = '换成了「' + core.MODES[mode].label + '」：格子清空了，重新放';
     }
 
     function selectTarget(kind, index) {
         // 换选别的格子时，之前单独选中的那一种物品就不算选中了
         state.选中项 = null;
+        // 候选小窗只认它自己那一格：点到别处就收掉，不会一直挂着
+        if (state.cand && (state.cand.kind !== kind || state.cand.index !== (index || 0))) {
+            关候选();
+        }
         state.data.sel = { kind: kind, index: index || 0 };
         renderAll();
     }
@@ -2901,7 +3000,8 @@
         });
 
         $('grid').addEventListener('click', function (event) {
-            var slot = event.target.closest('.slot');
+            // 修理台的目标是一整块框：点框里的空处 / 标题也算点目标（原来只有小图标吃点击）
+            var slot = event.target.closest('.slot[data-kind], .flat-sec[data-kind]');
             if (!slot) {
                 return;
             }
@@ -2955,7 +3055,7 @@
             selectTarget(kind, target);
         });
         $('grid').addEventListener('wheel', function (event) {
-            var slot = event.target.closest('.slot');
+            var slot = event.target.closest('.slot[data-kind], .flat-sec[data-kind]');
             if (!slot) {
                 return;
             }
@@ -3019,7 +3119,7 @@
         }, { passive: false });
 
         // 材料行同样滚轮调数量（原来那条操作栏上的 −1 / +1 按钮没了，滚轮和右键菜单顶上）
-        $('shapelessList').addEventListener('wheel', function (event) {
+        $('shapelessPanel').addEventListener('wheel', function (event) {
             var row = event.target.closest('.shapeless-row[data-index]');
             if (!row) {
                 return;
@@ -3029,14 +3129,26 @@
                 event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1);
         }, { passive: false });
 
-        $('shapelessList').addEventListener('click', function (event) {
-            var row = event.target.closest('.shapeless-row');
-            if (!row) {
+        // 整块材料框都认点：点行 = 那一项，点框里的空处 = 选中的那一项（跟修理台目标一个手劲）
+        $('shapelessPanel').addEventListener('click', function (event) {
+            var 加行 = event.target.closest('.shapeless-row.addrow');
+            if (加行) {
+                state.data.shapeless.push(null);
+                state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
+                renderAll();
+                $('banner').textContent = '加了一项材料';
                 return;
             }
+            var row = event.target.closest('.shapeless-row[data-index]');
+            var index = row ? parseInt(row.getAttribute('data-index'), 10) : NaN;
+            if (isNaN(index)) {
+                // 点在标题或框的空处：就当点选中的那一项
+                var 行号 = parseInt($('shapelessPanel').getAttribute('data-index'), 10);
+                index = isNaN(行号) ? 0 : 行号;
+                row = null;
+            }
             焦点.区 = '格子';
-            var index = parseInt(row.getAttribute('data-index'), 10);
-            var 图标 = event.target.closest('.row-icons i[data-alt]');
+            var 图标 = row ? event.target.closest('.row-icons i[data-alt]') : null;
             if (图标) {
                 var alt = parseInt(图标.getAttribute('data-alt'), 10);
                 var 格 = state.data.shapeless[index];
@@ -3057,11 +3169,20 @@
                 return;
             }
             if (要删点击(event)) {
-                // Shift+点这一行的空白处 = 整行删掉
-                state.data.shapeless.splice(index, 1);
-                state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
-                renderAll();
-                $('banner').textContent = '已删掉这一行材料';
+                if (row) {
+                    // Shift+点这一行的空白处 = 整行删掉
+                    state.data.shapeless.splice(index, 1);
+                    state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
+                    renderAll();
+                    $('banner').textContent = '已删掉这一行材料';
+                    return;
+                }
+                // Shift+点大框的空处 = 只清掉这一行里的物品，行还在
+                if (cellFilled('shapeless', index)) {
+                    clearTarget('shapeless', index);
+                    renderAll();
+                    $('banner').textContent = '已清空这一项材料';
+                }
                 return;
             }
             if (放置选品('shapeless', index, event)) {
@@ -3097,13 +3218,7 @@
             renderAdv(core.build(state.data).json);
         });
 
-        $('addShapeless').addEventListener('click', function () {
-            state.data.shapeless.push(null);
-            state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
-            renderAll();
-        });
-
-        // 候选那栏：点一行 = 选中它，× = 只删这一种，＋ = 把右边选中的物品加进来
+        // 候选小窗：点一行 = 选中它，× = 只删这一种，＋ = 把右边选中的物品加进来
         // × 走 pointerdown：按钮窄，按下和松开之间手一抖 click 就没了
         $('candList').addEventListener('pointerdown', function (event) {
             var 叉 = event.target.closest('[data-del]');
@@ -3186,7 +3301,7 @@
         });
 
         // 候选这块也是放物品的地方：从右边直接拖进来 = 加一种
-        var 候区 = $('candPanel');
+        var 候区 = $('candPop');
         function 加进候选(id) {
             var sel = 候选目标();
             if (!sel || !id) {
@@ -3426,9 +3541,22 @@
             event.dataTransfer.setData('text/plain', id);
             event.dataTransfer.effectAllowed = 'copy';
         });
+        // 右边这个「候选」按钮 = 给当前选中那一格打开候选小窗（右键那一格 →「候选…」一样）
         $('altMode').addEventListener('click', function () {
-            state.altMode = !state.altMode;
-            renderTools();
+            var sel = state.data.sel;
+            if (state.cand) {
+                关候选();
+                $('banner').textContent = '候选小窗收起来了';
+                return;
+            }
+            if (!sel || sel.kind === 'out') {
+                $('banner').textContent = '先点一个格子，再点「候选」';
+                return;
+            }
+            开候选(sel.kind, sel.index);
+        });
+        $('candClose').addEventListener('click', function () {
+            关候选();
         });
         $('brushMode').addEventListener('click', function () {
             state.brushMode = !state.brushMode;
@@ -3448,6 +3576,7 @@
 
         $('tabEdit').addEventListener('click', goEditTab);
         $('tabBrowse').addEventListener('click', function () {
+            关候选();
             $('viewEdit').hidden = true;
             $('viewBrowse').hidden = false;
             $('viewLoot').hidden = true;
@@ -3456,6 +3585,7 @@
             $('tabLoot').classList.remove('primary');
         });
         $('tabLoot').addEventListener('click', function () {
+            关候选();
             $('viewEdit').hidden = true;
             $('viewBrowse').hidden = true;
             $('viewLoot').hidden = false;
@@ -4355,8 +4485,11 @@
                 切json编辑(false);
                 updateJson();
             }
-            // Esc 也把候选 / 连放 / 选中一起收掉，开关不会亮着不动
-            if (state.选品 || state.altMode || state.brushMode) {
+            // Esc 也把连放 / 选中 / 候选小窗一起收掉，开关不会亮着不动
+            if (!$('candPop').hidden) {
+                关候选();
+            }
+            if (state.选品 || state.brushMode) {
                 关模式();
             }
         });
@@ -4410,7 +4543,7 @@
 
         // 从右边物品直接拖到左边：拖到哪个格子/材料行/掉落就放到哪儿
         开拖动放置('grid', function (el) {
-            var slot = el.closest('.slot');
+            var slot = el.closest('.slot[data-kind], .flat-sec[data-kind]');
             if (!slot) {
                 return null;
             }
@@ -4432,13 +4565,18 @@
         开拖动放置('centerSlot', function (el) {
             return el.closest('.slot') ? { kind: 'center', index: 0 } : null;
         });
-        开拖动放置('shapelessList', function (el) {
-            var row = el.closest('.shapeless-row');
-            if (!row) {
+        开拖动放置('shapelessPanel', function (el) {
+            var row = el.closest('.shapeless-row[data-index]');
+            if (row) {
+                var 行号 = parseInt(row.getAttribute('data-index'), 10);
+                return isNaN(行号) ? null : { kind: 'shapeless', index: 行号 };
+            }
+            if (!el.closest('#shapelessPanel') || el.closest('.addrow')) {
                 return null;
             }
-            var index = parseInt(row.getAttribute('data-index'), 10);
-            return isNaN(index) ? null : { kind: 'shapeless', index: index };
+            // 拖到大框的空处：放进选中的那一项
+            var 当前 = parseInt($('shapelessPanel').getAttribute('data-index'), 10);
+            return { kind: 'shapeless', index: isNaN(当前) ? 0 : 当前 };
         });
         开拖动放置('lootPools', function (el) {
             var row = el.closest('.loot-row');
@@ -5991,7 +6129,7 @@
             return { 来源: '候选', kind: 候目.kind, index: 候目.index, alt: 候号,
                 id: 候id || '', 名: displayName(候id), label: displayName(候id) };
         }
-        var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind]');
+        var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind], .flat-sec[data-kind]');
         if (slot) {
             var kind = slot.getAttribute('data-kind');
             var raw = slot.getAttribute('data-index');
@@ -6080,6 +6218,9 @@
             state.lootSel = { pool: 目.pool, entry: 目.entry };
             renderLootEdit();
         } else if (目.来源 === '格子' || 目.来源 === '候选') {
+            if (state.cand && (state.cand.kind !== 目.kind || state.cand.index !== 目.index)) {
+                关候选();
+            }
             state.选中项 = 目.alt === null || 目.alt === undefined ? null
                 : { kind: 目.kind, index: 目.index, alt: 目.alt };
             state.data.sel = { kind: 目.kind, index: 目.index };
@@ -6102,7 +6243,10 @@
         $('menuSep1').hidden = !有物品 && !state.剪贴;
         $('menuSep2').hidden = !有物品;
         $('menuBrushMark').textContent = state.brushMode ? '✓' : '';
-        $('menuAltMark').textContent = state.altMode ? '✓' : '';
+        $('menuAltMark').textContent = '';
+        // 「候选…」只对格子 / 材料行有意义（产物只有一件）
+        $('menuAlt').hidden = 目.来源 === '列表' || 目.来源 === '预览' ||
+            目.kind === 'out' || !目.kind;
         var 数 = 有物品 ? 当前数量(目) : null;
         $('menuCountRow').hidden = !数;
         if (数) {
@@ -6372,12 +6516,16 @@
         关闭菜单();
     }
 
+    // 右键 →「候选…」：弹出这一格的候选小窗（窗里再加、再删、填 nbt）
     function 菜单开候选() {
-        state.altMode = !state.altMode;
-        renderTools();
-        $('banner').textContent = state.altMode
-            ? '候选开着：放进去的是“任意一种”材料' : '候选关掉了';
+        var 目 = 菜单.目标;
+        var 点 = 菜单坐标();
         关闭菜单();
+        if (!目 || 目.来源 !== '格子' || 目.kind === 'out') {
+            $('banner').textContent = '只有格子 / 材料行才有候选，产物只有一件';
+            return;
+        }
+        开候选(目.kind, 目.index, 点.x, 点.y);
     }
 
     function 菜单坐标() {
@@ -6901,8 +7049,9 @@
     }
 
     function nudgeCount(kind, index, delta, step) {
-        // 原版无形状没有数量这回事（要多个就再加一行），滚轮别去动它
-        if (kind === 'shapeless' && !core.isWorkbench(state.data.mode)) {
+        // 原版无形状没有数量这回事（要多个就再加一行）；工匠台和修理台的材料才有份数
+        if (kind === 'shapeless' && !core.isWorkbench(state.data.mode) &&
+            core.layoutOf(state.data.mode) !== 'repair') {
             return;
         }
         if (kind === 'center') {

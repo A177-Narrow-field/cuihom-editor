@@ -376,7 +376,7 @@
         var repair = state.repair || {};
         var targets = repairTargets(state);
         if (!targets.length) {
-            warnings.push('还没有选要修的东西：点「目标」格子放物品，或者在下面填目标标签');
+            warnings.push('还没有选要修的东西：点「目标 · 要修的东西」那块放物品，或者在下面填目标标签');
         } else{
             // 没 nbt 的还是原来的字符串写法，别把老配方写成对象
             var 目标 = targets.map(function (key) {
@@ -401,7 +401,7 @@
             materials.push(一件);
         }
         if (!materials.length) {
-            warnings.push('还没有加材料：点「加一项材料」，再点右边的物品');
+            warnings.push('还没有加材料：点下面「材料」那一块里的「＋」，再点右边的物品');
         }
         json.materials = materials;
 

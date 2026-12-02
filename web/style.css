@@ -857,6 +857,14 @@ input[type="number"] { width: 64px; }
 
 .toolbar .pushRight { margin-left: auto; }
 
+/* 保存 / 清空永远贴在一起，别再被挤成上下两排 */
+.toolbar .toolbar-end {
+    margin-left: auto;
+    display: flex;
+    gap: 8px;
+    flex: none;
+}
+
 /* 类型下拉里战利品那几项名字长，限一下宽度，别把文件名和「清空」挤到下一行 */
 #mode { max-width: 240px; }
 
@@ -877,10 +885,24 @@ input[type="number"] { width: 64px; }
 .left-warn ul { margin: 0; padding-left: 16px; }
 .left-warn li { margin: 0; }
 
-/* 候选：选中那一格里全部物品，逐行可删、可加 */
-.cand-head { display: flex; align-items: center; gap: 8px; }
-.cand-head h2 { margin: 0; flex: 1; }
-.cand-head button.mini { flex: none; }
+/* 候选小窗：右键那一格 →「候选…」才弹出来，贴在那一格旁边 */
+.cand-pop {
+    position: fixed;
+    z-index: 59;
+    width: 380px;
+    max-width: calc(100vw - 24px);
+    padding: 8px;
+    background: var(--panel-2);
+    border: 1px solid #3a4254;
+    border-radius: 8px;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, .55);
+    font-size: 12px;
+}
+.cand-pop .cand-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.cand-pop .cand-title { color: #fff; font-weight: 600; }
+.cand-pop .cand-title #candWhere { color: var(--dim); font-weight: 400; }
+.cand-pop .cand-head button.mini { flex: none; }
+.cand-pop .hint { margin-top: 6px; }
 .cand-list {
     display: flex;
     flex-direction: column;
@@ -956,21 +978,42 @@ input[type="number"] { width: 64px; }
 
 .chip button:hover { color: var(--bad); }
 
-.shapeless-list { display: flex; flex-direction: column; gap: 6px; }
+.shapeless-list { display: flex; flex-direction: column; gap: 2px; }
 
+/* 材料也是“一大块框，里面一行一项”：整块能点，行本身不再套一层边框 */
 .shapeless-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 4px 6px;
-    border: 1px solid var(--line);
+    padding: 5px 6px;
+    border: 1px solid transparent;
     border-radius: 6px;
-    background: #191d26;
     cursor: pointer;
 }
 
-.shapeless-row.sel { border-color: var(--accent); }
+.shapeless-row:hover { background: #1a202b; }
+.shapeless-row.sel { border-color: #3b5a86; background: #1b2534; }
+.shapeless-row .row-no {
+    width: 14px;
+    flex: none;
+    color: var(--dim);
+    font-size: 11px;
+    text-align: right;
+}
 .shapeless-row img { width: 26px; height: 26px; image-rendering: pixelated; }
+.shapeless-row.addrow { color: var(--dim); }
+.shapeless-row.addrow:hover { color: var(--text); }
+.shapeless-row .addcell {
+    width: 26px;
+    height: 26px;
+    border: 1px dashed #3a4252;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    line-height: 1;
+}
 
 /* 战利品列表：一行一个，id 太长就省略号，别把右边的小字挤成竖条 */
 #lootList .recipe-row { align-items: center; }
@@ -1562,6 +1605,9 @@ pre.json { min-height: 120px; flex: 1; }
 .grid.flat {
     display: block;
     padding: 10px 12px;
+    /* 烹饪 / 锻造 / 修理台左边没有格子占位，整块铺开；不然「目标」那个大框会缩成一小条 */
+    flex: 1 1 auto;
+    min-width: 320px;
 }
 
 .slot-row {
@@ -1710,10 +1756,22 @@ pre.json { min-height: 120px; flex: 1; }
 /* 材料行：图标靠左，数量靠右 */
 .shapeless-row .hint { margin-left: auto; }
 
-/* 修理台：目标一块、材料一块，中间留空加虚线，别混成一片 */
-.grid.target-grid {
+/* 修理台目标 / 无形状材料：一整块能点的框，格子里一格一个物品；
+   点大框的空处 = 点里面那一格（不用非点到小图标上不可） */
+.flat-sec {
+    border: 1px solid #3f5233;
     background: #14180f;
-    border-color: #3f5233;
+    border-radius: 8px;
+    padding: 8px 10px;
+}
+.flat-sec.sel {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px rgba(106, 169, 240, .22) inset;
+}
+.grid.target-grid {
+    background: none;
+    border: none;
+    padding: 0;
 }
 .target-grid .slot { width: 52px; height: 52px; }
 .target-grid .slot img { width: 38px; height: 38px; }
