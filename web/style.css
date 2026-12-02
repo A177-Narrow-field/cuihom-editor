@@ -149,39 +149,11 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 .loot-pool-head label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
 .loot-pool-head input { width: 58px; }
 
-/* 整栏 json 收起来：收到右边只留一条竖把手 */
+/* 整栏 json 收起来：顶上那个 JSON 按钮开 / 关 */
 #jsonCol.collapsed { display: none; }
-.json-handle {
-    position: fixed;
-    right: 0;
-    top: 42%;
-    z-index: 40;
-    padding: 10px 3px;
-    writing-mode: vertical-rl;
-    letter-spacing: 2px;
-    font-size: 11px;
-    font-weight: 600;
-    color: #cfd8e6;
-    background: #1b2130;
-    border: 1px solid var(--line);
-    border-right: none;
-    border-radius: 6px 0 0 6px;
-    cursor: pointer;
-}
-.json-handle:hover { color: var(--accent); border-color: var(--accent); }
+#jsonShow.on { border-color: var(--accent); color: #fff; }
 
 .jsonTitle { color: #cfd8e6; font-size: 13px; font-weight: 600; }
-
-/* 修理台：材料并进参数面板里，别再单独一块框 */
-#repairPanel #shapelessPanel {
-    border: none;
-    background: none;
-    box-shadow: none;
-    padding: 6px 0 0;
-    margin: 6px 0 0;
-    border-top: 1px dashed #333a4a;
-    border-radius: 0;
-}
 
 /* json 面板頂上那行：折叠按钮 + 编写 / 复制 */
 .jsonHead {

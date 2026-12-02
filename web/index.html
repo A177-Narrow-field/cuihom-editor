@@ -15,6 +15,7 @@
     <button id="tabBrowse">配方库</button>
     <button id="tabLoot">战利品库</button>
     <button id="reload">重新扫描</button>
+    <button id="jsonShow" title="展开 / 收起右边那栏 json">JSON</button>
     <button id="uninstall" class="danger" title="卸掉这个程序（会先确认，再按住 3 秒）" hidden>卸载</button>
     <span class="verbox">
         <span class="ver" id="ver"></span>
@@ -57,7 +58,6 @@
 </div>
 
 <section id="viewEdit" class="view">
-    <button id="jsonShow" class="json-handle" type="button" hidden title="展开 json 栏">JSON</button>
     <div class="col">
         <div class="panel">
             <div class="toolbar">
@@ -109,7 +109,6 @@
         </div>
 
         <div id="leftWarn" class="left-warn" hidden></div>
-        <div id="shapelessHome"></div>
 
         <div class="panel" id="shapelessPanel" hidden>
             <h2 id="shapelessTitle">材料</h2>
@@ -205,7 +204,7 @@
                 <li>格子里有东西时可以直接拖着换位置：拖到空格就挪过去，拖到有东西的格子就对调；格子、中心格、材料行、产物之间都能互相拖（一格有好几种候选时挪不进产物，先删到只剩一种）；松手落在格子缝里也算最近的那一格，不会丢东西；只有真拖出左边这块编辑区才当“丢掉这一格”</li>
                 <li>按住 Shift 点右边的物品 = 不用先选中，直接放进左边选中的那一格（没选格子就找第一个空位）；Shift+点已经放好的物品/掉落 = 直接删掉它，不用先右键再按住删</li>
                 <li>数量的两个办法：滚轮直接调（Shift+滚轮一次十个），或者右键菜单里填数字</li>
-                <li>无形状不用格子：材料一行一项（切换过去会先给一行空的），工匠台的中心格在右边；一行就是一个框，里面能放好几种（其中任意一种）；要再加一种就用右键菜单 / 候选面板</li>
+                <li>无形状不用格子：材料一行一项（切换过去会先给一行空的），工匠台的中心格在右边；一行就是一个框，里面能放好几种（其中任意一种）：把物品拖进去、或者按着 Shift 点右边物品就再添一种；Shift 点框里某个图标 = 只删那一种</li>
                 <li>手动从 GitHub 下的安装包可以不放桌面：直接把它拖进这个窗口，按住 1.5 秒就静默覆盖安装</li>
                 <li>「修理台 · 修复规则」：目标格子放要修的东西（或填目标标签），材料在「材料」里一行一项；下面几个数字定每份修多少、几级台子、每份经验</li>
                 <li>修理台目标：右边选好物品、点目标框就放进去；要加“其中任意一种”就用「候选」那个「＋ 加一种」，或者开着候选模式放。点框里某个物品就是单独选中它，Shift 点它只删它一个</li>

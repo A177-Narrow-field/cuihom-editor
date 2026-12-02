@@ -420,28 +420,8 @@
         $('repairTag').value = repair.tag || '';
     }
 
-    // 材料那一块摆哪：无形状摆在板子下面；修理台并进「参数」面板里，不单独占一块
-    function 摆材料面板() {
-        var 面板 = $('shapelessPanel');
-        var 家 = $('shapelessHome');
-        if (!面板 || !家) {
-            return;
-        }
-        if (core.layoutOf(state.data.mode) === 'repair') {
-            var 修理 = $('repairPanel');
-            if (修理 && 面板.parentNode !== 修理) {
-                修理.appendChild(面板);
-            }
-            return;
-        }
-        if (面板.parentNode !== 家.parentNode || 面板.previousSibling !== 家) {
-            家.parentNode.insertBefore(面板, 家.nextSibling);
-        }
-    }
-
     function renderShapeless() {
         var layout = core.layoutOf(state.data.mode);
-        摆材料面板();
         // 修理台的材料也是一行一项，跟无形状共用这套列表
         var rows_needed = layout === 'shapeless' || layout === 'repair';
         $('shapelessPanel').hidden = !rows_needed;
@@ -458,17 +438,23 @@
             var chosen = state.data.sel.kind === 'shapeless' && state.data.sel.index === index;
             var items = cell && cell.items ? cell.items : [];
             var icons = items.length
-                ? '<span class="row-icons">' + items.slice(0, 8).map(function (id) {
-                    return '<i title="' + esc(displayName(id)) + '">' + iconMark(id) + '</i>';
+                ? '<span class="row-icons">' + items.slice(0, 8).map(function (id, 号) {
+                    return '<i data-alt="' + 号 + '" title="' + esc(displayName(id)) +
+                        '（Shift 点它只删这一种）">' + iconMark(id) + '</i>';
                 }).join('') + '</span>'
                 : '<span class="row-icons empty"></span>';
             var names = items.length ? items.map(displayName).join(' / ') : '空（点这里放物品）';
+            // 原版无形状没有“数量”这回事（要多个就再来一行）；工匠台和修理台才显示 ×N
+            var 数量 = cell ? Math.max(1, cell.count || 1) : 1;
+            var 显示数 = layout === 'repair' || core.isWorkbench(state.data.mode) || 数量 > 1;
+            var 尾 = 显示数
+                ? '×' + 数量
+                : (items.length ? items.length + ' 种' : '空');
             return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
                 (items.length ? ' draggable="true"' : '') +
                 '" title="' + esc(names) + '"' +
                 ' data-kind="shapeless" data-index="' + index + '">' + icons +
-                '<span class="hint">' + (items.length ? '×' + (cell ? cell.count : 1) : '空') +
-                '</span></div>';
+                '<span class="hint">' + 尾 + '</span></div>';
         }).join('');
         $('shapelessList').innerHTML = rows || '<div class="hint">还没有材料，点下面加一项</div>';
     }
@@ -946,14 +932,17 @@
     // 平时只读；点「编写」换成文本框，改完点「应用」按这段 json 把界面重画一遍
     var 状态json = { 在编: false };
 
-    // 整栏收起来（缩到右边），右边留一条竖把手「JSON」点开
+    // 整栏收起来：顶上那个「JSON」按钮开 / 关
     function 开json栏(开) {
         var 栏 = $('jsonCol');
         if (!栏) {
             return;
         }
         栏.classList.toggle('collapsed', !开);
-        $('jsonShow').hidden = !!开;
+        var 钮 = $('jsonShow');
+        if (钮) {
+            钮.classList.toggle('on', !!开);
+        }
         // 网格是按 3 列写死的，收起来时得把列数也改掉，右边空出来的位置才会给物品栏
         var 页 = $('viewEdit');
         if (页) {
@@ -1582,9 +1571,11 @@
             return true;
         }
         var 格 = cellAt(kind, index);
-        // 修理台的目标：点物品永远是“再加一种”，不覆盖已经有的，要删就 Shift 点它
+        // 修理台的目标、材料行（一行一项那种）：点物品是“再加一种”，不覆盖已经有的；
+        // 想换掉就 Shift 点那个图标只删它
         var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
-        if ((追加 || 修理目标) && 格 && 格.items && 格.items.length) {
+        var 材料行 = kind === 'shapeless';
+        if ((追加 || 修理目标 || 材料行) && 格 && 格.items && 格.items.length) {
             if (格.items.indexOf(id) < 0) {
                 格.items.push(id);
             }
@@ -3045,8 +3036,28 @@
             }
             焦点.区 = '格子';
             var index = parseInt(row.getAttribute('data-index'), 10);
+            var 图标 = event.target.closest('.row-icons i[data-alt]');
+            if (图标) {
+                var alt = parseInt(图标.getAttribute('data-alt'), 10);
+                var 格 = state.data.shapeless[index];
+                if (要删点击(event)) {
+                    // Shift 点某个图标 = 只删这一种（和修理台目标一样）
+                    if (格 && 格.items && 格.items[alt]) {
+                        var 名 = displayName(格.items[alt]);
+                        格.items.splice(alt, 1);
+                        if (!格.items.length) {
+                            state.data.shapeless[index] = null;
+                        }
+                        renderAll();
+                        $('banner').textContent = '已删掉：' + 名;
+                    }
+                    return;
+                }
+                选物品项('shapeless', index, alt);
+                return;
+            }
             if (要删点击(event)) {
-                // 无序材料是列表，Shift+点直接把这一项删掉
+                // Shift+点这一行的空白处 = 整行删掉
                 state.data.shapeless.splice(index, 1);
                 state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
                 renderAll();
@@ -4133,9 +4144,15 @@
             updateJson();
         });
 
-        // JSON 栏：默认收在右边，点右边那条竖的「JSON」展开，栏里点「收起 ›」收回去
+        // JSON 栏：默认收着，顶上的「JSON」按钮开 / 关（在别的页签点它先回编辑页）
         $('jsonShow').addEventListener('click', function () {
-            开json栏(true);
+            var 开着 = !$('jsonCol').classList.contains('collapsed');
+            if (!开着) {
+                goEditTab();
+                开json栏(true);
+            } else {
+                开json栏(false);
+            }
         });
         $('jsonHide').addEventListener('click', function () {
             开json栏(false);
@@ -6884,6 +6901,10 @@
     }
 
     function nudgeCount(kind, index, delta, step) {
+        // 原版无形状没有数量这回事（要多个就再加一行），滚轮别去动它
+        if (kind === 'shapeless' && !core.isWorkbench(state.data.mode)) {
+            return;
+        }
         if (kind === 'center') {
             nudgeCenter(delta, step);
             return;
