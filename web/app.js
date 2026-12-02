@@ -34,8 +34,6 @@
         剪贴: null,
         source: null,
         nameAuto: true,
-        pendingSave: null,
-        pendingRel: '',
         updateUrl: '',
         updateLatest: '',
         // 编辑页签里现在编的是战利品表还是配方；战利品表不动 state.data，
@@ -932,8 +930,14 @@
     // 平时只读；点「编写」换成文本框，改完点「应用」按这段 json 把界面重画一遍
     var 状态json = { 在编: false };
 
+    function 开json(开) {
+        $('jsonBody').hidden = !开;
+        $('jsonToggle').textContent = (开 ? '▾' : '▸') + ' 生成的 json';
+    }
+
     function 切json编辑(开) {
         状态json.在编 = !!开;
+        开json(true);
         $('jsonOut').hidden = 状态json.在编;
         $('jsonEditBox').hidden = !状态json.在编;
         $('jsonEdit').textContent = 状态json.在编 ? '应用' : '编写';
@@ -1070,8 +1074,13 @@
             : '';
         $('ver').dataset.clickable = info.version ? '1' : '';
         $('checkUpdate').hidden = !info.version;
-        // 只有装出来的版本才有卸载程序（unins000.exe），源码运行不显示
-        $('uninstall').hidden = !info.installed;
+        // 卸载按钮一直显示：真装过的走安装包的卸载程序，免安装版（自己拷出来的文件夹）
+        // 点开会说明「直接删文件夹」，免得像现在这样连按钮都找不到
+        state.installed = !!info.installed;
+        $('uninstall').hidden = false;
+        $('uninstall').title = state.installed
+            ? '卸掉这个程序（会先确认，再按住 3 秒）'
+            : '这份是免安装版：点开看怎么删掉';
         var version = info.vanilla_version || '';
         $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
         $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
@@ -1167,7 +1176,6 @@
             var lootPayload = 战利品payload();
             if (rel) {
                 lootPayload.rel = rel;
-                lootPayload.overwrite = true;
             }
             return lootPayload;
         }
@@ -1188,20 +1196,18 @@
         return /\.(jar|zip)$/i.test(String(root || ''));
     }
 
+    // 保存 / 清空两个按钮没有单独的「覆盖 / 删除文件」了：都靠按住 Shift 变出来，
+    // 这里只把当前这条有没有文件写进提示里
     function renderSaveButtons() {
-        var 有文件 = isLootMode() ? !!lootEdit.rel : !!(state.source && state.source.rel);
-        var 只读 = isLootMode() ? 来自jar(lootEdit.root) : !!(state.source && 来自jar(state.source.root));
-        $('deleteFile').hidden = !有文件 || 只读;
-        if (isLootMode()) {
-            $('overwrite').hidden = !lootEdit.rel || 只读;
-            $('overwrite').textContent = lootEdit.rel
-                ? '覆盖 ' + lootEdit.rel.split('/').pop() : '覆盖原文件';
-            return;
-        }
-        var source = state.source;
-        $('overwrite').hidden = !(source && source.rel) || 只读;
-        $('overwrite').textContent = source && source.rel
-            ? '覆盖 ' + source.rel.split('/').pop() : '覆盖原配方';
+        var rel = isLootMode() ? (lootEdit.rel || '')
+            : ((state.source && state.source.rel) || '');
+        var 只读 = isLootMode() ? 来自jar(lootEdit.root)
+            : !!(state.source && 来自jar(state.source.root));
+        var 存 = rel ? '按住 0.5 秒保存到 ' + rel.split('/').pop() : '按住 0.5 秒保存到工作区';
+        $('save').title = 存 + '；按着 Shift 按住 1 秒 = 覆盖原文件';
+        $('reset').title = (rel && !只读)
+            ? '按住 0.5 秒清空；按着 Shift 按住 1 秒 = 连文件一起删掉'
+            : '按住 0.5 秒清空';
     }
 
     // 删除按钮要删的是哪个文件：编辑页里当前绑定在工作区上的那个
@@ -1217,10 +1223,7 @@
     }
 
     function 执行删除(目标) {
-        $('quitText').textContent = '正在删除…';
-        $('holdBox').hidden = true;
         postJson('/api/delete', 目标).then(function (result) {
-            $('quitModal').hidden = true;
             if (result.status === 200 && result.data.ok) {
                 $('banner').textContent = '已删除文件：' + result.data.rel + '（连文件一起删了）';
                 if (isLootMode()) {
@@ -1240,19 +1243,31 @@
             $('banner').textContent = '删除失败：' +
                 ((result.data && result.data.error) || result.status);
         }).catch(function (error) {
-            $('quitModal').hidden = true;
             $('banner').textContent = '删除失败：' + error.message;
         });
     }
 
-    // 「保存」= 弹系统另存为框；默认位置就是工作区里算好的那个路径
+    // 保存：位置就是工作区里算好的那个；重名自动换个名字（加数字），要盖掉得按 Shift。
+    // jar 里的表本身写不了，这种时候还是弹「另存为」让你挑个数据包放。
+    function 保存现在(覆盖) {
+        var root = isLootMode() ? (lootEdit.root || '')
+            : ((state.source && state.source.root) || '');
+        if (来自jar(root)) {
+            另存为();
+            return;
+        }
+        var payload = savePayload('');
+        payload.rel = isLootMode() ? (lootEdit.rel || '')
+            : ((state.source && state.source.rel) || '');
+        payload.overwrite = !!覆盖;
+        doSave(payload, !!覆盖, false);
+    }
+
+    // 另存为：系统对话框挑位置（只读的 jar 工作区、或者想单独放一个文件夹时用）
     function 另存为() {
         var payload = savePayload('');
-        if (isLootMode()) {
-            payload.rel = lootEdit.rel || '';
-        } else {
-            payload.rel = (state.source && state.source.rel) || '';
-        }
+        payload.rel = isLootMode() ? (lootEdit.rel || '')
+            : ((state.source && state.source.rel) || '');
         postJson('/api/save-as', payload).then(function (result) {
             var 数据 = result.data || {};
             if (result.status === 200 && 数据.ok) {
@@ -1288,7 +1303,21 @@
         });
     }
 
-    function doSave(payload) {
+    // Shift + 清空 = 把工作区里的这个文件一起删掉（没有文件就什么都不做，只提示）
+    function 删除当前文件() {
+        var 目标 = 删除目标();
+        if (!目标.rel) {
+            $('banner').textContent = '这一条还没存过文件，没有东西可删';
+            return;
+        }
+        if (来自jar(目标.root)) {
+            $('banner').textContent = 'jar 里的是只读的，删不了；想改就按「保存」另存到数据包';
+            return;
+        }
+        执行删除(目标);
+    }
+
+    function doSave(payload, 覆盖, 换过名) {
         postJson('/api/save', payload).then(function (result) {
             if (result.status === 200 && result.data.ok) {
                 $('banner').textContent = '已保存：' + result.data.rel;
@@ -1314,12 +1343,15 @@
                 return;
             }
             if (result.status === 409 && result.data.exists) {
-                state.pendingSave = payload;
-                state.pendingRel = result.data.rel;
-                $('modalText').textContent = (result.data.rel || '') +
-                    '\n这个文件已经存在，要覆盖它，还是名字后面加个数字另存？';
-                $('modal').hidden = false;
-                return;
+                if (覆盖) {
+                    $('banner').textContent = '覆盖失败：' + (result.data.error || '这个文件不让覆盖');
+                    return;
+                }
+                if (!换过名) {
+                    payload.auto_suffix = true;
+                    doSave(payload, false, true);
+                    return;
+                }
             }
             $('banner').textContent = '保存失败：' + (result.data.error || result.status);
         }).catch(function (error) {
@@ -1327,35 +1359,6 @@
         });
     }
 
-    function closeModal() {
-        $('modal').hidden = true;
-        state.pendingSave = null;
-        state.pendingRel = '';
-    }
-
-    function confirmOverwrite() {
-        var payload = state.pendingSave;
-        if (!payload) {
-            closeModal();
-            return;
-        }
-        payload.rel = state.pendingRel || payload.rel;
-        payload.overwrite = true;
-        closeModal();
-        doSave(payload);
-    }
-
-    function confirmNumbered() {
-        var payload = state.pendingSave;
-        if (!payload) {
-            closeModal();
-            return;
-        }
-        payload.rel = state.pendingRel || payload.rel;
-        payload.auto_suffix = true;
-        closeModal();
-        doSave(payload);
-    }
 
     function renderAll() {
         var looty = isLootMode();
@@ -4129,81 +4132,101 @@
             updateJson();
         });
 
-        // 保存 = 弹「另存为」，位置自己挑（默认落在工作区算好的那个路径，回车就是老习惯）
-        $('save').addEventListener('click', 另存为);
-        // 删除：点一下只弹确认，按住 1 秒才真的连同文件删掉
-        $('deleteFile').addEventListener('click', function () {
-            var 目标 = 删除目标();
-            if (!目标.rel) {
-                return;
-            }
-            按住确认('删除这个文件？',
-                '会把工作区里的 ' + 目标.rel + ' 删掉——文件一起没了，不是只从界面上移除。\n' +
-                '删掉以后想回来只能去 git 或回收站找。\n\n按住下面的按钮 1 秒才真删。',
-                1000, function () { 执行删除(目标); });
+        // JSON 面板：默认收着，点标题展开
+        $('jsonToggle').addEventListener('click', function () {
+            开json($('jsonBody').hidden);
         });
-        $('overwrite').addEventListener('click', function () {
-            if (isLootMode()) {
-                if (!lootEdit.rel) {
-                    return;
-                }
-                // 和配方一样先确认一次，别一点就盖掉
-                state.pendingSave = savePayload(lootEdit.rel);
-                state.pendingRel = lootEdit.rel;
-                $('modalText').textContent = lootEdit.rel + '\n确认覆盖这个文件吗？';
-                $('modal').hidden = false;
-                return;
+
+        // —— 两个「按住才做」的按钮 ——
+        // 正常按住 0.5 秒；按着 Shift 时字变成 覆盖 / 删除，要按住 1 秒
+        var 按住Shift = false;
+        function 刷按钮字() {
+            $('saveLabel').textContent = 按住Shift ? '覆盖' : '保存';
+            $('resetLabel').textContent = 按住Shift ? '删除' : '清空';
+            $('save').classList.toggle('danger', 按住Shift);
+            $('save').classList.toggle('primary', !按住Shift);
+        }
+        document.addEventListener('keydown', function (event) {
+            if (event.key === 'Shift' && !按住Shift) {
+                按住Shift = true;
+                刷按钮字();
             }
-            if (!state.source || !state.source.rel) {
-                return;
+        }, true);
+        document.addEventListener('keyup', function (event) {
+            if (event.key === 'Shift' && 按住Shift) {
+                按住Shift = false;
+                刷按钮字();
             }
-            state.pendingSave = savePayload(state.source.rel);
-            state.pendingRel = state.source.rel;
-            $('modalText').textContent = state.source.rel + '\n确认覆盖这个文件吗？';
-            $('modal').hidden = false;
-        });
-        $('modalOverwrite').addEventListener('click', confirmOverwrite);
-        $('modalNumber').addEventListener('click', confirmNumbered);
-        $('modalCancel').addEventListener('click', closeModal);
-        $('modal').addEventListener('click', function (event) {
-            if (event.target === this) {
-                closeModal();
+        }, true);
+        window.addEventListener('blur', function () {
+            if (按住Shift) {
+                按住Shift = false;
+                刷按钮字();
             }
         });
 
-        $('copy').addEventListener('click', function () {
-            copyText($('jsonOut').textContent);
+        function 按住才做(按钮, 取毫秒, 做) {
+            var 定时 = 0;
+            function 收手() {
+                clearTimeout(定时);
+                定时 = 0;
+                var fill = 按钮.querySelector('.holdfill');
+                if (fill) {
+                    fill.style.transition = 'none';
+                    fill.style.width = '0%';
+                }
+            }
+            function 开始(event) {
+                if (event.button !== 0) {
+                    return;
+                }
+                event.preventDefault();
+                收手();
+                var 毫秒 = 取毫秒(event);
+                var fill = 按钮.querySelector('.holdfill');
+                if (fill) {
+                    fill.style.transition = 'none';
+                    fill.style.width = '0%';
+                    void fill.offsetWidth;
+                    fill.style.transition = 'width ' + 毫秒 + 'ms linear';
+                    fill.style.width = '100%';
+                }
+                定时 = setTimeout(function () {
+                    定时 = 0;
+                    收手();
+                    做(event);
+                }, 毫秒);
+            }
+            按钮.addEventListener('pointerdown', 开始);
+            按钮.addEventListener('pointerup', 收手);
+            按钮.addEventListener('pointerleave', 收手);
+            window.addEventListener('pointerup', 收手);
+            window.addEventListener('pointercancel', 收手);
+            // 键盘回车/空格点出来的没有 pointerdown，直接做
+            按钮.addEventListener('click', function (event) {
+                if (event.detail === 0) {
+                    做(event);
+                }
+            });
+        }
+
+        按住才做($('save'), function (event) { return event.shiftKey ? 1000 : 500; }, function (event) {
+            保存现在(!!event.shiftKey);
         });
-        // 编写：换成文本框自己改 json；应用 = 按这段 json 重画界面
-        $('jsonEdit').addEventListener('click', function () {
-            if (状态json.在编) {
-                应用json();
+        按住才做($('reset'), function (event) { return event.shiftKey ? 1000 : 500; }, function (event) {
+            if (event.shiftKey) {
+                删除当前文件();
             } else {
-                切json编辑(true);
+                清空真做();
             }
         });
-        $('jsonCancel').addEventListener('click', function () {
-            切json编辑(false);
-            updateJson();
-        });
-        // 清空：按住 1 秒才动手（清空整条配方很容易手滑）；Shift 点一下就直接清
-        var 清空按 = { 定时: 0, 摁着: false, 抬手: false };
-        function 清空收手() {
-            // 不管这一下是松手、取消还是已经清完了，进度条都收回 0：
-            // 以前清完以后条子停在满格，得再点一下才消失
-            clearTimeout(清空按.定时);
-            清空按.定时 = 0;
-            清空按.摁着 = false;
-            var fill = $('resetFill');
-            fill.style.transition = 'none';
-            fill.style.width = '0%';
-        }
+
+        // 清空：把这一条恢复成空白（不动工作区里的文件；要删文件按 Shift 按住 1 秒）
         function 清空真做() {
             var mode = state.data.mode;
             if (状态json.在编) {
                 切json编辑(false);
             }
-            清空收手();
             state.选中项 = null;
             进度.覆盖 = false;
             进度.已有 = false;
@@ -4225,41 +4248,6 @@
             renderAll();
             $('banner').textContent = '已清空这条配方';
         }
-        $('reset').addEventListener('pointerdown', function (event) {
-            if (event.button !== 0) {
-                return;
-            }
-            event.preventDefault();
-            // Shift+点 = “立刻清”，跟别处 Shift 点删一个意思
-            if (event.shiftKey) {
-                清空按.抬手 = true;
-                清空真做();
-                return;
-            }
-            清空按.摁着 = true;
-            var fill = $('resetFill');
-            fill.style.transition = 'none';
-            fill.style.width = '0%';
-            void fill.offsetWidth;
-            fill.style.transition = 'width 1s linear';
-            fill.style.width = '100%';
-            清空按.定时 = setTimeout(function () {
-                清空按.定时 = 0;
-                清空真做();     // 清空真做 里的 清空收手 会把进度条收回 0
-            }, 1000);
-        });
-        $('reset').addEventListener('click', function (event) {
-            // pointerdown 已经做过的那一下别再补一次
-            if (清空按.抬手) {
-                清空按.抬手 = false;
-                return;
-            }
-            if (event.detail === 0) {
-                清空真做();   // 键盘回车是 click 没有 pointerdown
-            }
-        });
-        window.addEventListener('pointerup', 清空收手);
-        window.addEventListener('pointercancel', 清空收手);
 
         // 点版本号手动检查更新；有新版本时下面会出现提示条
         $('ver').addEventListener('click', function () {
@@ -4612,17 +4600,9 @@
             var 名 = 类型标签(row);
             有[名] = (有[名] || 0) + 1;
         });
+        // 就跟配方库一样只留三个大类；考古 / 箱子 / 实体 … 是「原版」里面的分组，
+        // 点开原版以后按类型分段列（原来做成顶上一排片，把「原版」这层挤没了）
         var chips = ['all', 'project', 'vanilla'];
-        组顺序.forEach(function (名) {
-            if (有[名]) {
-                chips.push(名);
-            }
-        });
-        Object.keys(有).forEach(function (名) {
-            if (chips.indexOf(名) < 0) {
-                chips.push(名);
-            }
-        });
         $('lchips').innerHTML = chips.map(function (kind) {
             var 数 = kind === 'all' ? loot.list.length
                 : kind === 'project' ? loot.list.filter(function (row) { return row.src === 'project'; }).length
@@ -6717,6 +6697,19 @@
     }
 
     function 打开卸载() {
+        if (!state.installed) {
+            $('quitTitle').textContent = '这份是免安装版';
+            $('quitText').textContent = '没有安装程序，所以没有卸载项：' +
+                '关掉编辑器以后，把程序所在的整个文件夹删掉就卸干净了。\n' +
+                '配置和工作区列表在 %APPDATA%\\工匠编辑器，想一起清就删那个文件夹；配方文件不动。\n' +
+                '想要能卸载的版本，重新下安装包装一次。';
+            $('quitYes').hidden = true;
+            $('quitNo').hidden = false;
+            $('quitNo').textContent = '知道了';
+            $('holdBox').hidden = true;
+            $('quitModal').hidden = false;
+            return;
+        }
         $('quitTitle').textContent = '卸载工匠编辑器';
         $('quitText').textContent = '程序文件、配置和工作区列表都会删掉，配方文件不动；' +
             '以后想用重新下安装包再装一次就行。';

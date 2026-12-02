@@ -149,6 +149,24 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 .loot-pool-head label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
 .loot-pool-head input { width: 58px; }
 
+/* json 面板頂上那行：折叠按钮 + 编写 / 复制 */
+.jsonHead {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.jsonHead .foldHead {
+    border: none;
+    background: none;
+    padding: 0;
+    color: #cfd8e6;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.jsonHead .foldHead:hover { color: var(--accent); }
+
 /* 战利品预览下面那折「这些字段是什么意思？」：平时收着，想看再点开 */
 .loot-help {
     margin: 6px 0 2px;
@@ -1233,6 +1251,9 @@ pre.json { min-height: 120px; flex: 1; }
     opacity: .55;
     pointer-events: none;
 }
+
+/* 保存按钮的进度条走绿色（清空 / 删除才是红） */
+#save.primary .holdfill { background: #2f7d46; }
 
 .holdreset .holdlabel {
     position: relative;

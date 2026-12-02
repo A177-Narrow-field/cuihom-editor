@@ -40,7 +40,7 @@
     <span class="ws-gap"></span>
     <span class="ws-title">游戏目录</span>
     <span id="gamePath" class="ws-path">还没设置</span>
-    <button id="pickGame">选择…</button>
+    <button id="pickGame" title="选 Minecraft 的游戏目录（从里面读原版 jar 的物品名和贴图）">选择游戏目录</button>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
     <span class="ws-gap"></span>
     <span id="wsStats" class="ws-stats"></span>
@@ -62,11 +62,6 @@
             <div class="toolbar">
                 <label>类型 <select id="mode"></select></label>
                 <label>文件名 <input id="name" size="18" spellcheck="false"></label>
-                <button id="reset" class="danger pushRight holdreset"
-                        title="按住 1 秒才清空现在这条配方 / 这张战利品表；按住 Shift 点一下 = 立刻清">
-                    <span id="resetFill" class="holdfill"></span>
-                    <span class="holdlabel" id="resetLabel">清空</span>
-                </button>
                 <span id="gateBox" class="gatebox">
                     <label title="勾上就是特殊合成，配方槽里要放对得上的配方纸；不勾就是普通合成">
                         <input type="checkbox" id="formulaOn"> 特殊合成
@@ -75,6 +70,16 @@
                            spellcheck="false" disabled>
                     <span id="gateState" class="gate-state plain">普通合成</span>
                 </span>
+                <button id="save" class="primary pushRight holdreset"
+                        title="按住 0.5 秒保存（重名自动加数字）；按着 Shift 按住 1 秒 = 覆盖原文件">
+                    <span id="saveFill" class="holdfill"></span>
+                    <span class="holdlabel" id="saveLabel">保存</span>
+                </button>
+                <button id="reset" class="danger holdreset"
+                        title="按住 0.5 秒清空这条配方 / 这张表；按着 Shift 按住 1 秒 = 连工作区里的文件一起删掉">
+                    <span id="resetFill" class="holdfill"></span>
+                    <span class="holdlabel" id="resetLabel">清空</span>
+                </button>
             </div>
         </div>
 
@@ -187,8 +192,8 @@
             <ul class="help" id="helpList" hidden>
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、候选、数量、反查搜索</li>
-                <li>菜单里的「删除」要按住 1 秒才删；顶上的「清空」也一样，按住 1 秒才清（按住 Shift 点它就是立刻清）</li>
-                <li>顶部「＋ 加文件」一个按钮管全部：选文件夹是加数据包/项目目录，选 jar 是加客户端 jar（原版来源）或模组 jar（只读工作区）；模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就「保存到…」另存到文件夹</li>
+                <li>顶上两个按钮都是「按住才做」：<b>保存</b> 按住 0.5 秒存到工作区（重名自动加数字），<b>清空</b> 按住 0.5 秒把这一条清空；按着 Shift 时它们会变成 <b>覆盖</b> / <b>删除</b>，要按住 1 秒——覆盖 = 直接盖掉原文件，删除 = 连工作区里的文件一起删。jar 里的（只读）按保存会弹「另存为」让你挑个数据包放</li>
+                <li>顶部「＋ 加文件」一个按钮管全部：选文件夹是加数据包/项目目录，选 jar 是加客户端 jar（原版来源）或模组 jar（只读工作区）；模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就按「保存」另存到文件夹</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>左栏下面「候选」：列出选中那一格里的全部物品，点一行 = 选中它，× 单独删，＋ 加一种或直接从右边拖进来；每行的 nbt 框填了就按 <code>forge:nbt</code> 写（配方里要这件物品带这个 nbt），留空就是普通物品</li>
                 <li>「反查搜索」在右键菜单里只有一项：鼠标停在「反查搜索」上，右边会弹出五种——当结果、当材料、战利品、修理结果、修理材料。修理台分两种算：被修的那件看「修理结果」，拿来修别的东西的看「修理材料」，都不会混进「当结果 / 当材料」（不然查一种材料的用处会冒出一堆修理模板）。索引用的是启动时就在后台建好的那一份（按工作区分线程读，物品再多也是秒级），右键基本是秒开；改完保存会在后台重建成新的，不用手动刷。反查窗口能拖到一边，点里面的记录跳过去它也不关（按住 Shift 点 = 跳过去顺便把面板关掉，标题右边那句小字就是这么提醒的），要关点它右上角的 ×</li>
@@ -211,7 +216,7 @@
                 <li>编辑配方时下面有「解锁进度」：玩家拿到材料后，配方书里解锁这条配方。点「使用并保存解锁进度功能」会弹「另存为」自己挑位置（想单独放一个文件夹就挑它），按住 Shift 点就是直接存到上次挑的位置；已存在会再问一次，不进配方库</li>
                 <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查搜索（五种）；左边那个列表只用来点选，不用右键</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
-                <li>文件名默认取第一个产物，重名会问是覆盖还是加数字；复制 / 保存到… 不写工作区</li>
+                <li>文件名默认取第一个产物，重名自动加数字；想盖掉原来的，按着 Shift 按住保存 1 秒</li>
             </ul>
         </div>
     </div>
@@ -244,19 +249,16 @@
 
     <div class="col" id="jsonCol">
         <div class="panel jsonPanel">
-            <h2>生成的 json
+            <div class="jsonHead">
+                <button id="jsonToggle" class="foldHead" type="button" title="展开 / 收起这段 json">▸ 生成的 json</button>
+                <span style="flex:1"></span>
                 <button id="jsonEdit" class="mini" title="直接改这段 json，改完再点一下「应用」">编写</button>
                 <button id="jsonCancel" class="mini" hidden title="不改了，退回只读">取消</button>
                 <button id="copy" class="mini" title="把整段 json 复制到剪贴板">复制</button>
-            </h2>
-            <pre id="jsonOut" class="json"></pre>
-            <textarea id="jsonEditBox" class="json json-edit" spellcheck="false" hidden></textarea>
-            <div class="actions" style="margin-top:8px">
-                <button id="save" class="primary" title="弹系统另存为框，位置自己挑；默认就是工作区里算好的那个路径">保存到…</button>
-                <button id="overwrite" hidden>覆盖原配方</button>
-                <button id="deleteFile" class="danger" hidden title="连同工作区里的文件一起删掉，要按住 1 秒">
-                    删除文件
-                </button>
+            </div>
+            <div id="jsonBody" hidden>
+                <pre id="jsonOut" class="json"></pre>
+                <textarea id="jsonEditBox" class="json json-edit" spellcheck="false" hidden></textarea>
             </div>
             <div class="hint" id="fileHint" style="margin-top:6px"></div>
             <label class="adv-show" title="只是让你核对生成出来的解锁进度，不影响保存">
@@ -309,6 +311,7 @@
             <h2 id="lootTitle">选一张战利品表看内容</h2>
             <div class="hint" id="lootMeta"></div>
             <div id="lootPreview" class="lootPreview"></div>
+            <div class="hint">预览只读：要改就点下面「载入编辑器」——把条目换成你自己的物品 / 种子，再保存到工作区（原版的表会另存成你自己的新表）。</div>
             <details class="loot-help">
                 <summary>这些字段是什么意思？</summary>
                 <ul>
@@ -427,17 +430,6 @@
     </div>
     <div class="sniff-tip">Shift点物品不留菜单</div>
     <div id="sniffBody" class="sniff-body"></div>
-</div>
-<div id="modal" class="modal" hidden>
-    <div class="panel modal-panel">
-        <h2>文件已经存在</h2>
-        <p id="modalText"></p>
-        <div class="actions">
-            <button id="modalOverwrite" class="primary">覆盖</button>
-            <button id="modalNumber">名字后面加数字</button>
-            <button id="modalCancel">取消</button>
-        </div>
-    </div>
 </div>
 <div id="quitModal" class="modal" hidden>
     <div class="panel modal-panel">
