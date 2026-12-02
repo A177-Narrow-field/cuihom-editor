@@ -177,6 +177,13 @@ class Assets:
                 return name
         return None
 
+    def entity_name(self, ns, path):
+        """实体的中文名：entities/zombie -> entity.minecraft.zombie -> 僵尸。"""
+        if path.startswith("entities/"):
+            path = path[len("entities/"):]
+        table = self.lang(ns)
+        return table.get("entity.%s.%s" % (ns, path)) or None
+
     def texture_of(self, ns, ref, scope):
         """把模型里的一条贴图引用变成 (ns, textures/xxx.png)，可能返回 None。"""
         if not ref:
@@ -631,20 +638,29 @@ class Editor:
             return out
 
     def _补方块名(self, rows):
-        """方块表顺手带上"这是哪个方块"的中文名：列表里光看 blocks/xxx 猜不出掉的是种子。"""
+        """方块表 / 实体表顺手带上"这是哪个方块、哪个实体会掉"的中文名。"""
         for row in rows:
-            if row.get("type") != "minecraft:block" or row.get("block_name"):
-                continue
-            表 = str(row.get("id") or "")
-            ns, _, path = 表.partition(":")
-            if not path:
-                ns, path = "minecraft", ns
-            if path.startswith("blocks/"):
-                path = path[len("blocks/"):]
-            name = self.资源.item_name(ns, path) if self.资源 else None
-            if name:
-                row["block_name"] = name
-                row["result"] = "%s · %s" % (name, row.get("result") or "")
+            种类 = row.get("type")
+            if 种类 == "minecraft:block" and not row.get("block_name"):
+                表 = str(row.get("id") or "")
+                ns, _, path = 表.partition(":")
+                if not path:
+                    ns, path = "minecraft", ns
+                if path.startswith("blocks/"):
+                    path = path[len("blocks/"):]
+                name = self.资源.item_name(ns, path) if self.资源 else None
+                if name:
+                    row["block_name"] = name
+                    row["result"] = "%s · %s" % (name, row.get("result") or "")
+            elif 种类 == "minecraft:entity" and not row.get("entity_name"):
+                表 = str(row.get("id") or "")
+                ns, _, path = 表.partition(":")
+                if not path:
+                    ns, path = "minecraft", ns
+                name = self.资源.entity_name(ns, path) if self.资源 else None
+                if name:
+                    row["entity_name"] = name
+                    row["result"] = "%s · %s" % (name, row.get("result") or "")
 
     def 按id找(self, rid, root="", 种类="recipe"):
         for entry in self.配方表(False, 种类):
@@ -1411,7 +1427,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not 想要:
                     return self.send_json({"id": "", "name": ""})
                 ns, path = split_id(想要)
-                name = EDITOR.资源.item_name(ns, path) if EDITOR.资源 else None
+                name = None
+                if EDITOR.资源:
+                    name = EDITOR.资源.item_name(ns, path) or EDITOR.资源.entity_name(ns, path)
                 return self.send_json({"id": 想要, "name": name or ""})
             if route == "/api/advancement":
                 return self.send_json(EDITOR.读进度(

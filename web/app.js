@@ -2521,8 +2521,32 @@
             '" title="复制 ' + esc(cmd) + '">复制指令</button>';
     }
 
+    // 这条配方在哪个台子上做：原版就那么几台，模组是工匠台 / 修理台
+    function 台子名(type) {
+        var 全 = String(type || '');
+        var 短 = 全.indexOf(':') >= 0 ? 全.slice(全.indexOf(':') + 1) : 全;
+        var 表 = {
+            'workbench': '工匠台',
+            'repair': '修理台',
+            'crafting_shaped': '工作台（3×3）',
+            'crafting_shapeless': '工作台（3×3）',
+            'smelting': '熔炉',
+            'blasting': '高炉',
+            'smoking': '烟熏炉',
+            'campfire_cooking': '营火',
+            'stonecutting': '切石机',
+            'smithing_transform': '锻造台',
+            'smithing_trim': '锻造台（纹饰）'
+        };
+        if (表[短]) {
+            return 表[短];
+        }
+        return '模组的自定义台子：' + 全;
+    }
+
     function previewJson(json, recipeId) {
-        var html = '';
+        var html = '<div class="hint" style="margin-bottom:6px">在哪做：' + esc(台子名(json.type)) +
+            '</div>';
         // 工匠台配方分两种：带 formula 的是特殊合成，没带的是普通合成
         if (json.type === 'cuihom:workbench') {
             html += json.formula
@@ -2716,7 +2740,7 @@
             '<span class="rid">' + esc(标题) + '</span>' +
             (recipe.formula ? '<span class="rgate" title="要配方纸：' + esc(recipe.formula) +
                 '">纸</span>' : '') +
-            (显示类型 ? '<span class="rtype">' + esc(recipe.type) + '</span>' : '') + '</div>';
+            (显示类型 ? '<span class="rtype">' + esc(台子名(recipe.type)) + '</span>' : '') + '</div>';
     }
 
     // 按类型分小堆，顺序表里没点到的接在后面
@@ -4817,15 +4841,17 @@
                 (state.lootPreview.model.type || '?') + 只读话;
             $('lootPreview').innerHTML = lootPreviewHtml(state.lootPreview.model,
                 交易 ? 类型标签(row) : '');
-            // 方块表：光看 blocks/attached_melon_stem 这个 id，玩家猜不到掉的是哪个方块的东西
-            if (state.lootPreview.model.type === 'minecraft:block') {
+            // 方块 / 实体表：光看 blocks/attached_melon_stem 这个 id，玩家猜不到是谁掉的东西
+            var 表种类 = state.lootPreview.model.type;
+            if (表种类 === 'minecraft:block' || 表种类 === 'minecraft:entity') {
+                var 是方块 = 表种类 === 'minecraft:block';
                 查方块名(row.id, function (名) {
                     if (!名 || !state.lootPreview || state.lootPreview.row !== row) {
                         return;
                     }
                     $('lootPreview').insertAdjacentHTML('afterbegin',
-                        '<div class="loot-src">这是方块「' + esc(名) +
-                        '」被打掉时的掉落表，下面写的是它会掉什么</div>');
+                        '<div class="loot-src">这是' + (是方块 ? '方块「' : '实体「') + esc(名) + '」' +
+                        (是方块 ? '被打掉时' : '被击杀时') + '的掉落表，下面写的是它会掉什么</div>');
                 });
             }
             $('lootJson').textContent = JSON.stringify(detail.json || {}, null, 2);
@@ -4847,6 +4873,9 @@
         'minecraft:archaeology': '刷可疑的沙子/沙砾时',
         'minecraft:gift': '村民、猫送礼时',
         'minecraft:barter': '和猪灵换东西时',
+        'minecraft:advancement_reward': '完成进度时给的奖励',
+        'minecraft:command': '用指令拿东西时（/loot）',
+        'minecraft:empty': '空表，还没填东西',
         'minecraft:generic': '用指令或别的表调用时'
     };
 
