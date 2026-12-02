@@ -2218,24 +2218,47 @@
             return { id: 件.id, nbt: 件.nbt, count: 值.count || 1 };
         }
         var 甲 = 取(源);
-        var 乙 = 取(命中);
         if (!甲 || (!甲.items && !甲.id)) {
             $('banner').textContent = '原来那一格已经空了，没动';
             return false;
         }
-        var 跨产物 = 源.kind === 'out' || 命中.kind === 'out';
-        var 甲换 = 跨产物 ? (命中.kind === 'out' ? 当产物(甲) : 当格(甲)) : 甲;
-        var 乙换 = 跨产物 ? (源.kind === 'out' ? 当产物(乙) : 当格(乙)) : 乙;
-        if (!甲换) {
-            $('banner').textContent = '这一格有好几种候选，产物里只能放一种：先删到只剩一种再拖';
-            return false;
+        // 拖进产物框：只把产物设成这件，格子里的材料不动。
+        // （以前是跟旧产物对调，旧产物会被塞回格子，材料和图样就跟着变了）
+        if (命中.kind === 'out') {
+            var 产物形 = 当产物(甲);
+            if (!产物形) {
+                $('banner').textContent = '这一格有好几种候选，产物里只能放一种：先删到只剩一种再拖';
+                return false;
+            }
+            放(命中, 产物形);
+            if (源.kind === 'out') {
+                放(源, null);
+            }
+            state.data.sel = { kind: 'out', index: 命中.index };
+            renderAll();
+            updateJson();
+            $('banner').textContent = '产物设成了：' + displayName(产物形.id);
+            return true;
         }
-        if (乙 && 跨产物 && !乙换) {
-            $('banner').textContent = '那一格有好几种候选，换不进产物；先删到只剩一种再拖';
-            return false;
+        // 从产物框拖到格子里：格子收下这件，产物框空出来（等于把产物取下来）
+        if (源.kind === 'out') {
+            var 格形 = 当格(甲);
+            if (!格形) {
+                $('banner').textContent = '这里放不了，产物还在原来的地方';
+                return false;
+            }
+            放(命中, 格形);
+            放(源, null);
+            state.data.sel = { kind: 命中.kind, index: 命中.index };
+            renderAll();
+            updateJson();
+            $('banner').textContent = '把产物放到 ' + 位置名(命中.kind, 命中.index) + ' 了';
+            return true;
         }
-        放(源, 乙换 || null);
-        放(命中, 甲换);
+        // 格子和格子之间：有东西就对调，空的就挪过去
+        var 乙 = 取(命中);
+        放(源, 乙 || null);
+        放(命中, 甲);
         state.data.sel = { kind: 命中.kind, index: 命中.index };
         renderAll();
         updateJson();
