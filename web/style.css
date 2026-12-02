@@ -807,7 +807,15 @@ input[type="number"] { width: 64px; }
 }
 .slot.empty.center::after { border-color: #7a6226; }
 
-.side { display: flex; flex-direction: column; gap: 10px; flex: 1 1 auto; min-width: 0; }
+/* 右边这一栏（中心格 / 产物）按内容占宽，不被左边的格子挤扁；
+   地方不够时最多收到 150px，不至于把整块撑出横向滚动条 */
+.side {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 0 1 auto;
+    min-width: 150px;
+}
 
 .center-opts { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
 .center-opts label { color: var(--dim); display: flex; align-items: center; gap: 4px; }
@@ -1572,12 +1580,14 @@ pre.json { min-height: 120px; flex: 1; }
     min-width: 320px;
 }
 
-/* 无形状的材料：一排跟格子一样大的小框，摆在产物左边，每放一件右边接一格 */
+/* 无形状的材料：一排跟格子一样大的小框，摆在产物左边，每放一件右边接一格。
+   宽度不跟着数量撑：材料再多也在这块里换行，别把右边的中心格 / 产物挤没 */
 .grid.shapeless-grid {
     display: block;
     padding: 8px 10px;
-    flex: 1 1 auto;
-    min-width: 240px;
+    flex: 1 1 0;
+    min-width: 200px;
+    max-width: 100%;
     cursor: pointer;
     user-select: none;
 }
