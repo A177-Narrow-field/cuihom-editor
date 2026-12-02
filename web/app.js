@@ -278,12 +278,24 @@
         var grid = $('grid');
         var layout = core.layoutOf(mode);
         if (layout === 'shapeless') {
-            // 无形状本来就没有格子，格子留着只会让人往空格子里点
-            grid.className = 'grid note';
+            // 无形状：材料就是一排小格（跟有形状的单框一样大），摆在产物左边。
+            // 每放一件就往右边接一格，末尾总留一个空格等着放下一件
+            var 料们 = state.data.shapeless || [];
+            var 尾 = 料们.length ? 料们[料们.length - 1] : null;
+            if (!料们.length || !!(尾 && 尾.items && 尾.items.length)) {
+                料们.push(null);
+            }
+            var 格子们 = '';
+            for (var j = 0; j < 料们.length; j++) {
+                格子们 += slotNode(料们[j], {
+                    kind: 'shapeless', index: j,
+                    selected: sel.kind === 'shapeless' && sel.index === j
+                });
+            }
+            grid.className = 'grid shapeless-grid';
             grid.hidden = false;
-            grid.innerHTML = '<div class="layout-note">无形状 · 不用格子<br>' +
-                '材料在下面「材料」里一行一项' +
-                (workbench ? '<br>中心格在右边' : '') + '</div>';
+            grid.innerHTML = '<div class="sec-title">材料</div>' +
+                '<div class="mat-row">' + 格子们 + '</div>';
             return;
         }
         if (layout !== 'grid') {
@@ -426,15 +438,16 @@
 
     function renderShapeless() {
         var layout = core.layoutOf(state.data.mode);
-        // 修理台的材料也是一行一项，跟无形状共用这套列表
-        var rows_needed = layout === 'shapeless' || layout === 'repair';
-        $('shapelessPanel').hidden = !rows_needed;
-        if (!rows_needed) {
+        // 只有修理台的材料留在下面那块框里；无形状（工作台 / 工匠台）的材料
+        // 是左边那一排格子（见 renderGrid），不用这块
+        if (layout !== 'repair') {
+            $('shapelessPanel').hidden = true;
             return;
         }
+        $('shapelessPanel').hidden = false;
         var title = $('shapelessTitle');
         if (title) {
-            title.textContent = layout === 'repair' ? '材料 · 一份消耗多少' : '材料';
+            title.textContent = '材料 · 一份消耗多少';
         }
         var rows_ = state.data.shapeless || [];
         // 一行就是一项材料，里面能摆好几种（“其中任意一种”）：跟修理台那个目标框一个样子，
@@ -1656,10 +1669,10 @@
             return true;
         }
         var 格 = cellAt(kind, index);
-        // 修理台的目标、材料行（一行一项那种）：点物品是“再加一种”，不覆盖已经有的；
-        // 想换掉就 Shift 点那个图标只删它
+        // 修理台的目标、修理台的材料行（一行能放好几种）：点物品是“再加一种”，不覆盖已经有的；
+        // 无形状的材料是一格一件（跟在格子里放东西一样，整格换掉），想加“其中任意一种”用候选小窗
         var 修理目标 = core.layoutOf(state.data.mode) === 'repair' && kind === 'cell';
-        var 材料行 = kind === 'shapeless';
+        var 材料行 = kind === 'shapeless' && core.layoutOf(state.data.mode) === 'repair';
         // 候选小窗开着的那一格：放进去也是“再加一种”，不换掉原来的
         var 候选中 = !!(state.cand && state.cand.kind === kind && state.cand.index === index);
         if ((追加 || 修理目标 || 材料行 || 候选中) && 格 && 格.items && 格.items.length) {
@@ -4283,9 +4296,6 @@
             } else {
                 开json栏(false);
             }
-        });
-        $('jsonHide').addEventListener('click', function () {
-            开json栏(false);
         });
         开json栏(false);
 
