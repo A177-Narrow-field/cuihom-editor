@@ -962,42 +962,20 @@ input[type="number"] { width: 64px; }
 
 .chip button:hover { color: var(--bad); }
 
-.shapeless-list { display: flex; flex-direction: column; gap: 2px; }
+/* 配方库预览里“无形状”那一串材料：一行一项，只读 */
+.shapeless-list { display: flex; flex-direction: column; gap: 6px; }
 
-/* 材料也是“一大块框，里面一行一项”：整块能点，行本身不再套一层边框 */
 .shapeless-row {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 5px 6px;
-    border: 1px solid transparent;
+    padding: 4px 6px;
+    border: 1px solid var(--line);
     border-radius: 6px;
-    cursor: pointer;
+    background: #191d26;
 }
 
-.shapeless-row:hover { background: #1a202b; }
-.shapeless-row.sel { border-color: #3b5a86; background: #1b2534; }
-.shapeless-row .row-no {
-    width: 14px;
-    flex: none;
-    color: var(--dim);
-    font-size: 11px;
-    text-align: right;
-}
 .shapeless-row img { width: 26px; height: 26px; image-rendering: pixelated; }
-.shapeless-row.addrow { color: var(--dim); }
-.shapeless-row.addrow:hover { color: var(--text); }
-.shapeless-row .addcell {
-    width: 26px;
-    height: 26px;
-    border: 1px dashed #3a4252;
-    border-radius: 4px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    line-height: 1;
-}
 
 /* 战利品列表：一行一个，id 太长就省略号，别把右边的小字挤成竖条 */
 #lootList .recipe-row { align-items: center; }
@@ -1729,7 +1707,7 @@ pre.json { min-height: 120px; flex: 1; }
 .slot .strip i img { width: 100%; height: 100%; object-fit: contain; }
 .slot.big .strip i { width: 34px; height: 34px; }
 
-/* 材料行：一种一格，好几种就并排摆开 */
+/* 材料行：一种一格，好几种就并排摆开（配方库预览用） */
 .shapeless-row .row-icons {
     display: flex;
     gap: 2px;
@@ -1747,15 +1725,19 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .shapeless-row .row-icons img { width: 22px; height: 22px; }
 .shapeless-row .row-icons .tagmark { font-size: 12px; }
-.shapeless-row .row-icons.empty {
-    width: 26px;
-    height: 26px;
-    border: 1px dashed #3a4252;
-    border-radius: 4px;
-}
 
 /* 材料行：图标靠左，数量靠右 */
 .shapeless-row .hint { margin-left: auto; }
+
+/* 修理台的材料：目标框下面横着一排（一格一份），不再是竖着一条条 */
+.mat-sec {
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel);
+}
+.mat-sec .sec-title { color: var(--dim); }
 
 /* 修理台目标 / 无形状材料：一整块能点的框，格子里一格一个物品；
    点大框的空处 = 点里面那一格（不用非点到小图标上不可） */
@@ -1770,12 +1752,6 @@ pre.json { min-height: 120px; flex: 1; }
     border-color: var(--accent);
     box-shadow: 0 0 0 1px rgba(106, 169, 240, .22) inset;
 }
-/* 材料那块（修理台用）：跟普通面板一个色，不跟目标框的绿走 */
-#shapelessPanel.flat-sec {
-    background: var(--panel);
-    border-color: var(--line);
-}
-#shapelessPanel .sec-title { color: var(--dim); }
 .grid.target-grid {
     background: none;
     border: none;

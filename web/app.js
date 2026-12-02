@@ -278,24 +278,11 @@
         var grid = $('grid');
         var layout = core.layoutOf(mode);
         if (layout === 'shapeless') {
-            // 无形状：材料就是一排小格（跟有形状的单框一样大），摆在产物左边。
-            // 每放一件就往右边接一格，末尾总留一个空格等着放下一件
-            var 料们 = state.data.shapeless || [];
-            var 尾 = 料们.length ? 料们[料们.length - 1] : null;
-            if (!料们.length || !!(尾 && 尾.items && 尾.items.length)) {
-                料们.push(null);
-            }
-            var 格子们 = '';
-            for (var j = 0; j < 料们.length; j++) {
-                格子们 += slotNode(料们[j], {
-                    kind: 'shapeless', index: j,
-                    selected: sel.kind === 'shapeless' && sel.index === j
-                });
-            }
+            // 无形状：材料就是一排小格（跟有形状的单框一样大），摆在产物左边
             grid.className = 'grid shapeless-grid';
             grid.hidden = false;
             grid.innerHTML = '<div class="sec-title">材料</div>' +
-                '<div class="mat-row">' + 格子们 + '</div>';
+                '<div class="mat-row">' + 材料格子们() + '</div>';
             return;
         }
         if (layout !== 'grid') {
@@ -401,7 +388,11 @@
             grid.innerHTML = '<div class="flat-sec' + (选中目标 ? ' sel' : '') +
                 '" data-kind="cell" data-index="0">' +
                 '<div class="sec-title">目标 · 要修的东西</div>' +
-                '<div class="slot-row">' + html + '</div></div>';
+                '<div class="slot-row">' + html + '</div></div>' +
+                // 材料横着排一格一件，跟无形状那排一样
+                '<div class="mat-sec">' +
+                '<div class="sec-title">材料 · 一份消耗多少</div>' +
+                '<div class="mat-row">' + 材料格子们() + '</div></div>';
         } else {
             grid.className = 'grid flat';
             grid.innerHTML = '<div class="slot-row">' + html + '</div>';
@@ -436,54 +427,23 @@
         $('repairTag').value = repair.tag || '';
     }
 
-    function renderShapeless() {
-        var layout = core.layoutOf(state.data.mode);
-        // 只有修理台的材料留在下面那块框里；无形状（工作台 / 工匠台）的材料
-        // 是左边那一排格子（见 renderGrid），不用这块
-        if (layout !== 'repair') {
-            $('shapelessPanel').hidden = true;
-            return;
+    // 材料格子：一格一件（修理台一份、无形状一项），一排横着摆，末尾总留一个空格等着放下一件。
+    // 无形状和修理台共用这一套，别各写一遍
+    function 材料格子们() {
+        var 料们 = state.data.shapeless || [];
+        var 尾 = 料们.length ? 料们[料们.length - 1] : null;
+        if (!料们.length || !!(尾 && 尾.items && 尾.items.length)) {
+            料们.push(null);
         }
-        $('shapelessPanel').hidden = false;
-        var title = $('shapelessTitle');
-        if (title) {
-            title.textContent = '材料 · 一份消耗多少';
+        var sel = state.data.sel;
+        var html = '';
+        for (var i = 0; i < 料们.length; i++) {
+            html += slotNode(料们[i], {
+                kind: 'shapeless', index: i,
+                selected: sel.kind === 'shapeless' && sel.index === i
+            });
         }
-        var rows_ = state.data.shapeless || [];
-        // 一行就是一项材料，里面能摆好几种（“其中任意一种”）：跟修理台那个目标框一个样子，
-        // 不再写一长串名字，鼠标停上去才看全名
-        var rows = rows_.map(function (cell, index) {
-            var chosen = state.data.sel.kind === 'shapeless' && state.data.sel.index === index;
-            var items = cell && cell.items ? cell.items : [];
-            var icons = items.length
-                ? '<span class="row-icons">' + items.slice(0, 8).map(function (id, 号) {
-                    return '<i data-alt="' + 号 + '" title="' + esc(displayName(id)) +
-                        '（Shift 点它只删这一种）">' + iconMark(id) + '</i>';
-                }).join('') + '</span>'
-                : '<span class="row-icons empty"></span>';
-            var names = items.length ? items.map(displayName).join(' / ') : '空（点这里放物品）';
-            // 原版无形状没有“数量”这回事（要多个就再来一行）；工匠台和修理台才显示 ×N
-            var 数量 = cell ? Math.max(1, cell.count || 1) : 1;
-            var 显示数 = layout === 'repair' || core.isWorkbench(state.data.mode) || 数量 > 1;
-            var 尾 = 显示数
-                ? '×' + 数量
-                : (items.length ? items.length + ' 种' : '空');
-            return '<div class="shapeless-row' + (chosen ? ' sel' : '') +
-                (items.length ? ' draggable="true"' : '') +
-                '" title="' + esc(names) + '"' +
-                ' data-kind="shapeless" data-index="' + index + '">' +
-                '<span class="row-no">' + (index + 1) + '</span>' + icons +
-                '<span class="hint">' + 尾 + '</span></div>';
-        }).join('');
-        // 整块框本身也认点：点框里的空处 = 放到选中的那一项（没选就放最后一项）
-        var 当前行 = state.data.sel.kind === 'shapeless'
-            ? state.data.sel.index : Math.max(0, rows_.length - 1);
-        $('shapelessPanel').setAttribute('data-kind', 'shapeless');
-        $('shapelessPanel').setAttribute('data-index', String(当前行));
-        $('shapelessList').innerHTML = rows +
-            '<div class="shapeless-row addrow" data-add="1" title="再加一项材料">' +
-            '<span class="row-no"></span><span class="addcell">＋</span>' +
-            '<span class="hint">再加一项材料</span></div>';
+        return html;
     }
 
     // 产物那一格选中时，下面多一行：数量 + nbt。
@@ -508,7 +468,7 @@
         if (!项) {
             return;
         }
-        var 节点 = document.querySelectorAll('.slot[data-kind], .shapeless-row[data-kind]');
+        var 节点 = document.querySelectorAll('.slot[data-kind]');
         Array.prototype.forEach.call(节点, function (node) {
             var kind = node.getAttribute('data-kind');
             var raw = node.getAttribute('data-index');
@@ -577,7 +537,7 @@
     // 某一个位置在屏幕上的框（候选小窗贴在它旁边；点大框弹窗时也用它）
     function 找位置框(kind, index) {
         // 先找小框（格子、材料行），找不到再退回那一整块大框
-        var 组 = ['#viewEdit .slot[data-kind], #viewEdit .shapeless-row[data-kind]',
+        var 组 = ['#viewEdit .slot[data-kind]',
             '#viewEdit .flat-sec[data-kind]'];
         for (var g = 0; g < 组.length; g++) {
             var 节点 = document.querySelectorAll(组[g]);
@@ -1309,11 +1269,11 @@
             : ((state.source && state.source.rel) || '');
         var 只读 = isLootMode() ? 来自jar(lootEdit.root)
             : !!(state.source && 来自jar(state.source.root));
-        var 存 = rel ? '按住 0.5 秒保存到 ' + rel.split('/').pop() : '按住 0.5 秒保存到工作区';
+        var 存 = rel ? '按住 0.25 秒保存到 ' + rel.split('/').pop() : '按住 0.25 秒保存到工作区';
         $('save').title = 存 + '；按着 Shift 按住 1 秒 = 覆盖原文件';
         $('reset').title = (rel && !只读)
-            ? '按住 0.5 秒清空；按着 Shift 按住 1 秒 = 连文件一起删掉'
-            : '按住 0.5 秒清空';
+            ? '按住 0.25 秒清空；按着 Shift 按住 1 秒 = 连文件一起删掉'
+            : '按住 0.25 秒清空';
     }
 
     // 删除按钮要删的是哪个文件：编辑页里当前绑定在工作区上的那个
@@ -1486,7 +1446,6 @@
             stage.hidden = looty;
         }
         $('gateBox').hidden = looty;
-        $('shapelessPanel').hidden = looty ? true : $('shapelessPanel').hidden;
         $('cookingPanel').hidden = looty ? true : $('cookingPanel').hidden;
         $('repairPanel').hidden = looty ? true : $('repairPanel').hidden;
         if (looty) {
@@ -1517,7 +1476,6 @@
         }
         renderOutputs();
         renderOutputExtra();
-        renderShapeless();
         renderCand();
         updateJson();
         标记选中项();
@@ -1778,7 +1736,7 @@
     // 这样从格子最右边再往右就到产物、从产物往左回到格子，不用每块各写一套边界逻辑
     function 可挪位置() {
         var 节点 = document.querySelectorAll(
-            '#viewEdit .slot[data-kind], #viewEdit .shapeless-row[data-kind]');
+            '#viewEdit .slot[data-kind]');
         var 们 = [];
         var 见过 = {};
         Array.prototype.forEach.call(节点, function (node) {
@@ -2328,7 +2286,7 @@
     // 不然差一像素放"歪"一点，拖着的那个东西就被当成丢到外面了
     function 最近目标(容器, x, y) {
         var 节点 = 容器.querySelectorAll(
-            '.slot[data-kind], .shapeless-row[data-kind], .loot-row[data-entry]');
+            '.slot[data-kind], .loot-row[data-entry]');
         var 最近 = null;
         var 最近距 = Infinity;
         Array.prototype.forEach.call(节点, function (node) {
@@ -3160,68 +3118,6 @@
             selectTarget('center', 0);
         });
 
-        // 整块材料框都认点：点行 = 那一项，点框里的空处 = 选中的那一项（跟修理台目标一个手劲）
-        $('shapelessPanel').addEventListener('click', function (event) {
-            var 加行 = event.target.closest('.shapeless-row.addrow');
-            if (加行) {
-                state.data.shapeless.push(null);
-                state.data.sel = { kind: 'shapeless', index: state.data.shapeless.length - 1 };
-                renderAll();
-                $('banner').textContent = '加了一项材料';
-                return;
-            }
-            var row = event.target.closest('.shapeless-row[data-index]');
-            var index = row ? parseInt(row.getAttribute('data-index'), 10) : NaN;
-            if (isNaN(index)) {
-                // 点在标题或框的空处：就当点选中的那一项
-                var 行号 = parseInt($('shapelessPanel').getAttribute('data-index'), 10);
-                index = isNaN(行号) ? 0 : 行号;
-                row = null;
-            }
-            焦点.区 = '格子';
-            var 图标 = row ? event.target.closest('.row-icons i[data-alt]') : null;
-            if (图标) {
-                var alt = parseInt(图标.getAttribute('data-alt'), 10);
-                var 格 = state.data.shapeless[index];
-                if (要删点击(event)) {
-                    // Shift 点某个图标 = 只删这一种（和修理台目标一样）
-                    if (格 && 格.items && 格.items[alt]) {
-                        var 名 = displayName(格.items[alt]);
-                        格.items.splice(alt, 1);
-                        if (!格.items.length) {
-                            state.data.shapeless[index] = null;
-                        }
-                        renderAll();
-                        $('banner').textContent = '已删掉：' + 名;
-                    }
-                    return;
-                }
-                选物品项('shapeless', index, alt);
-                return;
-            }
-            if (要删点击(event)) {
-                if (row) {
-                    // Shift+点这一行的空白处 = 整行删掉
-                    state.data.shapeless.splice(index, 1);
-                    state.data.sel = { kind: 'shapeless', index: Math.max(0, index - 1) };
-                    renderAll();
-                    $('banner').textContent = '已删掉这一行材料';
-                    return;
-                }
-                // Shift+点大框的空处 = 只清掉这一行里的物品，行还在
-                if (cellFilled('shapeless', index)) {
-                    clearTarget('shapeless', index);
-                    renderAll();
-                    $('banner').textContent = '已清空这一项材料';
-                }
-                return;
-            }
-            if (放置选品('shapeless', index, event)) {
-                return;
-            }
-            selectTarget('shapeless', index);
-        });
-
         // 产物下面那行：数量 + nbt（只作用在选中的那个产物上）
         $('outputExtra').addEventListener('input', function (event) {
             var sel = state.data.sel;
@@ -3487,7 +3383,7 @@
                     return;
                 }
             }
-            var holder = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
+            var holder = event.target.closest('.slot[data-kind]');
             if (holder) {
                 中键取物(holder, event);
                 return;
@@ -3500,7 +3396,7 @@
             }
             // 中键点空白处 = 关掉连放（空池子背景、格子外面的留白都算）
             if (state.brushMode && event.target.closest(
-                '#grid, #shapelessList, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot, #itemList')) {
+                '#grid, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot, #itemList')) {
                 关连放();
             }
         });
@@ -3517,7 +3413,7 @@
                 return;
             }
             if (!event.target.closest || !event.target.closest(
-                '.slot, .shapeless-row, .cand-row, .flat-sec, .loot-row, .loot-kid-line, ' +
+                '.slot, .cand-row, .flat-sec, .loot-row, .loot-kid-line, ' +
                 '#itemList .item, .recipe-row, .loot-pool-head')) {
                 return;
             }
@@ -4318,7 +4214,7 @@
         开json栏(false);
 
         // —— 两个「按住才做」的按钮 ——
-        // 正常按住 0.5 秒；按着 Shift 时字变成 覆盖 / 删除，要按住 1 秒
+        // 正常按住 0.25 秒；按着 Shift 时字变成 覆盖 / 删除，要按住 1 秒
         var 按住Shift = false;
         function 刷按钮字() {
             $('saveLabel').textContent = 按住Shift ? '覆盖' : '保存';
@@ -4388,10 +4284,10 @@
             });
         }
 
-        按住才做($('save'), function (event) { return event.shiftKey ? 1000 : 500; }, function (event) {
+        按住才做($('save'), function (event) { return event.shiftKey ? 1000 : 250; }, function (event) {
             保存现在(!!event.shiftKey);
         });
-        按住才做($('reset'), function (event) { return event.shiftKey ? 1000 : 500; }, function (event) {
+        按住才做($('reset'), function (event) { return event.shiftKey ? 1000 : 250; }, function (event) {
             if (event.shiftKey) {
                 删除当前文件();
             } else {
@@ -4593,19 +4489,6 @@
         开拖动放置('centerSlot', function (el) {
             return el.closest('.slot') ? { kind: 'center', index: 0 } : null;
         });
-        开拖动放置('shapelessPanel', function (el) {
-            var row = el.closest('.shapeless-row[data-index]');
-            if (row) {
-                var 行号 = parseInt(row.getAttribute('data-index'), 10);
-                return isNaN(行号) ? null : { kind: 'shapeless', index: 行号 };
-            }
-            if (!el.closest('#shapelessPanel') || el.closest('.addrow')) {
-                return null;
-            }
-            // 拖到大框的空处：放进选中的那一项
-            var 当前 = parseInt($('shapelessPanel').getAttribute('data-index'), 10);
-            return { kind: 'shapeless', index: isNaN(当前) ? 0 : 当前 };
-        });
         开拖动放置('lootPools', function (el) {
             var row = el.closest('.loot-row');
             var pool = el.closest('.loot-pool');
@@ -4628,7 +4511,7 @@
 
         // 槽位里的东西也能拖：拖到别的格子就是换位置（目标有东西就对调）
         function 记下搬运(event) {
-            var slot = event.target.closest('.slot[data-kind], .shapeless-row[data-kind]');
+            var slot = event.target.closest('.slot[data-kind]');
             if (!slot) {
                 return;
             }
@@ -4645,7 +4528,7 @@
                 event.dataTransfer.effectAllowed = 'move';
             }
         }
-        ['grid', 'outputs', 'centerSlot', 'shapelessList'].forEach(function (id) {
+        ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
             var node = $(id);
             if (!node) {
                 return;
@@ -6157,7 +6040,7 @@
             return { 来源: '候选', kind: 候目.kind, index: 候目.index, alt: 候号,
                 id: 候id || '', 名: displayName(候id), label: displayName(候id) };
         }
-        var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind], .flat-sec[data-kind]');
+        var slot = el.closest('.slot[data-kind], .flat-sec[data-kind]');
         if (slot) {
             var kind = slot.getAttribute('data-kind');
             var raw = slot.getAttribute('data-index');
@@ -7082,7 +6965,7 @@
         if (!el || !el.closest) {
             return null;
         }
-        var slot = el.closest('.slot[data-kind], .shapeless-row[data-kind], .flat-sec[data-kind]');
+        var slot = el.closest('.slot[data-kind], .flat-sec[data-kind]');
         if (slot) {
             var kind = slot.getAttribute('data-kind');
             var raw = slot.getAttribute('data-index');
@@ -7091,15 +6974,6 @@
                 return null;
             }
             return { kind: kind, index: index };
-        }
-        // 材料框的空白处 / 标题上滚：调选中的那一项（没有就第一项）
-        if (el.closest('#shapelessPanel')) {
-            var sel = state.data.sel;
-            if (sel && sel.kind === 'shapeless') {
-                return { kind: 'shapeless', index: sel.index };
-            }
-            var 料们 = state.data.shapeless || [];
-            return 料们.length ? { kind: 'shapeless', index: 0 } : null;
         }
         return null;
     }
@@ -7121,9 +6995,7 @@
         if (kind === 'center') {
             state.data.center.count = Math.max(1, Math.min(上限,
                 (state.data.center.count || 1) + 增));
-            renderCenter();
-            $('centerCount').value = state.data.center.count;
-            updateJson();
+            刷新数量();
             return true;
         }
         if (kind === 'out') {
@@ -7132,9 +7004,7 @@
                 return false;
             }
             out.count = Math.max(1, Math.min(上限, (out.count || 1) + 增));
-            renderOutputs();
-            renderOutputExtra();
-            updateJson();
+            刷新数量();
             return true;
         }
         var cell = cellAt(kind, index);
@@ -7142,11 +7012,19 @@
             return false;
         }
         cell.count = Math.max(1, Math.min(上限, (cell.count || 1) + 增));
+        刷新数量();
+        return true;
+    }
+
+    // 数量变了：把显示数量的那几块重画一遍（不动文件名输入框，免得光标跳）
+    function 刷新数量() {
+        $('centerCount').value = state.data.center.count || 1;
         renderGrid();
-        renderShapeless();
+        renderFlat();
+        renderCenter();
+        renderOutputs();
         renderOutputExtra();
         updateJson();
-        return true;
     }
 
     function copyText(text) {
