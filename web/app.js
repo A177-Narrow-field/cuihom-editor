@@ -91,9 +91,10 @@
         return url ? '<img src="' + esc(url) + '" alt="">' : '<span class="tagmark">?</span>';
     }
 
-    // 一格里的图标：一种就画大的；好几种“任意一种”就一个物品一个框摆开。
-    // 扁平槽（目标/原料/中心格/预览）地方够，全部摆成一排，图标上带名字，好单独认出每一个；
-    // 格子里的位置固定，只放前 4 个（2×2），剩下的用 +N 标
+    // 一格里的图标：所有格子（格子 / 中心格 / 锻造槽 / 材料格 / 预览）都走这一条。
+    // 一种就画大的；好几种“任意一种”时：
+    //   wide（修理台目标、预览里那种长条）→ 一个物品一个小框横着排开，能单独点；
+    //   普通方框 → 2×2 挤在框里，最多画 4 个，多的挂 +N
     function slotInner(cell, opts) {
         opts = opts || {};
         var items = cell && cell.items ? cell.items : [];
@@ -106,7 +107,7 @@
                 ' title="' + esc(displayName(id)) + '">' + iconMark(id) + '</i>';
         }
         var html;
-        if (opts.strip && (items.length > 1 || opts.add)) {
+        if (opts.wide && (items.length > 1 || opts.add)) {
             html = '<span class="strip">' +
                 items.map(function (id, index) { return 框(id, index, true); }).join('') +
                 (opts.add ? '<i class="add" data-alt="add" title="点这里放右边选中的物品，多添一种">+</i>' : '') +
@@ -166,10 +167,10 @@
         if (!first) {
             classes.push('empty');
         } else {
-            inner = slotInner(cell, { strip: !!opts.strip, add: !!opts.add });
-            if (items.length > 1 || (opts.strip && opts.add)) {
+            inner = slotInner(cell, { wide: !!opts.wide, add: !!opts.add });
+            if (items.length > 1 || (opts.wide && opts.add)) {
                 classes.push('multi');
-                if (opts.strip) {
+                if (opts.wide) {
                     classes.push('wide');
                 }
             }
@@ -332,10 +333,8 @@
         }
         var inner = '';
         if (cell && cell.items.length) {
-            inner = slotInner(cell, { strip: true });
-            if (cell.items.length > 1) {
-                classes.push('multi', 'wide');
-            }
+            // 中心格也是方框，候选多了跟格子一样挤在框里（2×2），别摆成一排撑破 56px
+            inner = slotInner(cell, {});
         }
         slot.className = classes.join(' ');
         slot.setAttribute('data-kind', 'center');
@@ -381,9 +380,10 @@
         var html = '';
         for (var i = 0; i < core.slotCount(mode); i++) {
             var chosen = state.data.sel.kind === 'cell' && state.data.sel.index === i;
-            // 修理台的目标可以有很多种“任意一种”，给个 + 框，点一下再点物品就能添
+            // 修理台的目标是一块大框，里面好几件就横着排开；锻造台 / 烹饪的一格就一个框，
+            // 候选（任意一种）要跟格子里一样挤在这个框里（2×2 小图标），别散成一排
             var box = slotNode(state.data.cells[i], {
-                kind: 'cell', index: i, selected: chosen, strip: true
+                kind: 'cell', index: i, selected: chosen, wide: layout === 'repair'
             });
             html += layout === 'repair' ? box
                 : '<div class="slot-box"><div class="slot-label">' + esc(labels[i]) +
@@ -2107,26 +2107,6 @@
         return null;
     }
 
-    // 右键材料框空白处时，拿选中（没有就末尾）那一份材料当目标（跟右键那一格一样）
-    function 材料右键目标() {
-        var 号 = 材料落点();
-        if (号 < 0) {
-            return null;
-        }
-        var 格 = cellAt('shapeless', 号);
-        var items = 格 && 格.items ? 格.items : [];
-        if (!items.length && !state.剪贴) {
-            return null;
-        }
-        var id = items[0] || '';
-        return {
-            来源: '格子', kind: 'shapeless', index: 号, alt: null,
-            id: id, 名: displayName(id),
-            label: id ? displayName(id) +
-                (items.length > 1 ? '（这一格有 ' + items.length + ' 种）' : '') : ''
-        };
-    }
-
     // 点战利品条目：有选中的物品就填进这一条（拖动时把物品 id 直接传进来）
     function 放置到掉落(poolIndex, rowIndex, 指定, 子号) {
         var id = 指定 || state.选品;
@@ -2591,7 +2571,7 @@
             json.ingredients.forEach(function (entry) {
                 var ids = core.ingredientIds(entry.ingredient || entry);
                 html += '<div class="shapeless-row">' +
-                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, { strip: true }) : '') +
+                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, { wide: true }) : '') +
                     '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
                     '<span class="hint">×' + (entry.count || 1) + '</span></div>';
             });
@@ -2601,7 +2581,7 @@
         if (json.ingredient && !Array.isArray(json.ingredients)) {
             var cookIds = core.ingredientIds(json.ingredient);
             html += '<div class="hint" style="margin:6px 0 4px">原料</div>' +
-                slotNode({ items: cookIds, count: 1 }, { strip: true }) + cookMeta(json);
+                slotNode({ items: cookIds, count: 1 }, {}) + cookMeta(json);
         }
         // 锻造台：模板 / 基座 / 附加
         if (json.template || json.base || json.addition) {
@@ -2612,7 +2592,7 @@
             smithSlots.forEach(function (pair) {
                 var ids = core.ingredientIds(pair[1]);
                 html += '<div class="slot-box"><div class="slot-label">' + pair[0] +
-                    '</div>' + (ids.length ? slotNode({ items: ids, count: 1 }, { strip: true }) : '') +
+                    '</div>' + (ids.length ? slotNode({ items: ids, count: 1 }, {}) : '') +
                     '</div>';
             });
             html += '</div>';
@@ -2635,7 +2615,7 @@
                 if (!centerInGrid) {
                     // 没有图样（或者图样是偶数格）时，中心格还是单独画一块
                     html += slotNode({ items: centerIds, count: json.center.count || 1 },
-                        { cls: 'center', strip: true });
+                        { cls: 'center' });
                 }
             }
         }
@@ -2643,13 +2623,13 @@
         if (json.type === 'cuihom:repair') {
             var targets = core.ingredientIds(json.target);
             html += '<div class="pv-block"><div class="pv-title">目标 · 要修的东西</div>' +
-                slotNode({ items: targets, count: 1 }, { strip: true }) + '</div>';
+                slotNode({ items: targets, count: 1 }, { wide: true }) + '</div>';
             html += '<div class="pv-block"><div class="pv-title">材料 · 一份消耗多少</div>' +
                 '<div class="shapeless-list">';
             (json.materials || []).forEach(function (entry) {
                 var ids = core.ingredientIds(entry.ingredient || entry);
                 html += '<div class="shapeless-row">' +
-                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, { strip: true }) : '') +
+                    (ids.length ? slotNode({ items: ids, count: entry.count || 1 }, { wide: true }) : '') +
                     '<span>' + esc(ids.map(displayName).join(' / ') || '?') + '</span>' +
                     '<span class="hint">×' + (entry.count || 1) + '</span></div>';
             });
@@ -3057,79 +3037,61 @@
             updateJson();
         });
 
-        $('grid').addEventListener('click', function (event) {
-            // 修理台的目标是一整块框：点框里的空处 / 标题也算点目标（原来只有小图标吃点击）
-            var slot = event.target.closest('.slot[data-kind], .flat-sec[data-kind]');
-            var kind;
-            var target;
-            if (slot) {
-                kind = slot.getAttribute('data-kind');
-                var index = slot.getAttribute('data-index');
-                target = kind === 'center' ? 0 : parseInt(index, 10);
-                if (!kind || isNaN(target)) {
-                    return;
-                }
-            } else {
-                // 点材料那一大块框的空处 / 标题：落到选中（没有就最后）那一份材料上
-                if (!event.target.closest('.mat-sec, .shapeless-grid')) {
-                    return;
-                }
-                target = 材料落点();
-                if (target < 0) {
-                    return;
-                }
-                kind = 'shapeless';
+        // 点左边任何一处都走这一条（格子 / 材料格 / 中心格 / 产物）：
+        // Shift = 清掉；手里有东西就先放进去；否则只是选中
+        $('viewEdit').addEventListener('click', function (event) {
+            var 命中 = 点击命中(event.target);
+            if (!命中) {
+                return;
             }
+            var kind = 命中.kind;
+            var index = 命中.index;
             焦点.区 = '格子';
-            // 点的是不是目标框里某一个“任意一种”小图标
-            var box = event.target.closest('.strip i[data-alt]');
-            // 按着 Shift（或 X）就是“删”的意思：清空这一格，光放物品进去当然不对
-            var 要删 = 要删点击(event);
-            // Shift 点某个小框：单独删掉这一种（连放开着也照样删）
-            if (box && 要删 &&
-                box.getAttribute('data-alt') !== 'add') {
-                var stripCell = cellAt(kind, target);
-                if (stripCell) {
-                    var 删掉的 = stripCell.items[parseInt(box.getAttribute('data-alt'), 10)];
-                    stripCell.items.splice(parseInt(box.getAttribute('data-alt'), 10), 1);
-                    if (!stripCell.items.length) {
-                        setCellAt(kind, target, null);
+            // 点的是不是“任意一种”里某一个小框（修理台目标那种一排小框）
+            var 小框 = event.target.closest('.strip i[data-alt]');
+            if (小框 && 小框.getAttribute('data-alt') !== 'add') {
+                var 号 = parseInt(小框.getAttribute('data-alt'), 10);
+                var 格 = cellAt(kind, index);
+                if (要删点击(event)) {
+                    if (格 && 格.items && 格.items[号]) {
+                        var 删掉的 = 格.items[号];
+                        格.items.splice(号, 1);
+                        if (!格.items.length) {
+                            clearTarget(kind, index);
+                        }
+                        state.选中项 = null;
+                        renderAll();
+                        updateJson();
+                        $('banner').textContent = '已删除：' + displayName(删掉的);
                     }
+                    return;
+                }
+                var 选中 = 选物品项(kind, index, 号);
+                if (选中) {
+                    $('banner').textContent = '选中：' + displayName(选中);
+                }
+                return;
+            }
+            // 右边选好了物品（或者连放举着刷子）：点哪个位置就放到哪个位置
+            if (放置选品(kind, index, event)) {
+                return;
+            }
+            if (要删点击(event)) {
+                if (cellFilled(kind, index)) {
+                    clearTarget(kind, index);
                     renderAll();
-                    updateJson();
-                    $('banner').textContent = 删掉的 ? '已删除：' + displayName(删掉的) : '已删除';
-                    return;
+                    $('banner').textContent = kind === 'shapeless'
+                        ? '已删掉这一份材料' : '已清空：' + 位置名(kind, index);
+                } else {
+                    selectTarget(kind, index);
                 }
-            }
-            // 右边选好了物品（或者连放举着刷子）：点哪个格子就放到哪个格子
-            if (放置选品(kind, target, event)) {
                 return;
             }
-            // 目标那种一排小框：点「+」添一种，点某个小框就是单独选中那一种物品
-            if (box) {
-                var 框号 = box.getAttribute('data-alt');
-                if (框号 !== 'add') {
-                    var 名 = 选物品项(kind, target, parseInt(框号, 10));
-                    if (名) {
-                        $('banner').textContent = '选中：' + displayName(名);
-                    }
-                    return;
-                }
-                selectTarget(kind, target);
-                return;
-            }
-            if (要删 && cellFilled(kind, target)) {
-                // Shift 点直接清空这一格，不用先选中再点“清空”
-                clearTarget(kind, target);
-                renderAll();
-                $('banner').textContent = kind === 'shapeless' ? '已删掉这一份材料' : '已清空这一格';
-                return;
-            }
-            selectTarget(kind, target);
+            selectTarget(kind, index);
         });
-        // 滚轮调数量：格子 / 中心格 / 材料格 / 材料行 / 产物都走这一条（以前每块各挂一个监听）
+        // 滚轮调数量：格子 / 中心格 / 材料格 / 产物都走这一条
         $('viewEdit').addEventListener('wheel', function (event) {
-            var 命中 = 滚轮目标(event.target);
+            var 命中 = 点击命中(event.target);
             if (!命中) {
                 return;
             }
@@ -3139,46 +3101,6 @@
                 event.preventDefault();
             }
         }, { passive: false });
-
-        $('outputs').addEventListener('click', function (event) {
-            var slot = event.target.closest('.slot');
-            if (!slot) {
-                return;
-            }
-            焦点.区 = '格子';
-            var index = parseInt(slot.getAttribute('data-index'), 10);
-            if (要删点击(event)) {
-                if (cellFilled('out', index)) {
-                    clearTarget('out', index);
-                    renderAll();
-                    $('banner').textContent = '已清空这个产物';
-                } else {
-                    selectTarget('out', index);
-                }
-                return;
-            }
-            if (放置选品('out', index, event)) {
-                return;
-            }
-            selectTarget('out', index);
-        });
-
-        $('centerSlot').addEventListener('click', function (event) {
-            焦点.区 = '格子';
-            if (要删点击(event)) {
-                if (cellFilled('center', 0)) {
-                    clearTarget('center', 0);
-                    renderAll();
-                } else {
-                    selectTarget('center', 0);
-                }
-                return;
-            }
-            if (放置选品('center', 0, event)) {
-                return;
-            }
-            selectTarget('center', 0);
-        });
 
         // 产物下面那行：数量 + nbt（只作用在选中的那个产物上）
         $('outputExtra').addEventListener('input', function (event) {
@@ -3332,10 +3254,6 @@
         document.addEventListener('contextmenu', function (event) {
             event.preventDefault();
             var 目 = 菜单目标(event.target);
-            if (!目 && event.target.closest('.mat-sec, .shapeless-grid')) {
-                // 右键材料框的空白处 / 标题：当成右键选中（没有就末尾）那一份材料
-                目 = 材料右键目标();
-            }
             if (!目) {
                 关闭菜单();
                 关闭预览菜单();
@@ -4517,29 +4435,9 @@
             }).observe(提示条, {childList: true, characterData: true, subtree: true});
         }
 
-        // 从右边物品直接拖到左边：拖到哪个格子/材料行/掉落就放到哪儿
-        开拖动放置('grid', function (el) {
-            var slot = el.closest('.slot[data-kind], .flat-sec[data-kind]');
-            if (!slot) {
-                return null;
-            }
-            var kind = slot.getAttribute('data-kind');
-            var index = kind === 'center' ? 0 : parseInt(slot.getAttribute('data-index'), 10);
-            if (!kind || isNaN(index)) {
-                return null;
-            }
-            return { kind: kind, index: index };
-        });
-        开拖动放置('outputs', function (el) {
-            var slot = el.closest('.slot');
-            if (!slot) {
-                return null;
-            }
-            var index = parseInt(slot.getAttribute('data-index'), 10);
-            return isNaN(index) ? null : { kind: 'out', index: index };
-        });
-        开拖动放置('centerSlot', function (el) {
-            return el.closest('.slot') ? { kind: 'center', index: 0 } : null;
+        // 从右边物品直接拖到左边：拖到哪个格子/材料格/产物就放到哪儿（跟点击用同一套落点）
+        ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
+            开拖动放置(id, 点击命中);
         });
         开拖动放置('lootPools', function (el) {
             var row = el.closest('.loot-row');
@@ -4563,16 +4461,11 @@
 
         // 槽位里的东西也能拖：拖到别的格子就是换位置（目标有东西就对调）
         function 记下搬运(event) {
-            var slot = event.target.closest('.slot[data-kind]');
-            if (!slot) {
+            var 命中 = 点击命中(event.target);
+            if (!命中 || !cellFilled(命中.kind, 命中.index)) {
                 return;
             }
-            var kind = slot.getAttribute('data-kind');
-            var index = kind === 'center' ? 0 : parseInt(slot.getAttribute('data-index'), 10);
-            if (!kind || isNaN(index) || !cellFilled(kind, index)) {
-                return;
-            }
-            state.搬 = { kind: kind, index: index, 区: 编辑栏框() };
+            state.搬 = { kind: 命中.kind, index: 命中.index, 区: 编辑栏框() };
             state.拖拽 = null;
             state.选品 = null;
             if (event.dataTransfer) {
@@ -6092,14 +5985,11 @@
             return { 来源: '候选', kind: 候目.kind, index: 候目.index, alt: 候号,
                 id: 候id || '', 名: displayName(候id), label: displayName(候id) };
         }
-        var slot = el.closest('.slot[data-kind], .flat-sec[data-kind]');
-        if (slot) {
-            var kind = slot.getAttribute('data-kind');
-            var raw = slot.getAttribute('data-index');
-            var index = kind === 'center' ? 0 : parseInt(raw, 10);
-            if (!kind || isNaN(index)) {
-                return null;
-            }
+        // 格子 / 材料格 / 中心格 / 产物：跟点击、滚轮用同一套落点（点击命中）
+        var 命中 = 点击命中(el);
+        if (命中) {
+            var kind = 命中.kind;
+            var index = 命中.index;
             if (kind === 'out') {
                 var out = state.data.outputs[index];
                 if (out && out.id) {
@@ -7011,9 +6901,9 @@
         });
     }
 
-    // 滚轮落在哪个能调数量的位置上：格子 / 中心格 / 材料格 / 产物都认；
-    // 材料框的空白处 / 标题上滚，就调选中（没有就最后）那一份
-    function 滚轮目标(el) {
+    // 点 / 滚轮落到了哪一处：格子 / 中心格 / 材料格 / 产物都认这一份。
+    // 材料框的空白处 / 标题算作选中（没有就末尾）那一份
+    function 点击命中(el) {
         if (!el || !el.closest) {
             return null;
         }
