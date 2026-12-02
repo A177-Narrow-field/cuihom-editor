@@ -3486,7 +3486,7 @@
                 return;
             }
             if (!event.target.closest || !event.target.closest(
-                '.slot, .shapeless-row, .cand-row, .loot-row, .loot-kid-line, ' +
+                '.slot, .shapeless-row, .cand-row, .flat-sec, .loot-row, .loot-kid-line, ' +
                 '#itemList .item, .recipe-row, .loot-pool-head')) {
                 return;
             }

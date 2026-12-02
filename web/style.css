@@ -1763,6 +1763,7 @@ pre.json { min-height: 120px; flex: 1; }
     background: #14180f;
     border-radius: 8px;
     padding: 8px 10px;
+    user-select: none;
 }
 .flat-sec.sel {
     border-color: var(--accent);
