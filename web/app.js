@@ -427,6 +427,17 @@
         $('repairTag').value = repair.tag || '';
     }
 
+    // 点材料那一大块框的空处 / 标题时，落到哪一份材料：选中的那一份，没选就最后一格
+    // （末尾那一格一般就是等着放的空格）
+    function 材料落点() {
+        var 料们 = state.data.shapeless || [];
+        var sel = state.data.sel;
+        if (sel && sel.kind === 'shapeless' && sel.index < 料们.length) {
+            return sel.index;
+        }
+        return 料们.length ? 料们.length - 1 : -1;
+    }
+
     // 材料格子：一格一件（修理台一份、无形状一项），一排横着摆，末尾总留一个空格等着放下一件。
     // 无形状和修理台共用这一套，别各写一遍
     function 材料格子们() {
@@ -2027,31 +2038,30 @@
             return 当前;
         }
         if (当前 && 当前.kind === 'shapeless') {
-            if (布局 === 'repair') {
-                // 修理台：选中那一份还空着就填它；已经有东西就再加一份材料
+            // 修理台 / 无形状：选中那一份还空着就填它；已经有东西就放末尾那个空格，
+            // 末尾也满了才再接一格（以前直接 push，末尾本来就有空格，结果中间空出一格）
+            if (布局 === 'repair' || 布局 === 'shapeless') {
                 if (!cellFilled('shapeless', 当前.index)) {
                     return { kind: 'shapeless', index: 当前.index };
                 }
-                state.data.shapeless.push(null);
-                return { kind: 'shapeless', index: state.data.shapeless.length - 1 };
-            }
-            if (布局 === 'shapeless') {
-                if (!cellFilled('shapeless', 当前.index)) {
-                    return { kind: 'shapeless', index: 当前.index };
-                }
-                var 料们 = state.data.shapeless;
-                var 尾 = 料们.length - 1;
-                if (尾 < 0 || cellFilled('shapeless', 尾)) {
-                    料们.push(null);
-                    尾 = 料们.length - 1;
-                }
-                return { kind: 'shapeless', index: 尾 };
+                return { kind: 'shapeless', index: 下一个材料格() };
             }
         }
         if (当前 && !cellFilled(当前.kind, 当前.index)) {
             return { kind: 当前.kind, index: 当前.index };
         }
         return 第一个空格子();
+    }
+
+    // 末尾那个空格就是下一份材料的位置；末格已经有东西才再接一格（别在中间空出洞来）
+    function 下一个材料格() {
+        var 料们 = state.data.shapeless;
+        var 尾 = 料们.length - 1;
+        if (尾 < 0 || cellFilled('shapeless', 尾)) {
+            料们.push(null);
+            尾 = 料们.length - 1;
+        }
+        return 尾;
     }
 
     // 没选格子时 Shift 点物品：自己找第一个空位（无形状就补一行新材料）
@@ -3013,13 +3023,28 @@
         $('grid').addEventListener('click', function (event) {
             // 修理台的目标是一整块框：点框里的空处 / 标题也算点目标（原来只有小图标吃点击）
             var slot = event.target.closest('.slot[data-kind], .flat-sec[data-kind]');
-            if (!slot) {
-                return;
+            var kind;
+            var target;
+            if (slot) {
+                kind = slot.getAttribute('data-kind');
+                var index = slot.getAttribute('data-index');
+                target = kind === 'center' ? 0 : parseInt(index, 10);
+                if (!kind || isNaN(target)) {
+                    return;
+                }
+            } else {
+                // 点材料那一大块框的空处 / 标题：落到选中（没有就最后）那一份材料上
+                if (!event.target.closest('.mat-sec, .shapeless-grid')) {
+                    return;
+                }
+                target = 材料落点();
+                if (target < 0) {
+                    return;
+                }
+                kind = 'shapeless';
             }
             焦点.区 = '格子';
-            var kind = slot.getAttribute('data-kind');
-            var index = slot.getAttribute('data-index');
-            var target = kind === 'center' ? 0 : parseInt(index, 10);
+            // 点的是不是目标框里某一个“任意一种”小图标
             var box = event.target.closest('.strip i[data-alt]');
             // 按着 Shift（或 X）就是“删”的意思：清空这一格，光放物品进去当然不对
             var 要删 = 要删点击(event);
@@ -6960,7 +6985,8 @@
         });
     }
 
-    // 滚轮落在哪个能调数量的位置上：格子 / 中心格 / 材料格 / 材料行 / 产物都认
+    // 滚轮落在哪个能调数量的位置上：格子 / 中心格 / 材料格 / 产物都认；
+    // 材料框的空白处 / 标题上滚，就调选中（没有就最后）那一份
     function 滚轮目标(el) {
         if (!el || !el.closest) {
             return null;
@@ -6974,6 +7000,10 @@
                 return null;
             }
             return { kind: kind, index: index };
+        }
+        if (el.closest('.mat-sec, .shapeless-grid')) {
+            var 号 = 材料落点();
+            return 号 < 0 ? null : { kind: 'shapeless', index: 号 };
         }
         return null;
     }

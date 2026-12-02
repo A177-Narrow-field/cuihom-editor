@@ -1578,6 +1578,8 @@ pre.json { min-height: 120px; flex: 1; }
     padding: 8px 10px;
     flex: 1 1 auto;
     min-width: 240px;
+    cursor: pointer;
+    user-select: none;
 }
 .grid.shapeless-grid .sec-title {
     color: var(--dim);
@@ -1736,6 +1738,8 @@ pre.json { min-height: 120px; flex: 1; }
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--panel);
+    cursor: pointer;
+    user-select: none;
 }
 .mat-sec .sec-title { color: var(--dim); }
 
