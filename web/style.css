@@ -733,6 +733,26 @@ input[type="number"] { width: 64px; }
     align-items: flex-start;
 }
 
+/* 原样模式（模组自定义配方）：左边不给格子，只留一段说明，改右边 json */
+.raw-note { display: none; }
+#viewEdit.raw-mode .stage .grid,
+#viewEdit.raw-mode .stage .side { display: none; }
+#viewEdit.raw-mode .raw-note {
+    display: block;
+    flex: 1;
+    padding: 14px 16px;
+    background: #14180f;
+    border: 1px solid #3f5233;
+    border-radius: 8px;
+}
+#viewEdit.raw-mode .raw-note .rn-title { color: var(--warn); margin-bottom: 8px; }
+#viewEdit.raw-mode .raw-note .rn-body { color: var(--dim); line-height: 1.7; }
+#viewEdit.raw-mode .toolbar label:has(#mode),
+#viewEdit.raw-mode #gateBox,
+#viewEdit.raw-mode #advPanel,
+#viewEdit.raw-mode #cookingPanel,
+#viewEdit.raw-mode #repairPanel { display: none; }
+
 .grid {
     display: grid;
     grid-template-columns: repeat(var(--n, 5), 44px);

@@ -35,6 +35,11 @@
             type: 'minecraft:smithing_transform', shaped: false, size: 1, folder: 'vanilla',
             layout: 'smithing', slots: 3, label: '原版 · 锻造台'
         },
+        // 切石机：一格原料 + 一个产物 + 数量，没有经验和时间
+        'vanilla-stonecutting': {
+            type: 'minecraft:stonecutting', shaped: false, size: 1, folder: 'vanilla',
+            layout: 'cutting', label: '原版 · 切石机'
+        },
         'workbench-shaped': {
             type: 'cuihom:workbench', shaped: true, size: 5, folder: 'workbench',
             label: '工匠台 · 有形状'
@@ -340,6 +345,27 @@
         return { json: json, warnings: warnings };
     }
 
+    // 切石机：一格原料 + 一个产物 + 数量（没有经验、没有时间）
+    function buildCutting(state, warnings) {
+        var json = { type: 'minecraft:stonecutting' };
+        var items = cellItems(state.cells[0]);
+        if (!items.length) {
+            warnings.push('还没有放要切的原料');
+        } else {
+            json.ingredient = ingredientJson(items);
+        }
+        var out = firstOutput(state);
+        if (!out) {
+            warnings.push('还没有设置产物');
+        } else {
+            json.result = out.id;
+            if ((out.count || 1) > 1) {
+                json.count = Math.max(1, out.count);
+            }
+        }
+        return { json: json, warnings: warnings };
+    }
+
     // 锻造台：模板 + 基座 + 附加 -> 产物
     function buildSmithing(state, warnings) {
         var json = { type: 'minecraft:smithing_transform' };
@@ -486,6 +512,9 @@
         }
         if (def.layout === 'smithing') {
             return buildSmithing(state, warnings);
+        }
+        if (def.layout === 'cutting') {
+            return buildCutting(state, warnings);
         }
         if (def.layout === 'repair') {
             return buildRepair(state, warnings);
@@ -722,6 +751,20 @@
             cook.cooking.time = json.cookingtime > 0 ? json.cookingtime : 200;
             return cook;
         }
+        if (type === 'minecraft:stonecutting') {
+            var cut = createState('vanilla-stonecutting');
+            cut.cells[0] = cellFromEntry(json.ingredient);
+            var cutResult = json.result;
+            if (typeof cutResult === 'string') {
+                cut.outputs.push({ id: cutResult, count: json.count > 0 ? json.count : 1, nbt: '' });
+            } else if (cutResult && typeof cutResult === 'object' && (cutResult.item || cutResult.id)) {
+                cut.outputs.push({
+                    id: cutResult.item || cutResult.id,
+                    count: cutResult.count > 0 ? cutResult.count : 1, nbt: cutResult.nbt || ''
+                });
+            }
+            return cut;
+        }
         if (type === 'minecraft:smithing_transform' || type === 'minecraft:smithing') {
             var smith = createState('vanilla-smithing');
             for (var s = 0; s < SMITHING_SLOTS.length; s++) {
@@ -736,7 +779,7 @@
             }
             return smith;
         }
-        throw new Error('只支持工匠台、原版合成、熔炉与锻造台配方，当前是 ' + (type || '空'));
+        throw new Error('只支持工匠台、原版合成、熔炉、切石机与锻造台配方，当前是 ' + (type || '空'));
     }
 
     // 把 results / result 统一成 [{id, count, nbt}]。

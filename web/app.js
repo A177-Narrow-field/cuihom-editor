@@ -32,6 +32,8 @@
         // 右键「复制」复制下来的物品：{id, 名, 数量}
         剪贴: null,
         source: null,
+        // 不认识的配方类型（切石、别的模组自定义）：不进表单，按原样 json 编辑、原样写回
+        raw: null,
         nameAuto: true,
         updateUrl: '',
         updateLatest: '',
@@ -364,7 +366,8 @@
         var mode = state.data.mode;
         var layout = core.layoutOf(mode);
         var grid = $('grid');
-        var flat = layout === 'cooking' || layout === 'smithing' || layout === 'repair';
+        var flat = layout === 'cooking' || layout === 'smithing' || layout === 'repair' ||
+            layout === 'cutting';
         if (!flat) {
             $('cookingPanel').hidden = true;
             $('repairPanel').hidden = true;
@@ -663,7 +666,25 @@
         $('banner').textContent = '已删掉候选：' + 名;
     }
 
+    // 原样模式：不认识的配方类型，界面只给 json，保存时原样写回
+    function 原样json() {
+        var 原 = state.raw;
+        $('jsonOut').textContent = JSON.stringify(原.json || {}, null, 2);
+        state.warnings = [];
+        renderWarnings([]);
+        var 名 = (原.name || '').trim() || 'new_recipe';
+        var 坏 = !/^[a-z0-9_.-]+$/.test(名);
+        $('fileHint').innerHTML = 坏
+            ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
+            : '存到 data/cuihom/recipes/' + esc(名) + '.json';
+        renderSaveButtons();
+        return { json: 原.json || {}, warnings: [] };
+    }
+
     function updateJson() {
+        if (state.raw) {
+            return 原样json();
+        }
         if (isLootMode()) {
             var lootJson = 战利品json();
             $('jsonOut').textContent = JSON.stringify(lootJson, null, 2);
@@ -1045,6 +1066,13 @@
             $('banner').textContent = '最外层得是一个 { } 对象';
             return;
         }
+        if (state.raw) {
+            state.raw.json = 对象;
+            renderAll();
+            切json编辑(false);
+            $('banner').textContent = '原样 json 换上了（记得点保存）';
+            return;
+        }
         if (isLootMode()) {
             try {
                 lootEdit.model = LootCore.解析(对象);
@@ -1254,6 +1282,16 @@
     }
 
     function savePayload(rel) {
+        if (state.raw) {
+            return {
+                rel: rel || '',
+                root: state.raw.root || '',
+                ns: 'cuihom',
+                folder: '',
+                name: (state.raw.name || '').trim(),
+                json: state.raw.json || {}
+            };
+        }
         if (isLootMode()) {
             var lootPayload = 战利品payload();
             if (rel) {
@@ -1384,6 +1422,10 @@
                     } else {
                         state.source = { src: 'project', rel: 数据.rel, id: 数据.id,
                             root: 数据.root || '' };
+                        if (state.raw) {
+                            state.raw.rel = 数据.rel;
+                            state.raw.root = 数据.root || '';
+                        }
                         刷新两个库();
                     }
                 }
@@ -1458,6 +1500,7 @@
 
     function renderAll() {
         var looty = isLootMode();
+        $('viewEdit').classList.toggle('raw-mode', !!state.raw);
         $('lootPanel').hidden = !looty;
         var stage = document.querySelector('#viewEdit .stage');
         if (stage) {
@@ -1475,7 +1518,7 @@
             renderSaveButtons();
             return;
         }
-        $('name').value = state.data.name;
+        $('name').value = state.raw ? state.raw.name : state.data.name;
         $('formulaOn').checked = !!state.data.formulaOn;
         $('formula').value = state.data.formula || '';
         $('formula').disabled = !core.isWorkbench(state.data.mode) || !state.data.formulaOn;
@@ -2952,8 +2995,9 @@
                 try {
                     core.parse(detail.json);
                 } catch (error) {
-                    loadable = false;
-                    $('recipePath').textContent = shownPath + ' · ' + error.message;
+                    // 不认识的类型也能载入：进编辑页后按原样 json 编辑
+                    $('recipePath').textContent = shownPath + ' · ' + error.message +
+                        '（载入后按原样 json 编辑）';
                 }
                 $('loadRecipe').disabled = !loadable;
             })
@@ -2968,6 +3012,9 @@
         if (状态json.在编) {
             切json编辑(false);
         }
+        // 从「原样 json」切回表单：那条自定义配方就不要了
+        state.raw = null;
+        $('viewEdit').classList.remove('raw-mode');
         // 换类型时把连放 / 候选 / 手上那件一起收掉：换过去以后格子根本对不上，
         // 还举着刷子的话一不小心就填错地方，不如清干净重新来
         关模式();
@@ -3031,6 +3078,11 @@
         });
         $('name').addEventListener('input', function () {
             state.nameAuto = false;
+            if (state.raw) {
+                state.raw.name = this.value.trim();
+                updateJson();
+                return;
+            }
             if (isLootMode()) {
                 lootEdit.name = this.value.trim();
                 $('lootWhere').textContent = '存到 ' + 战利品位置();
@@ -4293,6 +4345,8 @@
             if (状态json.在编) {
                 切json编辑(false);
             }
+            state.raw = null;
+            $('viewEdit').classList.remove('raw-mode');
             state.选中项 = null;
             进度.覆盖 = false;
             进度.已有 = false;
@@ -7043,7 +7097,14 @@
     // 把一条已有配方塞进编辑器（地址栏 #open=project:xxx 也走这里）
     // rel 是项目内相对路径，有它就能“覆盖原配方”
     function loadIntoEditor(json, id, rel, src, root) {
-        var parsed = core.parse(json);
+        var parsed;
+        try {
+            parsed = core.parse(json);
+        } catch (错误) {
+            载入原样(json, id, rel, src, root);
+            return;
+        }
+        state.raw = null;
         if (状态json.在编) {
             切json编辑(false);
         }
@@ -7071,6 +7132,38 @@
         $('tabEdit').classList.add('primary');
         $('tabBrowse').classList.remove('primary');
         $('tabLoot').classList.remove('primary');
+    }
+
+    // 不认识的配方类型（切石、别的模组自定义）：不进表单，右边直接给 json，原样读写
+    function 载入原样(json, id, rel, src, root) {
+        state.raw = {
+            json: JSON.parse(JSON.stringify(json || {})),
+            id: id || '',
+            rel: rel || '',
+            src: src || 'project',
+            root: root || '',
+            name: core.nameFromId(id) || ''
+        };
+        if (状态json.在编) {
+            切json编辑(false);
+        }
+        关模式();
+        state.lootActive = false;
+        state.lootMode = '';
+        state.lootSel = null;
+        焦点.区 = '格子';
+        state.source = { src: src || 'project', id: id || '', rel: rel || '', root: root || '' };
+        state.nameAuto = false;
+        renderAll();
+        切json编辑(true);
+        $('viewEdit').hidden = false;
+        $('viewBrowse').hidden = true;
+        $('viewLoot').hidden = true;
+        $('tabEdit').classList.add('primary');
+        $('tabBrowse').classList.remove('primary');
+        $('tabLoot').classList.remove('primary');
+        $('banner').textContent = '这是模组自己的配方（' + ((json && json.type) || '?') +
+            '），直接改右边的 json，保存时原样存回去';
     }
 
     // 地址栏快捷入口：#browse 打开配方库，#browse=project:xxx 直接看某条，
