@@ -577,11 +577,6 @@
             $('banner').textContent = '产物只有一件，没有候选';
             return;
         }
-        // 修理台的一份材料 json 里只认第一件，候选在这儿没意义
-        if (core.layoutOf(state.data.mode) === 'repair' && kind === 'shapeless') {
-            $('banner').textContent = '修理台的一份材料只放一件：要加材料就点下面「＋ 再加一项材料」';
-            return;
-        }
         state.cand = { kind: kind, index: 号 };
         state.data.sel = { kind: kind, index: 号 };
         state.选中项 = null;
@@ -1577,10 +1572,9 @@
         });
     }
 
-    // 候选 / 连放两个开关的显示（modeBtn 是底样式，留着，只切换 on）
+    // 连放的显示（modeBtn 是底样式，留着，只切换 on）。候选不再占按钮，全走右键
     function renderTools() {
         刷选品高亮();
-        $('altMode').classList.toggle('on', !!state.cand);
         $('brushMode').classList.toggle('on', state.brushMode);
         var 图 = 当前物品();
         var chip = $('pickChip');
@@ -2087,6 +2081,26 @@
             }
         }
         return null;
+    }
+
+    // 右键材料框空白处时，拿选中（没有就末尾）那一份材料当目标（跟右键那一格一样）
+    function 材料右键目标() {
+        var 号 = 材料落点();
+        if (号 < 0) {
+            return null;
+        }
+        var 格 = cellAt('shapeless', 号);
+        var items = 格 && 格.items ? 格.items : [];
+        if (!items.length && !state.剪贴) {
+            return null;
+        }
+        var id = items[0] || '';
+        return {
+            来源: '格子', kind: 'shapeless', index: 号, alt: null,
+            id: id, 名: displayName(id),
+            label: id ? displayName(id) +
+                (items.length > 1 ? '（这一格有 ' + items.length + ' 种）' : '') : ''
+        };
     }
 
     // 点战利品条目：有选中的物品就填进这一条（拖动时把物品 id 直接传进来）
@@ -3295,6 +3309,10 @@
         document.addEventListener('contextmenu', function (event) {
             event.preventDefault();
             var 目 = 菜单目标(event.target);
+            if (!目 && event.target.closest('.mat-sec, .shapeless-grid')) {
+                // 右键材料框的空白处 / 标题：当成右键选中（没有就末尾）那一份材料
+                目 = 材料右键目标();
+            }
             if (!目) {
                 关闭菜单();
                 关闭预览菜单();
@@ -3492,20 +3510,6 @@
             state.拖拽 = id;
             event.dataTransfer.setData('text/plain', id);
             event.dataTransfer.effectAllowed = 'copy';
-        });
-        // 右边这个「候选」按钮 = 给当前选中那一格打开候选小窗（右键那一格 →「候选…」一样）
-        $('altMode').addEventListener('click', function () {
-            var sel = state.data.sel;
-            if (state.cand) {
-                关候选();
-                $('banner').textContent = '候选小窗收起来了';
-                return;
-            }
-            if (!sel || sel.kind === 'out') {
-                $('banner').textContent = '先点一个格子，再点「候选」';
-                return;
-            }
-            开候选(sel.kind, sel.index);
         });
         $('candClose').addEventListener('click', function () {
             关候选();
@@ -6180,10 +6184,9 @@
         $('menuSep2').hidden = !有物品;
         $('menuBrushMark').textContent = state.brushMode ? '✓' : '';
         $('menuAltMark').textContent = '';
-        // 「候选…」只对格子 / 材料行有意义（产物只有一件；修理台的一份材料 json 只认第一件）
+        // 「候选…」只对格子 / 材料格有意义（产物只有一件）
         $('menuAlt').hidden = 目.来源 === '列表' || 目.来源 === '预览' ||
-            目.kind === 'out' || !目.kind ||
-            (core.layoutOf(state.data.mode) === 'repair' && 目.kind === 'shapeless');
+            目.kind === 'out' || !目.kind;
         var 数 = 有物品 ? 当前数量(目) : null;
         $('menuCountRow').hidden = !数;
         if (数) {
