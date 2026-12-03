@@ -456,16 +456,19 @@ class Editor:
         """指定客户端 jar（空串 = 退回自动挑选）；换完要把原版缓存一起丢掉。"""
         with self.锁:
             self.配置["client_jar"] = (path or "").strip()
+            if self.配置["client_jar"]:
+                self.配置["client_off"] = False
             self._重建来源()
             self._原版配方 = None
             self._原版战利品表 = None
             return self.配置["client_jar"]
 
     def 清原版(self):
-        """不用这个游戏版本了：客户端 jar 和游戏目录一起清掉，退回"没找到 jar"。"""
+        """不用这个游戏版本了：客户端 jar 和游戏目录一起清掉，也不再自动去找。"""
         with self.锁:
             self.配置["client_jar"] = ""
             self.配置["game_dir"] = ""
+            self.配置["client_off"] = True
             self.配置.pop("client_version", None)
             self._重建来源()
             配置.save(self.配置)
@@ -568,6 +571,9 @@ class Editor:
                 break
             版本表 = self._版本表(base)
             if 版本表:
+                # 只认到"游戏根"、而里面又装了好几版：别自己猜，交给上层问玩家
+                if os.path.isdir(os.path.join(base, "versions")) and len(版本表) > 1:
+                    return ""
                 要的 = self.配置.get("client_version") or ""
                 选中 = None
                 for 项 in 版本表:
@@ -589,6 +595,25 @@ class Editor:
                 break
             base = parent
         return ""
+
+    def _版本选择(self, path):
+        """工作区外面套着一份装了好几个版本的游戏目录时，返回 (根, 版本名列表)。"""
+        base = path
+        for _step in range(6):
+            if not base or not os.path.isdir(base):
+                break
+            if os.path.isdir(os.path.join(base, "versions")):
+                版本表 = self._版本表(base)
+                if len(版本表) > 1:
+                    return base, [项["id"] for 项 in 版本表]
+                return "", []
+            if self._版本表(base):
+                return "", []
+            parent = os.path.dirname(base)
+            if parent == base:
+                break
+            base = parent
+        return "", []
 
     def 识别目录(self, path):
         """玩家随便选一层目录：自己判断是游戏目录、版本文件夹、模组项目还是数据包。"""
@@ -628,6 +653,12 @@ class Editor:
             配置.remember_workspace(self.配置, 空间.root if 空间 else path)
             配置.save(self.配置)
             原版 = self._认原版(path)
+            if not 原版:
+                # 这个工作区外面套着一份多版本的游戏目录：先问玩家用哪一版
+                根, 版本们 = self._版本选择(path)
+                if 版本们:
+                    return {"ok": True, "kind": "choose-version", "root": 根,
+                            "versions": 版本们, "state": self.状态()}
             return {"ok": True, "kind": "workspace", "path": 空间.root if 空间 else path,
                     "vanilla": 原版, "state": self.状态()}
 
@@ -648,9 +679,13 @@ class Editor:
                 if not space.是jar:
                     workspace = space.root
                     break
-        self.来源 = 来源.资源来源(self.配置.get("game_dir") or "", workspace,
-                                self.配置.get("client_jar") or "",
-                                额外模组jar=jar工作区)
+        if self.配置.get("client_off"):
+            # 玩家点过版本旁边的 ×：连自动找都别找，就当他没装游戏
+            self.来源 = 来源.资源来源("", workspace, "", False, 额外模组jar=jar工作区)
+        else:
+            self.来源 = 来源.资源来源(self.配置.get("game_dir") or "", workspace,
+                                    self.配置.get("client_jar") or "",
+                                    额外模组jar=jar工作区)
         self.资源 = Assets(self.来源)
         self._items = None
         self._tags = None

@@ -1244,7 +1244,7 @@
                 return;  // 玩家点了取消
             }
             if (数据.kind === 'choose-version') {
-                开版本选择(数据.root, 数据.versions || []);
+                开版本选择(数据.root, 数据.versions || [], 数据.state);
                 return;
             }
             return 收下目录(数据);
@@ -1283,8 +1283,11 @@
     // 目录里有好几个游戏版本：让玩家挑一个再打开
     var 待选版本 = { root: '', versions: [] };
 
-    function 开版本选择(root, versions) {
+    function 开版本选择(root, versions, state) {
         待选版本 = { root: root, versions: versions };
+        if (state) {
+            applyWorkspace(state);
+        }
         $('verHint').textContent = '这个目录里装了好几个游戏版本，选一个当原版来源：';
         $('verList').innerHTML = versions.map(function (name) {
             return '<button data-version="' + esc(name) + '">' + esc(name) + '</button>';

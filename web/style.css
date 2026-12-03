@@ -147,10 +147,17 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 .loot-pool-head label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
 .loot-pool-head input { width: 58px; }
 
-/* 整栏 json 收起来：顶上那个 JSON 按钮开 / 关（比别的按钮亮一档，但不加半透明） */
+/* 右栏 json 的开 / 关：挪到工作区那行最右边，比顶栏按钮亮一档 */
 #jsonCol.collapsed { display: none; }
-#jsonShow { color: #ffffff; }
-#jsonShow.on { color: #ffffff; border-color: var(--accent); }
+.workspace-bar .ws-json {
+    margin-left: auto;
+    color: #ffffff;
+    font-weight: 600;
+    background: #2b3446;
+    border-color: #46536b;
+}
+.workspace-bar .ws-json:hover { background: #34405a; color: #fff; border-color: var(--accent); }
+.workspace-bar .ws-json.on { border-color: var(--accent); background: #33425e; color: #fff; }
 
 .jsonTitle { color: #cfd8e6; font-size: 13px; font-weight: 600; }
 

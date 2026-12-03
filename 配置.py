@@ -61,8 +61,10 @@ def default_game_dir():
 
 def defaults():
     # workspaces 是列表：玩家可以同时挂好几份目录（数据包 + 模组 resources），也能挂 jar
+    # client_off：玩家点过版本旁边的 ×，就别再自动去找客户端 jar 了
     return {"workspaces": [], "game_dir": default_game_dir(),
-            "client_jar": "", "recent": [], "check_update": True}
+            "client_jar": "", "recent": [], "check_update": True,
+            "client_off": False}
 
 
 def _像工作区(path):
@@ -129,6 +131,9 @@ def load():
     # 启动时要不要顺手看一眼有没有新版本；关掉就完全不联网
     if isinstance(raw.get("check_update"), bool):
         data["check_update"] = raw["check_update"]
+    # 版本旁边点过 ×：不再自动挑客户端 jar
+    if isinstance(raw.get("client_off"), bool):
+        data["client_off"] = raw["client_off"]
     return data
 
 
@@ -142,6 +147,7 @@ def save(config):
         "client_jar": str(config.get("client_jar") or ""),
         "recent": [str(item) for item in (config.get("recent") or []) if item][:MAX_RECENT],
         "check_update": bool(config.get("check_update", True)),
+        "client_off": bool(config.get("client_off", False)),
     }
     target = config_path()
     temp = target + ".tmp"
