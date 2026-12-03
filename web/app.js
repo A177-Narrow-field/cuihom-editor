@@ -674,10 +674,9 @@
         renderWarnings([]);
         var 名 = (原.name || '').trim() || 'new_recipe';
         var 坏 = !/^[a-z0-9_.-]+$/.test(名);
-        var 目录 = 原.kind === 'loot' ? 'loot_tables' : 'recipes';
         $('fileHint').innerHTML = 坏
             ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
-            : '存到 data/cuihom/' + 目录 + '/' + esc(名) + '.json';
+            : '存到 data/cuihom/recipes/' + esc(名) + '.json';
         renderSaveButtons();
         return { json: 原.json || {}, warnings: [] };
     }
@@ -1161,6 +1160,97 @@
         });
     }
 
+    // 配方库 / 战利品库：直接在预览这块改 json（不跳到编辑页）
+    var 预览编 = {
+        现在: '',
+        表: {
+            recipe: { 看: 'recipeJson', 框: 'recipeJsonBox', 编: 'recipeEdit', 应用: 'recipeApply',
+                取消: 'recipeCancelEdit', 存: 'recipeSaveAs', 复制: 'copyRecipe' },
+            loot: { 看: 'lootJson', 框: 'lootJsonBox', 编: 'lootEdit', 应用: 'lootApply',
+                取消: 'lootCancelEdit', 存: 'lootSaveAs', 复制: 'copyLoot' }
+        }
+    };
+
+    function 预览开编(区, 开) {
+        var 表 = 预览编.表[区];
+        if (!表) {
+            return;
+        }
+        if (开 && 预览编.现在 && 预览编.现在 !== 区) {
+            预览开编(预览编.现在, false);
+        }
+        预览编.现在 = 开 ? 区 : '';
+        var 看 = $(表.看);
+        var 框 = $(表.框);
+        看.hidden = !!开;
+        框.hidden = !开;
+        $(表.编).hidden = !!开;
+        $(表.应用).hidden = !开;
+        $(表.取消).hidden = !开;
+        if (开) {
+            框.value = 看.textContent;
+            框.focus();
+        }
+    }
+
+    // 要存 / 要应用的那份：在编就是文本框里的，没在编就是预览那份
+    function 预览json(区) {
+        var 表 = 预览编.表[区];
+        if (预览编.现在 !== 区) {
+            return 区 === 'recipe' ? state.browse.json
+                : (state.lootPreview && state.lootPreview.detail.json);
+        }
+        var 对象;
+        try {
+            对象 = JSON.parse($(表.框).value);
+        } catch (错误) {
+            $('banner').textContent = 'json 写得不对：' + 错误.message;
+            return null;
+        }
+        if (!对象 || typeof 对象 !== 'object' || Array.isArray(对象)) {
+            $('banner').textContent = '最外层得是一个 { } 对象';
+            return null;
+        }
+        return 对象;
+    }
+
+    // 「应用」：按这段 json 重画上面的预览，不出这个页面
+    function 预览应用(区) {
+        var 对象 = 预览json(区);
+        if (!对象) {
+            return;
+        }
+        if (区 === 'recipe') {
+            state.browse.json = 对象;
+            state.browse.jsonText = JSON.stringify(对象, null, 2);
+            $('recipeJson').textContent = state.browse.jsonText;
+            var 画坏 = '';
+            try {
+                $('recipePreview').innerHTML = previewJson(对象, state.browse.id);
+            } catch (错误) {
+                // 画不出来就留着原来那份预览，只把原因写在下面，别把面板清空
+                画坏 = '（这段 json 画不出预览：' + 错误.message + '）';
+            }
+            $('recipePath').textContent = '按你改的 json 画的（还没存）' + 画坏;
+        } else {
+            var 预 = state.lootPreview;
+            if (!预) {
+                return;
+            }
+            预.detail.json = 对象;
+            $('lootJson').textContent = JSON.stringify(对象, null, 2);
+            try {
+                预.model = LootCore.解析(对象);
+                $('lootPreview').innerHTML = lootPreviewHtml(预.model,
+                    是交易表(预.row) ? 类型标签(预.row) : '');
+            } catch (错误) {
+                $('lootMeta').textContent = '这段 json 读不了：' + 错误.message + '（预览还是原来那份）';
+            }
+        }
+        预览开编(区, false);
+        $('banner').textContent = '按你改的 json 重画了预览（要留下就点「另存为」）';
+    }
+
     // 配方库 / 战利品库预览里的「另存为」：把预览这段 json 存出去，不动编辑区
     function 存预览json(json, id, kind, root) {
         if (!json) {
@@ -1464,7 +1554,6 @@
             return {
                 rel: rel || '',
                 root: state.raw.root || '',
-                kind: state.raw.kind === 'loot' ? 'loot' : 'recipe',
                 ns: 'cuihom',
                 folder: '',
                 name: (state.raw.name || '').trim(),
@@ -3148,6 +3237,8 @@
     }
 
     function openRecipe(src, id, rel, root, 不重画) {
+        // 换了一条：上一条的编写状态收掉，免得文本框里还是旧的
+        预览开编('recipe', false);
         state.browse.src = src;
         state.browse.id = id;
         if (!不重画) {
@@ -4009,18 +4100,27 @@
             }
         });
         $('copyRecipe').addEventListener('click', function () {
-            copyText(state.browse.jsonText);
+            copyText(预览编.现在 === 'recipe' ? $('recipeJsonBox').value : state.browse.jsonText);
         });
-        // 预览里的「编写」：按原样 json 拿到编辑区，不进表单（模组自己的字段一个都不丢）
+        // 预览里就地改：编写 → 应用 / 取消，不跳去编辑页（跳过去反而看不到这条预览了）
         $('recipeEdit').addEventListener('click', function () {
             if (!state.browse.json) {
                 return;
             }
-            载入原样(state.browse.json, state.browse.id, state.browse.rel,
-                state.browse.src, state.browse.root);
+            预览开编('recipe', true);
+        });
+        $('recipeApply').addEventListener('click', function () {
+            预览应用('recipe');
+        });
+        $('recipeCancelEdit').addEventListener('click', function () {
+            预览开编('recipe', false);
         });
         $('recipeSaveAs').addEventListener('click', function () {
-            存预览json(state.browse.json, state.browse.id, 'recipe', state.browse.root);
+            var 对象 = 预览json('recipe');
+            if (!对象) {
+                return;
+            }
+            存预览json(对象, state.browse.id, 'recipe', state.browse.root);
         });
         // 预览里的「复制指令」小按钮（配方纸的 /cuihom formula …）
         document.addEventListener('click', function (event) {
@@ -4105,23 +4205,31 @@
         $('recipePreview').addEventListener('click', 预览点选);
         $('lootPreview').addEventListener('click', 预览点选);
         $('copyLoot').addEventListener('click', function () {
-            copyText($('lootJson').textContent);
+            copyText(预览编.现在 === 'loot' ? $('lootJsonBox').value : $('lootJson').textContent);
         });
-        // 战利品预览：「编写」按原样 json 拿进编辑区（表里有什么就改什么，不强行套表单）
+        // 战利品预览也是就地改，跟配方那边一套
         $('lootEdit').addEventListener('click', function () {
-            var 预 = state.lootPreview;
-            if (!预) {
+            if (!state.lootPreview) {
                 return;
             }
-            载入原样(预.detail.json, 预.row.id, 预.detail.rel || 预.row.rel,
-                预.detail.src || 预.row.src, 预.row.root, 'loot');
+            预览开编('loot', true);
+        });
+        $('lootApply').addEventListener('click', function () {
+            预览应用('loot');
+        });
+        $('lootCancelEdit').addEventListener('click', function () {
+            预览开编('loot', false);
         });
         $('lootSaveAs').addEventListener('click', function () {
             var 预 = state.lootPreview;
             if (!预) {
                 return;
             }
-            存预览json(预.detail.json, 预.row.id, 'loot', 预.row.root);
+            var 对象 = 预览json('loot');
+            if (!对象) {
+                return;
+            }
+            存预览json(对象, 预.row.id, 'loot', 预.row.root);
         });
         $('lootAddPool').addEventListener('click', function () {
             var model = 准备战利品模型(state.data.mode);
@@ -5144,6 +5252,7 @@
     }
 
     function openLootPreview(row) {
+        预览开编('loot', false);
         var url = '/api/recipe?kind=loot&src=' + encodeURIComponent(row.src) +
             '&rel=' + encodeURIComponent(row.rel || '') +
             '&root=' + encodeURIComponent(row.root || '');
@@ -7419,11 +7528,9 @@
     }
 
     // 不认识的配方类型（切石、别的模组自定义）：不进表单，右边直接给 json，原样读写
-    // kind 不传就是配方；战利品表那条路传 'loot'，保存时才会写进 loot_tables
-    function 载入原样(json, id, rel, src, root, kind) {
+    function 载入原样(json, id, rel, src, root) {
         state.raw = {
             json: JSON.parse(JSON.stringify(json || {})),
-            kind: kind === 'loot' ? 'loot' : 'recipe',
             id: id || '',
             rel: rel || '',
             src: src || 'project',
@@ -7448,9 +7555,8 @@
         $('tabEdit').classList.add('primary');
         $('tabBrowse').classList.remove('primary');
         $('tabLoot').classList.remove('primary');
-        $('banner').textContent = (state.raw.kind === 'loot' ? '这是这张战利品表的 json' : '这是模组自己的配方') +
-            (state.raw.kind === 'loot' ? '' : '（' + ((json && json.type) || '?') + '）') +
-            '，直接改右边的 json，保存时原样存回去';
+        $('banner').textContent = '这是模组自己的配方（' + ((json && json.type) || '?') +
+            '），直接改右边的 json，保存时原样存回去';
     }
 
     // 地址栏快捷入口：#browse 打开配方库，#browse=project:xxx 直接看某条，
