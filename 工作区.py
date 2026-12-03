@@ -14,59 +14,43 @@
     <资源根>/data/<ns>/recipes/**.json    模组 resources 根（assets 与 data 并列）
     <data 根>/<ns>/recipes/**.json        直接选到 data 文件夹
 """
-
 import json
 import os
 import threading
 import time
 import zipfile
-
-# 这些目录一定不是配方，进去只是浪费时间；build/dist 是给开发仓库用的
 SKIP_DIRS = {
     ".git", ".idea", ".vscode", ".gradle", ".venv", "venv", "__pycache__",
     "node_modules", "build", "dist", "out", "logs", "crash-reports",
 }
-# 扫描上限：正常数据包几十上百条，到四千条说明选错文件夹了，直接截断
 MAX_FILES = 4000
 MAX_DEPTH = 12
 MAX_BYTES = 1024 * 1024
-# 配方 id 的命名空间部分允许的字符，和原版资源路径规则一致
 NAME_PATTERN = ("abcdefghijklmnopqrstuvwxyz0123456789_.-")
-
-# 认两种 json：目录名 -> 种类。战利品表（掉落表）跟配方一样，都是 data/<ns>/<目录>/**.json
-# 1.21 起 Mojang 把目录改成单数（recipe / loot_table），两种都认
 种类目录 = {
     "recipes": "recipe", "loot_tables": "loot",
     "recipe": "recipe", "loot_table": "loot",
 }
 目录种类 = {"recipe": "recipes", "loot": "loot_tables"}
 单数目录 = {"recipe": "recipe", "loot": "loot_table"}
-
-
 class 工作区错误(Exception):
     """工作区操作失败：status 是返回给前端的码，message 直接给玩家看。
 
     extra 会被塞进返回的 JSON（比如 409 时的 exists / rel，前端靠它弹"覆盖还是加数字"）。
     """
-
     def __init__(self, status, message, **extra):
         super().__init__(message)
         self.status = status
         self.message = message
         self.extra = extra
-
-
 def _可能是命名空间(name):
     return bool(name) and all(ch in NAME_PATTERN for ch in name)
-
-
 def 推测资源根(root):
     """玩家可能直接选模组项目根目录（有 build.gradle 那层）或者 src，
     这里帮着往下找真正装 data / assets 的那层；找不到就原样返回。"""
     root = os.path.normpath(os.path.abspath(root))
     if not os.path.isdir(root):
         return root
-
     def 像资源根(path):
         """resources 根：有 assets，或者 data/<命名空间>/recipes（loot_tables）。"""
         if os.path.isdir(os.path.join(path, "assets")):
@@ -86,15 +70,11 @@ def 推测资源根(root):
         except OSError:
             return False
         return False
-
-    # Gradle 模组仓库最常见的样子，先看这个（项目根有时还带着 datagen 的 data 目录，
-    # 不能光凭“有 data 就算资源根”把它认成工作区）
     path = os.path.join(root, "src", "main", "resources")
     if os.path.isdir(path):
         return os.path.normpath(path)
     if 像资源根(root):
         return root
-    # 多模块或者选到更上层：往下找名字叫 resources 的目录（最多四层）
     stack = [(root, 0)]
     while stack:
         folder, depth = stack.pop()
@@ -116,11 +96,8 @@ def 推测资源根(root):
                 return os.path.normpath(entry.path)
             stack.append((entry.path, depth + 1))
     return root
-
-
 class 工作区:
     """一个选中的文件夹（或模组 jar）+ 它的一次扫描摘要。"""
-
     def __init__(self, root):
         root = os.path.normpath(os.path.abspath(str(root or "")))
         self.是jar = os.path.isfile(root) and root.lower().endswith((".jar", ".zip"))
@@ -141,9 +118,7 @@ class 工作区:
         self.截断 = False
         self.扫描时刻 = 0.0
         self.扫描用时 = 0.0
-        # 新文件往哪个目录写：跟着工作区自己的写法走（1.21 起是 recipe / loot_table 单数）
         self.目录名 = dict(目录种类)
-
     def _认目录(self, rel):
         """看这条 rel 用的是单数还是复数目录，记下来给保存用。"""
         parts = rel.split("/")
@@ -156,10 +131,6 @@ class 工作区:
             return
         if parts[1] in ("recipe", "loot_table"):
             self.目录名[种类] = parts[1]
-
-    # ==================== 扫描 ====================
-
-    # 找到真正装配方的那一层：有 data 就用 data，没有就把自己当 data
     def _数据根(self):
         if self.是jar:
             return self.root
@@ -167,7 +138,6 @@ class 工作区:
         if os.path.isdir(data):
             return data
         return self.root
-
     def 扫描(self):
         """遍历一次，重建清单；重复调用等于玩家点了刷新。"""
         start = time.time()
@@ -178,7 +148,6 @@ class 工作区:
         self.扫描时刻 = time.time()
         self.扫描用时 = time.time() - start
         return self.状态()
-
     def _扫jar(self):
         """jar 里的配方：条目路径按 data/<ns>/recipes/... 认，只读，不写盘。"""
         found = []
@@ -233,14 +202,12 @@ class 工作区:
         self.文件数 = len(found)
         self.跳过数 = skipped
         self.截断 = truncated
-
     def _扫目录(self):
         base = self._数据根()
         found = []
         files = 0
         skipped = 0
         truncated = False
-
         stack = [(base, 0)]
         while stack:
             folder, depth = stack.pop()
@@ -261,7 +228,6 @@ class 工作区:
                 except OSError:
                     skipped += 1
                     continue
-                # 只认 .../recipes/... 和 .../loot_tables/... 下面的 json，标签之类的不管
                 rel = os.path.relpath(entry.path, base).replace(os.sep, "/")
                 if not self._种类(rel):
                     continue
@@ -277,19 +243,16 @@ class 工作区:
                 found.append(summary)
             if truncated:
                 break
-
         found.sort(key=lambda entry: (entry["ns"] != "cuihom", entry["id"]))
         self.清单 = found
         self.文件数 = len(found)
         self.跳过数 = skipped
         self.截断 = truncated
-
     def rel带data(self):
         """清单里的 rel 是不是以 data/ 开头（jar 是，直接选 data 文件夹的不是）。"""
         if self.清单:
             return str(self.清单[0].get("rel") or "").startswith("data/")
         return bool(self.是jar)
-
     def 状态(self):
         配方 = [item for item in self.清单 if item.get("kind") != "loot"]
         战利品 = [item for item in self.清单 if item.get("kind") == "loot"]
@@ -306,8 +269,6 @@ class 工作区:
             "scanned_at": self.扫描时刻,
             "elapsed_ms": int(self.扫描用时 * 1000),
         }
-
-
     @staticmethod
     def _种类(rel):
         """相对路径属于哪种 json：只认 data/<ns>/recipes 和 data/<ns>/loot_tables。
@@ -321,7 +282,6 @@ class 工作区:
         if len(parts) < 3:
             return ""
         return 种类目录.get(parts[1], "")
-
     @staticmethod
     def _拆分(rel):
         """相对路径 -> (命名空间, 名字, 种类)；不是认识的路径就返回 None。"""
@@ -336,7 +296,6 @@ class 工作区:
         if not _可能是命名空间(ns) or not name.endswith(".json") or len(name) <= 5:
             return None
         return ns, name[:-5], 种类
-
     def _摘要(self, full, rel):
         """读一个配方文件，压成列表要用的摘要；读不动就返回 None。"""
         ids = self._拆分(rel)
@@ -357,9 +316,6 @@ class 工作区:
         summary["size"] = stat.st_size
         summary["mtime"] = int(stat.st_mtime)
         return summary
-
-    # ==================== 读写 ====================
-
     def 读(self, rel):
         """读一条配方的完整 JSON（只在点开时调用）。"""
         rel = str(rel or "").replace("\\", "/").strip("/")
@@ -385,7 +341,6 @@ class 工作区:
             "kind": ids[2] if ids else "recipe",
             "json": data,
         }
-
     def _读jar(self, rel):
         if not self.是jar:
             return {}
@@ -400,7 +355,6 @@ class 工作区:
             return json.loads(raw.decode("utf-8-sig"))
         except (ValueError, UnicodeDecodeError) as error:
             raise 工作区错误(400, "JSON 格式不对：%s" % error)
-
     def 批量读(self, rel们, 线程数=None):
         """一次读一整批（建反查索引时用）。
 
@@ -421,12 +375,10 @@ class 工作区:
             for rel in rel们:
                 出[rel] = self._批量读一条(rel, None)
             return 出
-
         分片 = [[] for _ in range(线程数)]
         for 号, rel in enumerate(rel们):
             分片[号 % 线程数].append(rel)
         名单 = self._全名单() if self.是jar else None
-
         def 干(片):
             if self.是jar:
                 try:
@@ -439,14 +391,12 @@ class 工作区:
                 return
             for rel in 片:
                 出[rel] = self._批量读一条(rel, None)
-
         线们 = [threading.Thread(target=干, args=(片,), daemon=True) for 片 in 分片]
         for 线 in 线们:
             线.start()
         for 线 in 线们:
             线.join()
         return 出
-
     def _全名单(self):
         """jar 里全部条目名：批量读时用它挡掉不存在的条目（免得每条都抛 KeyError）。"""
         try:
@@ -454,7 +404,6 @@ class 工作区:
                 return set(archive.namelist())
         except (OSError, zipfile.BadZipFile):
             return set()
-
     def _批量读一条(self, rel, archive=None, 名单=None):
         """批量读里的一条：给了解压好的句柄就直接用，出错给 None。"""
         try:
@@ -472,7 +421,6 @@ class 工作区:
         except (OSError, KeyError, ValueError, UnicodeDecodeError,
                 zipfile.BadZipFile, 工作区错误):
             return None
-
     def 保存(self, payload, overwrite=False, auto_suffix=False):
         """写一条配方或战利品表；rel 为空就按 ns/folder/name 新建一个。"""
         if self.是jar:
@@ -488,7 +436,6 @@ class 工作区:
             rel = self._检查相对路径(rel)
         else:
             rel = self._新路径(payload, 种类)
-
         full = self._路径(rel)
         if os.path.exists(full) and not overwrite:
             if auto_suffix:
@@ -497,24 +444,16 @@ class 工作区:
             else:
                 raise 工作区错误(409, "文件已存在：%s" % rel,
                                  exists=True, rel=rel, kind=种类)
-
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        # 原子写：先写同目录临时文件再换名，写一半崩掉也不会留下半个配方
         temp = full + ".tmp"
         with open(temp, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(raw, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
         os.replace(temp, full)
-
-        # 只更新这一条，不重扫整个工作区
         self._更新一条(rel, full, raw)
         ids = self._拆分(rel)
         return {"ok": True, "rel": rel, "id": "%s:%s" % (ids[0], ids[1]) if ids else "",
                 "kind": ids[2] if ids else "recipe"}
-
-    # ---- 解锁进度（advancements/recipes/…）----
-    # 它不进配方库清单（扫描只认 recipes / loot_tables），单独读写
-
     def _检查进度路径(self, rel):
         rel = str(rel or "").replace("\\", "/").strip("/")
         if not rel.endswith(".json"):
@@ -532,7 +471,6 @@ class 工作区:
         if not _可能是命名空间(parts[-1][:-5]):
             raise 工作区错误(400, "文件名只能用 小写字母、数字、下划线、点、减号")
         return rel
-
     def _归一到数据根(self, rel):
         """rel 统一成"相对 data 根"的写法。
 
@@ -543,7 +481,6 @@ class 工作区:
         if rel.startswith("data/") and os.path.basename(self._数据根()).lower() == "data":
             return rel[len("data/"):]
         return rel
-
     def 读进度(self, rel):
         """读一条解锁进度；文件不在返回 None。"""
         if self.是jar:
@@ -562,7 +499,6 @@ class 工作区:
                 return json.load(handle)
         except (OSError, ValueError):
             return None
-
     def 保存进度(self, rel, data, overwrite=False):
         """写一条解锁进度（data/<ns>/advancements/recipes/...）；只碰这个目录。"""
         if self.是jar:
@@ -580,7 +516,6 @@ class 工作区:
             handle.write("\n")
         os.replace(temp, full)
         return {"ok": True, "rel": rel}
-
     def 删除(self, rel):
         """删掉一个已经存在的配方 / 战利品表文件（只删这个 .json，目录和别的文件不碰）。"""
         if self.是jar:
@@ -596,7 +531,6 @@ class 工作区:
         self.清单 = [item for item in self.清单 if item["rel"] != rel]
         self.文件数 = len(self.清单)
         return {"ok": True, "rel": rel}
-
     def _更新一条(self, rel, full, data):
         ids = self._拆分(rel)
         if ids is None:
@@ -617,9 +551,6 @@ class 工作区:
         self.清单.append(summary)
         self.清单.sort(key=lambda entry: (entry["ns"] != "cuihom", entry["id"]))
         self.文件数 = len(self.清单)
-
-    # ==================== 路径安全 ====================
-
     def _路径(self, rel):
         """相对路径 -> 绝对路径，并保证没跑出工作区（挡 ../ 和符号链接）。
 
@@ -627,13 +558,11 @@ class 工作区:
         """
         base = self._数据根()
         full = os.path.normpath(os.path.join(base, rel.replace("/", os.sep)))
-        # realpath 再比一次：符号链接指到外面也算越界
         real_full = os.path.realpath(full)
         for boundary in (os.path.realpath(base), os.path.realpath(self.root)):
             if real_full != boundary and not real_full.startswith(boundary + os.sep):
                 raise 工作区错误(400, "路径跑到工作区外面了：%s" % rel)
         return full
-
     def _检查相对路径(self, rel):
         if not rel.endswith(".json"):
             raise 工作区错误(400, "只能写 .json 文件")
@@ -643,7 +572,6 @@ class 工作区:
             raise 工作区错误(400, "路径不像配方或战利品表：%s" % rel)
         self._路径(rel)  # 顺便做越界检查
         return rel
-
     def _新路径(self, payload, 种类="recipe"):
         ns = str(payload.get("ns") or "cuihom").strip()
         folder = str(payload.get("folder") or "").replace("\\", "/").strip("/")
@@ -652,12 +580,10 @@ class 工作区:
             raise 工作区错误(400, "命名空间不合法")
         if not _可能是命名空间(name):
             raise 工作区错误(400, "文件名只能用 小写字母、数字、下划线、点、减号")
-        # 子目录也走资源路径规则：Minecraft 认不了中文目录，建了也白建
         segments = [part for part in folder.split("/") if part]
         for part in segments:
             if not _可能是命名空间(part):
                 raise 工作区错误(400, "子目录只能用 小写字母、数字、下划线、点、减号")
-        # 工作区根可能是 data 根，也可能还带着 data 这一层，按扫描时用的那层对齐
         base = self._数据根()
         parts = [base]
         if os.path.basename(base) != "data":
@@ -668,7 +594,6 @@ class 工作区:
         full = os.path.normpath(os.path.join(*parts))
         rel = os.path.relpath(full, base).replace(os.sep, "/")
         return self._检查相对路径(rel)
-
     def _往后编号(self, rel):
         base = rel[:-5]
         index = 1
@@ -678,9 +603,6 @@ class 工作区:
                 return candidate
             index += 1
         raise 工作区错误(409, "同名文件太多了，换个名字")
-
-    # ==================== 摘要 ====================
-
     @staticmethod
     def 概括(ns, name, data, kind="recipe"):
         """JSON -> 列表用的摘要；战利品表走另一套，别混着算。"""
@@ -688,9 +610,7 @@ class 工作区:
             return 工作区.概括战利品(ns, name, data)
         recipe_type = data.get("type") or ""
         result = ""
-        # 列表里要显示产物图标，所以除了给人看的文案，还单独留一个物品 id
         result_item = ""
-        # 修理台配方没有产物，列表里显示"目标 · 几种材料"
         if recipe_type == "cuihom:repair":
             目标 = 工作区._目标物品(data.get("target"))
             材料 = data.get("materials")
@@ -709,7 +629,6 @@ class 工作区:
         outputs = data.get("results")
         if isinstance(outputs, list) and outputs:
             first = outputs[0] if isinstance(outputs[0], dict) else {}
-            # 1.20.5 之后 result 里的字段从 item 改成了 id，两种都认
             result_item = first.get("item") or first.get("id") or ""
             result_item = result_item if isinstance(result_item, str) else ""
             result = first.get("item") or first.get("id") or "?"
@@ -718,12 +637,10 @@ class 工作区:
         else:
             first = data.get("result")
             if isinstance(first, dict):
-                # 1.20.5 之后 result 里的字段从 item 改成了 id，两种都认
                 result_item = first.get("item") or first.get("id") or ""
                 result_item = result_item if isinstance(result_item, str) else ""
                 result = first.get("item") or first.get("id") or "?"
             elif isinstance(first, str):
-                # 熔炼、切石这类写法里 result 直接就是物品 id
                 result_item = first
                 result = first
         formula = data.get("formula")
@@ -738,7 +655,6 @@ class 工作区:
             "result_item": result_item,
             "formula": formula if isinstance(formula, str) else "",
         }
-
     @staticmethod
     def _目标物品(value):
         """修理台配方的 target 可能是字符串、对象或数组，取出第一个物品 id（标签返回空）。"""
@@ -753,7 +669,6 @@ class 工作区:
                 if got:
                     return got
         return ""
-
     @staticmethod
     def 概括战利品(ns, name, data):
         """战利品表 -> 摘要：几条池子、几条掉落、代表物品（列表里要显示图标）。"""
@@ -762,9 +677,7 @@ class 工作区:
         条目 = 0
         物品 = []
         图标物品 = []
-
         def 收代表(entries):
-            # 「其中一种」这类组本身没物品，得往 children 里找（只用来挑图标）
             for entry in entries or []:
                 if not isinstance(entry, dict):
                     continue
@@ -774,7 +687,6 @@ class 工作区:
                 子 = entry.get("children")
                 if isinstance(子, list):
                     收代表(子)
-
         for pool in pools:
             if not isinstance(pool, dict):
                 continue
@@ -786,13 +698,11 @@ class 工作区:
                 if isinstance(名字, str) and 名字 and len(物品) < 3:
                     物品.append(名字)
             收代表(pool.get("entries"))
-        # 考古表里常是「每条一个物品」，列表里显示第一条就够了
         代表 = ""
         for 名字 in 物品:
             if ":" in 名字:
                 代表 = 名字
                 break
-        # 组条目（其中一种）没有 name，图标就退回 children 里的第一件
         图标 = ""
         for 名字 in 图标物品:
             if ":" in 名字:

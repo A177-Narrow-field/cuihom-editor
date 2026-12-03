@@ -22,13 +22,11 @@
     </span>
 </header>
 <div id="banner"></div>
-
 <div id="updateBar" class="update-bar" hidden>
     <span id="updateText"></span>
     <button id="updateNow" class="primary">更新</button>
     <button id="updateLater">稍后</button>
 </div>
-
 <div id="workspaceBar" class="workspace-bar">
     <span class="ws-title">工作区</span>
     <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
@@ -43,7 +41,6 @@
     <button id="jsonShow" class="ws-json" title="展开 / 收起右边那栏 json">JSON</button>
 </div>
 <div id="wsProgress" class="ws-progress" hidden><i></i></div>
-
 <div id="wsEmpty" class="ws-empty" hidden>
     <h2 id="wsEmptyTitle">先选一个文件夹</h2>
     <p id="wsEmptyText">选你要编辑的数据包目录（里面应该有 <code>data/&lt;命名空间&gt;/recipes/</code>）。
@@ -52,7 +49,6 @@
         拖进来，编辑器自己认；认出来会把游戏目录一起记好。</p>
     <button id="emptyPick" class="primary">选工作区文件夹</button>
 </div>
-
 <section id="viewEdit" class="view">
     <div class="col">
         <div class="panel">
@@ -81,7 +77,6 @@
                 </span>
             </div>
         </div>
-
         <div class="panel stage">
             <div id="grid" class="grid"></div>
             <div class="side">
@@ -122,9 +117,7 @@
                 <div class="hint" id="genericTip">点一格选中（选中的格子整块套框），再点右边的物品就换过去；也能把物品拖进格子（拖到格子缝里也算最近那格）、两格互相拖 = 对调。右键格子有「复制 id / 反查 / 清空（改成空气 minecraft:air）/ 加一格 / 删这格」；Shift 点格子 = 删这一格。物品格和标签格互换写法也能做，会先弹框问一句（结构变了）。</div>
             </div>
         </div>
-
         <div id="leftWarn" class="left-warn" hidden></div>
-
         <div class="panel" id="cookingPanel" hidden>
             <div class="toolbar">
                 <label>经验 <input type="number" id="cookXp" step="0.05" min="0" style="width:80px"></label>
@@ -132,7 +125,6 @@
                 <span class="hint">熔炉默认 200 tick（10 秒）、经验 0.35；高炉/烟熏炉通常 100 tick</span>
             </div>
         </div>
-
         <div class="panel" id="repairPanel" hidden>
             <div class="toolbar">
                 <label>目标标签 <input id="repairTag" size="18" spellcheck="false"
@@ -159,7 +151,6 @@
                 <span class="hint">目标里点物品 = 单独选中它；右键能删，Shift 点直接删</span>
             </div>
         </div>
-
         <div class="panel" id="lootPanel" hidden>
             <div class="toolbar">
                 <button id="lootAddPool">加池子</button>
@@ -173,7 +164,6 @@
                 「其中一种 / 全都给 / 按顺序给」，里面用「＋加一条」加子条目；组里那几行也能点、能拖、能右键。
                 条目之间拖着 = 只把物品挪过去，权重和数量留在原来那行；拖到外面就是丢掉。Shift 点 = 只清掉物品，点 × 才是删掉这一条</div>
         </div>
-
         <div class="panel" id="advPanel" hidden>
             <div class="adv-head">
                 <h2>解锁进度 <span class="hint">玩家拿到材料后，配方书里解锁这条配方</span></h2>
@@ -184,7 +174,6 @@
             <div class="hint" id="advWhere"></div>
             <div class="hint" id="advState"></div>
         </div>
-
         <div class="panel helpPanel">
             <button id="helpToggle" class="helpToggle" type="button">▸ 怎么用？</button>
             <ul class="help" id="helpList" hidden>
@@ -223,7 +212,6 @@
             </ul>
         </div>
     </div>
-
     <div class="col picker">
         <div class="panel picker" style="flex:1;min-height:0;display:flex;flex-direction:column">
             <div class="head">
@@ -246,7 +234,6 @@
             <div id="itemList" class="item-list"></div>
         </div>
     </div>
-
     <div class="col" id="jsonCol">
         <div class="panel jsonPanel">
             <div class="jsonHead">
@@ -270,7 +257,6 @@
         </div>
     </div>
 </section>
-
 <section id="viewBrowse" class="view" hidden>
     <div class="col">
         <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
@@ -299,7 +285,6 @@
         </div>
     </div>
 </section>
-
 <section id="viewLoot" class="view" hidden>
     <div class="col">
         <div class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
@@ -344,11 +329,9 @@
         </div>
     </div>
 </section>
-
 <script src="/recipe.js"></script>
 <script src="/loot.js"></script>
 <script src="/app.js"></script>
-
 <div id="pickPop" class="pick-pop" hidden>
     <input id="pickSearch" placeholder="搜物品名或 id">
     <div id="pickList" class="pick-list"></div>
@@ -492,7 +475,6 @@
         </div>
     </div>
 </div>
-
 <div id="verModal" class="modal" hidden>
     <div class="panel modal-panel">
         <h2>用哪一个游戏版本？</h2>
@@ -503,7 +485,6 @@
         </div>
     </div>
 </div>
-
 <div id="askModal" class="modal" hidden>
     <div class="panel modal-panel">
         <h2 id="askTitle">确认一下</h2>

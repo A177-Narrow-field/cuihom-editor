@@ -12,22 +12,17 @@
 AttributeError 把程序打死。所以这里所有输出都走 记()，同时写一份启动日志到配置目录，
 玩家那边出问题时能直接把这个文件发过来。
 """
-
 import os
 import sys
 import threading
 import time
 import traceback
 import webbrowser
-
 窗口标题 = "工匠编辑器"
-# 默认窗口大小：界面是四栏布局（编辑区、json、物品栏），窄了会挤
 默认宽 = 1500
 默认高 = 940
 最小宽 = 1100
 最小高 = 680
-
-
 def _标题():
     """窗口标题带版本号，收反馈时一眼能对上；版本模块没带进包里也不至于起不来。"""
     try:
@@ -35,13 +30,10 @@ def _标题():
         return 版本.完整名称()
     except BaseException:
         return 窗口标题
-
-
 def _日志路径():
     """只用标准库算日志路径：连配置模块都没导进来的时候也能记下案发现场。"""
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
     新 = os.path.join(base, "工匠编辑器")
-    # 改名前的配置目录先搬过来，免得玩家的工作区列表和日志丢了
     for 旧名 in ("Cuihom工匠编辑器", "Cuihom配方编辑器"):
         旧 = os.path.join(base, 旧名)
         if os.path.isdir(旧) and not os.path.exists(新):
@@ -50,8 +42,6 @@ def _日志路径():
             except OSError:
                 pass
     return os.path.join(新, "启动日志.txt")
-
-
 def _写盘(文本, 模式):
     try:
         os.makedirs(os.path.dirname(_日志路径()), exist_ok=True)
@@ -59,8 +49,6 @@ def _写盘(文本, 模式):
             handle.write(文本)
     except OSError:
         pass
-
-
 def 记(文本):
     """写一行日志：有控制台就打出来，同时追加到日志文件。"""
     line = "%s  %s" % (time.strftime("%Y-%m-%d %H:%M:%S"), 文本)
@@ -71,12 +59,8 @@ def 记(文本):
     except (AttributeError, OSError, ValueError):
         pass
     _写盘(line + "\n", "a")
-
-
 def 日志路径():
     return _日志路径()
-
-
 def _记信息(editor, url):
     记("工作区：%s" % (editor.工作区.root if editor.工作区 else "还没选"))
     记("游戏目录：%s" % (editor.配置.get("game_dir") or "还没设置"))
@@ -84,8 +68,6 @@ def _记信息(editor, url):
     for warning in editor.warnings():
         记("注意：%s" % warning)
     记("窗口地址：%s" % url)
-
-
 def _选文件夹模式(argv):
     """由服务端以子进程方式调用：--pick-folder <结果文件> <标题> <初始目录>。
 
@@ -122,11 +104,7 @@ def _选文件夹模式(argv):
         except OSError:
             pass
     return 0
-
-
 _主窗口 = None
-
-
 def _关窗口():
     """从别的线程关掉窗口：先试手里那个对象，再退回 webview.windows。"""
     try:
@@ -143,30 +121,21 @@ def _关窗口():
     except BaseException:
         记("关窗口失败：" + traceback.format_exc())
         return False
-
-
 def _跑():
-    # 每次启动重开日志，免得越攒越大；上一个实例的现场才是有用的
     _写盘("", "w")
-
-    # 模块名是中文，打包时要是没带上，这一行就会炸，所以放在日志之后导
     try:
         import 配置
         import 服务
     except BaseException:
         记("导入模块失败：\n" + traceback.format_exc())
         raise
-
     标题 = _标题()
     editor = 服务.构建编辑器()
     server, port = 服务.起服务()
     url = "http://127.0.0.1:%d/" % port
     记(标题)
     _记信息(editor, url)
-
-    # 服务跑在后台线程里；窗口一关就退出，所以线程设 daemon，不挡进程结束
     threading.Thread(target=server.serve_forever, name="editor-http", daemon=True).start()
-
     try:
         import webview
     except ImportError:
@@ -182,10 +151,7 @@ def _跑():
             server.server_close()
             editor.关闭()
         return 0
-
-    # 点了「更新」之后，服务端跑完安装包就让窗口自己关掉
     服务.设置退出钩子(_关窗口)
-
     global _主窗口
     _主窗口 = webview.create_window(
         _标题(), url,
@@ -195,7 +161,6 @@ def _跑():
     )
     记("窗口已创建，进入消息循环")
     try:
-        # 阻塞到窗口关闭；gui=None 让 pywebview 自己挑（Windows 上用 EdgeChromium）
         webview.start()
     finally:
         记("窗口关闭，退出")
@@ -203,16 +168,12 @@ def _跑():
         server.server_close()
         editor.关闭()
     return 0
-
-
 def _卸载助手模式(argv):
     """更新.卸载() 会起一个同程序的助手进程，等主进程退干净后再调卸载器。"""
     import 更新
     if len(argv) > 2 and argv[1] == 更新.卸载助手参数:
         return 0 if 更新.执行卸载助手(argv[2], argv[3] if len(argv) > 3 else 6) else 1
     return None
-
-
 def main():
     try:
         return _跑()
@@ -220,7 +181,6 @@ def main():
         raise
     except BaseException:
         记("启动失败：\n" + traceback.format_exc())
-        # 窗口程序崩了是"闪一下就没"，至少弹个框告诉玩家日志在哪
         try:
             import ctypes
             ctypes.windll.user32.MessageBoxW(
@@ -228,8 +188,6 @@ def main():
         except Exception:
             pass
         raise
-
-
 if __name__ == "__main__":
     _卸载 = _卸载助手模式(sys.argv)
     if _卸载 is not None:

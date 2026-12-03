@@ -9,20 +9,15 @@
     --ok: #7ddc8f;
     --warn: #ffb86b;
     --bad: #ff7b72;
-    /* 中心格用金色：和选中框的蓝色分开，跟游戏里中间那格的感觉对上 */
     --center: #e6b64c;
     --tag: #b98bff;
 }
-
 * { box-sizing: border-box; }
-
 [hidden] { display: none !important; }
-
 html, body {
     height: 100%;
     margin: 0;
 }
-
 body {
     background: var(--bg);
     color: var(--text);
@@ -31,7 +26,6 @@ body {
     flex-direction: column;
     overflow: hidden;
 }
-
 header {
     display: flex;
     align-items: center;
@@ -40,20 +34,16 @@ header {
     background: var(--panel);
     border-bottom: 1px solid var(--line);
 }
-
 header h1 {
     font-size: 15px;
     margin: 0;
     font-weight: 600;
 }
-
 header .stats {
     color: var(--dim);
     font-size: 12px;
 }
-
 header .spacer { flex: 1; }
-
 .shapeless-row,
 .cand-row,
 .loot-row,
@@ -65,16 +55,11 @@ header .spacer { flex: 1; }
 .cand-head {
     user-select: none;
 }
-
 input,
 textarea {
     user-select: text;
 }
-
-/* 顶栏按钮不换行、不被挤扁：窗口窄的时候宁可让提示文字先缩 */
 header button { white-space: nowrap; flex: none; }
-
-/* 版本号：小、暗，只用来收反馈时对账号，不抢视线 */
 header .ver {
     color: var(--dim);
     font: 11px/1 ui-monospace, Consolas, monospace;
@@ -83,20 +68,15 @@ header .ver {
     border-radius: 5px;
     user-select: text;
 }
-
 header .ver:empty { display: none; }
-
 header .ver[data-clickable="1"] { cursor: pointer; }
 header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(--accent); }
-
-/* 版本号下面那一行「检查版本更新」：小、暗、能点，但一眼看得见 */
 .verbox {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
     gap: 2px;
 }
-
 .verlink {
     background: none;
     border: 0;
@@ -108,10 +88,7 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     text-underline-offset: 2px;
     cursor: pointer;
 }
-
 .verlink:hover { color: var(--accent); }
-
-/* 有新版本时顶栏下面这一条：只提示，不强制 */
 .update-bar {
     display: flex;
     align-items: center;
@@ -122,32 +99,23 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     background: #1a2620;
     border-bottom: 1px solid var(--line);
 }
-
 .update-bar button { font-size: 12px; padding: 3px 10px; }
-
-/* ===== 战利品表 ===== */
-
 .loot-pools { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; }
-
 .loot-pool {
     border: 1px solid var(--line);
     border-radius: 8px;
     background: var(--panel-2);
     padding: 8px;
 }
-
 .loot-pool-head {
     display: flex;
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
 }
-
 .loot-pool-head b { font-size: 12px; color: var(--dim); font-weight: 600; }
 .loot-pool-head label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
 .loot-pool-head input { width: 58px; }
-
-/* 右栏 json 的开 / 关：挪到工作区那行最右边，比顶栏按钮亮一档 */
 #jsonCol.collapsed { display: none; }
 .workspace-bar .ws-json {
     margin-left: auto;
@@ -158,10 +126,7 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 }
 .workspace-bar .ws-json:hover { background: #34405a; color: #fff; border-color: var(--accent); }
 .workspace-bar .ws-json.on { border-color: var(--accent); background: #33425e; color: #fff; }
-
 .jsonTitle { color: #cfd8e6; font-size: 13px; font-weight: 600; }
-
-/* json 面板頂上那行：折叠按钮 + 编写 / 应用 / 取消 / 另存为 / 复制 */
 .jsonHead {
     display: flex;
     align-items: center;
@@ -169,7 +134,6 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     gap: 6px;
     margin-bottom: 6px;
 }
-/* 这一行按钮多，压小一点，窄栏也不会挤成一团 */
 .jsonHead .mini {
     flex: none;
     font-size: 12px;
@@ -185,8 +149,6 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     cursor: pointer;
 }
 .jsonHead .foldHead:hover { color: var(--accent); }
-
-/* 战利品预览下面那折「这些字段是什么意思？」：平时收着，想看再点开 */
 .loot-help {
     margin: 6px 0 2px;
     padding: 4px 8px 6px;
@@ -206,7 +168,6 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     padding-left: 18px;
 }
 .loot-help b { color: #cfd8e6; font-weight: 600; }
-
 .loot-row {
     display: flex;
     align-items: center;
@@ -215,10 +176,8 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     border-radius: 6px;
     border: 1px solid transparent;
 }
-
 .loot-row:hover { background: #262b36; }
 .loot-row.sel { border-color: var(--accent); background: #222a37; }
-
 .loot-item {
     display: flex;
     align-items: center;
@@ -233,27 +192,22 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     padding: 2px;
     cursor: pointer;
 }
-
 .loot-item img { width: 20px; height: 20px; image-rendering: pixelated; flex: none; }
 .loot-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loot-item .id { color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .loot-empty {
     color: var(--dim);
     font-size: 12px;
-    /* 空位说明再长也只占剩下的那点宽度，不把右边的数量、× 挤到下一行 */
     flex: 1 1 0;
     min-width: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
 .loot-row input[type="number"] { width: 46px; flex: none; }
-/* 名字可以让步：挤的时候省略名字，别把 × 挤到下一行去 */
 .loot-row > .loot-item { flex: 1 1 60px; min-width: 0; }
 .loot-row .x { color: var(--dim); font-size: 11px; flex: none; }
 .loot-row > button { flex: none; }
-
 .pick-pop {
     position: fixed;
     z-index: 40;
@@ -268,9 +222,7 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
     border-radius: 10px;
     box-shadow: 0 18px 40px rgba(0, 0, 0, .5);
 }
-
 .pick-list { overflow: auto; min-height: 0; }
-
 button {
     background: var(--panel-2);
     color: var(--text);
@@ -280,17 +232,14 @@ button {
     font: inherit;
     cursor: pointer;
 }
-
 button:hover { border-color: var(--accent); color: #fff; }
 button:active { transform: translateY(1px); }
-/* 被禁掉的按钮要一眼看出来，别点了以为"没反应" */
 button:disabled {
     opacity: .45;
     cursor: not-allowed;
 }
 button.primary { background: #2b4d7d; border-color: #3a6aa8; }
 button.danger { border-color: #5a3030; color: #ffb0a8; }
-
 input, select, textarea {
     background: #10131a;
     color: var(--text);
@@ -299,15 +248,11 @@ input, select, textarea {
     padding: 4px 7px;
     font: inherit;
 }
-
 input:focus, select:focus, textarea:focus {
     outline: none;
     border-color: var(--accent);
 }
-
 input[type="number"] { width: 64px; }
-
-/* 提示条一直占一行高度：出来/消失都别让下面的内容跳，不然点偏、拖歪全来了 */
 #banner {
     height: 27px;
     box-sizing: border-box;
@@ -325,7 +270,6 @@ input[type="number"] { width: 64px; }
     background: transparent;
     border-bottom-color: transparent;
 }
-
 .view {
     flex: 1;
     min-height: 0;
@@ -333,15 +277,10 @@ input[type="number"] { width: 64px; }
     gap: 10px;
     padding: 10px;
 }
-
-/* 编辑页：左边工作台，中间物品列表（离得近，拖过去顺手），右边生成的 json */
 #viewEdit { grid-template-columns: 560px minmax(320px, 1fr) 400px; }
-/* json 栏收起来时只剩两列，右边那 400px 让给物品栏 */
 #viewEdit.json-closed { grid-template-columns: 560px minmax(320px, 1fr); }
 #viewBrowse { grid-template-columns: 460px minmax(0, 1fr); }
-/* 战利品表跟配方库一个排法：左边列表，右边上面预览、下面 json */
 #viewLoot { grid-template-columns: 460px minmax(0, 1fr); }
-
 .col {
     min-height: 0;
     display: flex;
@@ -349,12 +288,8 @@ input[type="number"] { width: 64px; }
     gap: 10px;
     overflow: auto;
 }
-
-/* 列里放满了要让列自己滚，别把面板压扁——压扁的后果是里面按钮被裁掉一截 */
 .col > * { flex: 0 0 auto; }
-
 #jsonCol, #detailCol { overflow: hidden; }
-
 .panel.jsonPanel {
     flex: 1 1 auto;
     min-height: 0;
@@ -362,15 +297,12 @@ input[type="number"] { width: 64px; }
     flex-direction: column;
     gap: 6px;
 }
-
 .panel.jsonPanel h2,
 .panel.jsonPanel .warn,
 .panel.jsonPanel .actions,
 .panel.jsonPanel .hint,
 #recipePreview,
 #lootPreview { flex: none; }
-
-/* 标题栏里的小按钮：复制 json 挪到「生成的 json」旁边了 */
 .panel h2 button.mini {
     font-size: 11px;
     padding: 1px 8px;
@@ -383,15 +315,11 @@ input[type="number"] { width: 64px; }
     cursor: pointer;
 }
 .panel h2 button.mini:hover { background: #2d3648; }
-
 .panel.jsonPanel pre.json {
     flex: 1 1 auto;
     min-height: 60px;
     overflow: auto;
 }
-
-/* 只读 pre 和编写用的文本框轮流占满中间那块：不撑开的话文本框只有两行高，
-   一进编写 json 就被压成一小条（以前就是这样） */
 #jsonBody {
     display: flex;
     flex-direction: column;
@@ -399,10 +327,7 @@ input[type="number"] { width: 64px; }
     min-height: 120px;
 }
 #jsonBody > .json { flex: 1 1 auto; min-height: 120px; }
-
 #recipePreview { max-height: 46%; overflow: auto; }
-
-/* 战利品表预览：一个池子一段，每条掉落一行（图标 + 名字 + 数量 + 概率） */
 #lootPreview { max-height: 52%; overflow: auto; }
 .loot-pool { margin-bottom: 10px; }
 .loot-pool .pv-title { color: #cfe0ee; }
@@ -422,8 +347,6 @@ input[type="number"] { width: 64px; }
 .loot-row .loot-name { color: #dfe6ee; }
 .loot-row .loot-bits { color: var(--dim); font-size: 11px; }
 .loot-row .loot-pct { margin-left: auto; color: var(--accent); font-size: 11px; }
-
-/* 交易 / 馈赠表：列表里标个暖色小标签，预览的池子也带一条暖色边 */
 .recipe-row.trade .rname { color: #e8d2a6; }
 .recipe-row.trade .rtag.trade {
     color: #e0b060;
@@ -437,8 +360,6 @@ input[type="number"] { width: 64px; }
     padding-left: 10px;
     border-radius: 4px;
 }
-
-/* 战利品编辑：每条掉落的附加函数 */
 .loot-row { flex-wrap: wrap; }
 .loot-fn-bar {
     flex: 1 0 100%;
@@ -483,8 +404,6 @@ input[type="number"] { width: 64px; }
     cursor: pointer;
 }
 .loot-fn-add:hover { color: #fff; }
-
-/* 「其中一种 / 全都给」里面装的东西：单独一行列出来 */
 .loot-kids {
     flex: 1 0 100%;
     display: flex;
@@ -496,8 +415,6 @@ input[type="number"] { width: 64px; }
     color: var(--dim);
     font-size: 11px;
 }
-
-/* 编辑区里那几条子条目：一行一个小格子，能点能拖 */
 .loot-kids-edit {
     flex-basis: 100%;
     display: flex;
@@ -506,7 +423,6 @@ input[type="number"] { width: 64px; }
     margin-top: 6px;
     padding-left: 18px;
 }
-
 .loot-kid-line {
     display: flex;
     align-items: center;
@@ -516,14 +432,11 @@ input[type="number"] { width: 64px; }
     border-radius: 5px;
     background: #161a22;
 }
-
 .loot-kid-line.sel { border-color: var(--accent); background: #1e2635; }
 .loot-kid-line .kid-dash { color: #4a5468; flex: none; }
 .loot-kid-line .loot-item { flex: 1; min-width: 0; }
 .loot-kid-line .loot-item img { width: 18px; height: 18px; }
 .loot-kid-line .loot-item .nm { font-size: 12px; }
-
-/* 子条目上挂的小标：这条有条件是「条件」，最后那条没条件的是「兜底」 */
 .loot-kid-line .kid-cond {
     flex: none;
     font-size: 10px;
@@ -545,11 +458,8 @@ input[type="number"] { width: 64px; }
     border-color: #c99a35;
 }
 .loot-kid-line.draggable { cursor: grab; }
-
-/* 选中子条目后展开的「附加」那一行 */
 .loot-kid-fn { padding-left: 22px; }
 .loot-kid-fn .loot-fn-bar { margin-top: 2px; }
-
 .loot-kids-edit .loot-kid-add {
     align-self: flex-start;
     margin-top: 2px;
@@ -557,10 +467,7 @@ input[type="number"] { width: 64px; }
     padding: 2px 8px;
     color: var(--dim);
 }
-
 .loot-kids-edit .loot-kid-add:hover { color: #fff; }
-
-/* 每条掉落前面的类型下拉：物品 / 其中一种 / 全都给 … */
 .loot-kind-sel {
     flex: none;
     width: 78px;
@@ -584,8 +491,6 @@ input[type="number"] { width: 64px; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
-/* 条件和附加函数的人话说明，缩在掉落行下面 */.loot-detail {
     margin: -1px 0 5px;
     padding-left: 42px;
     color: var(--dim);
@@ -594,8 +499,6 @@ input[type="number"] { width: 64px; }
 }
 .loot-detail[data-depth="1"] { padding-left: 60px; }
 .loot-detail[data-depth="2"] { padding-left: 78px; }
-
-/* 编辑视图里每条掉落的单次概率 */
 .loot-pct-edit {
     color: var(--accent);
     font-size: 11px;
@@ -603,17 +506,12 @@ input[type="number"] { width: 64px; }
     white-space: nowrap;
     flex: none;
 }
-
-/* 预览里“权重占 6.7%，再过一次 5% 条件” */
 .loot-pct em {
     font-style: normal;
     color: var(--dim);
     font-size: 11px;
 }
-
 .loot-pct.pct-gate { color: var(--warn); }
-
-/* 方块表顶上那句“这是哪个方块被打掉时掉的” */
 .loot-src {
     margin: 0 0 8px;
     padding: 6px 9px;
@@ -623,8 +521,6 @@ input[type="number"] { width: 64px; }
     background: #1a2030;
     font-size: 12px;
 }
-
-/* 一条掉落的细项：条件 + nbt + 附加 */
 .loot-extra {
     flex-basis: 100%;
     display: flex;
@@ -632,7 +528,6 @@ input[type="number"] { width: 64px; }
     gap: 3px;
     margin-top: 2px;
 }
-
 .loot-cond-bar,
 .loot-nbt-bar {
     display: flex;
@@ -642,8 +537,6 @@ input[type="number"] { width: 64px; }
     font-size: 11px;
     color: var(--dim);
 }
-
-/* 没展开的条目上那几个小标记：条件 / 附加 / nbt */
 .loot-compact {
     flex: none;
     font-size: 11px;
@@ -654,10 +547,7 @@ input[type="number"] { width: 64px; }
     padding: 0 6px;
     white-space: nowrap;
 }
-
 .loot-cond-bar.pool { margin: 2px 0 6px; }
-
-/* 没展开时提示这一条带 nbt / 附加，点一下就展开 */
 .loot-more {
     font-size: 11px;
     color: var(--tag);
@@ -666,14 +556,12 @@ input[type="number"] { width: 64px; }
     padding: 0 6px;
     align-self: flex-start;
 }
-
 .loot-nbt-bar .loot-nbt {
     flex: 1;
     min-width: 160px;
     font-size: 11px;
     padding: 2px 6px;
 }
-
 .loot-cond {
     display: inline-flex;
     align-items: center;
@@ -685,13 +573,11 @@ input[type="number"] { width: 64px; }
     color: #d8c489;
     white-space: nowrap;
 }
-
 .loot-cond input {
     width: 46px;
     padding: 0 3px;
     font-size: 11px;
 }
-
 .loot-cond button {
     border: 0;
     background: none;
@@ -700,25 +586,20 @@ input[type="number"] { width: 64px; }
     line-height: 1;
     cursor: pointer;
 }
-
 .loot-cond button:hover { color: var(--bad); background: none; border: 0; }
-
 .loot-cond-add {
     font-size: 11px;
     padding: 1px 4px;
     color: var(--dim);
     flex: none;
 }
-
 .loot-cond-add:hover { color: #fff; }
-
 .panel {
     background: var(--panel);
     border: 1px solid var(--line);
     border-radius: 8px;
     padding: 10px;
 }
-
 .panel h2 {
     font-size: 12px;
     font-weight: 600;
@@ -726,19 +607,14 @@ input[type="number"] { width: 64px; }
     margin: 0 0 8px;
     letter-spacing: .04em;
 }
-
 .toolbar {
     display: flex;
     flex-wrap: wrap;
     gap: 8px 12px;
     align-items: center;
 }
-
 .toolbar label { color: var(--dim); }
-
-/* 配方纸闸口：普通合成 / 特殊合成 */
 .gatebox { display: inline-flex; align-items: center; gap: 8px; }
-
 .gate-state {
     font-size: 11px;
     border-radius: 999px;
@@ -747,18 +623,14 @@ input[type="number"] { width: 64px; }
     color: var(--dim);
     white-space: nowrap;
 }
-
 .gate-state.plain { color: var(--ok); border-color: #2f5a38; }
 .gate-state.gated { color: var(--warn); border-color: #6b5224; background: #3a2c17; }
 .gate-state.bad { color: var(--bad); border-color: #5a3030; }
-
 .stage {
     display: flex;
     gap: 14px;
     align-items: flex-start;
 }
-
-/* 原样模式（模组自定义配方）：左边不给格子，只留一段说明，改右边 json */
 .raw-note { display: none; }
 #viewEdit.raw-mode .stage .grid,
 #viewEdit.raw-mode .stage .side { display: none; }
@@ -777,8 +649,6 @@ input[type="number"] { width: 64px; }
 #viewEdit.raw-mode #advPanel,
 #viewEdit.raw-mode #cookingPanel,
 #viewEdit.raw-mode #repairPanel { display: none; }
-
-/* 泛用可视化（模组配方）：开了就把说明换成几格，只换物品、格子数照原文件 */
 .generic-box {
     display: none;
     flex-direction: column;
@@ -790,23 +660,18 @@ input[type="number"] { width: 64px; }
     border: 1px solid #2f4258;
     border-radius: 8px;
 }
-/* 用 .generic-on 控制显隐：光靠 hidden 属性会被这条 display 规则顶掉 */
 #viewEdit.raw-mode.generic-on .generic-box { display: flex; }
-/* 开了可视化就把那段说明收起来，左边只留格子 */
 #viewEdit.raw-mode.generic-on .raw-note { display: none; }
 .gb-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gb-title { color: #cfe0ee; font-weight: 600; flex: 1; min-width: 140px; }
-/* 警告自己占一整行，别跟标题、按钮挤在一起（挤起来会看着像盖住了） */
 .gb-warn { color: var(--warn); font-size: 12px; flex-basis: 100%; order: 9; }
 .gb-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .gb-row { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
 .gb-label { color: var(--dim); font-size: 12px; width: 96px; flex: none; padding-bottom: 8px; }
 .gb-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-/* 选中的那一格整个套框：只给 44px 图标描边，深色底上根本看不出选了谁 */
 .gb-cell.sel { background: rgba(90, 150, 255, .10); border-radius: 6px;
     box-shadow: 0 0 0 1px var(--accent); }
 .gb-cell.sel .cap { color: #cfe3ff; }
-/* 拖东西时落点高亮：松手会落在这一格 */
 .gb-cell.drop .slot { border-color: #6fd08c; box-shadow: 0 0 0 2px rgba(110, 208, 140, .35); }
 .gb-cell.drop .cap { color: #a9e6bb; }
 .gb-cell .cap { color: var(--dim); font-size: 10px; max-width: 56px; overflow: hidden;
@@ -814,7 +679,6 @@ input[type="number"] { width: 64px; }
 .gb-cell .slot.ready { border-color: #3f5a3f; }
 .gb-cell .slot.ready .cap { color: #9fd39f; }
 .gb-cell .tagcell { font-size: 10px; color: #d3b98f; text-align: center; line-height: 1.3; }
-
 .grid {
     display: grid;
     grid-template-columns: repeat(var(--n, 5), 44px);
@@ -824,7 +688,6 @@ input[type="number"] { width: 64px; }
     border: 1px solid var(--line);
     border-radius: 8px;
 }
-
 .slot {
     position: relative;
     width: 44px;
@@ -838,14 +701,12 @@ input[type="number"] { width: 64px; }
     cursor: pointer;
     user-select: none;
 }
-
 .slot img {
     width: 32px;
     height: 32px;
     image-rendering: pixelated;
     pointer-events: none;
 }
-
 .slot .count {
     position: absolute;
     right: 2px;
@@ -856,7 +717,6 @@ input[type="number"] { width: 64px; }
     text-shadow: 0 0 2px #000, 0 0 2px #000, 0 0 3px #000;
     pointer-events: none;
 }
-
 .slot .alt {
     position: absolute;
     left: 1px;
@@ -864,13 +724,11 @@ input[type="number"] { width: 64px; }
     font-size: 10px;
     color: var(--accent);
 }
-
 .slot .tagmark {
     font-size: 13px;
     color: var(--tag);
     font-weight: 700;
 }
-
 .slot:hover { border-color: #55617a; }
 .slot.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .slot.center { border-color: var(--center); background: #2b2313; }
@@ -886,9 +744,6 @@ input[type="number"] { width: 64px; }
     border-radius: 4px;
 }
 .slot.empty.center::after { border-color: #7a6226; }
-
-/* 右边这一栏（中心格 / 产物）按内容占宽，不被左边的格子挤扁；
-   地方不够时最多收到 150px，不至于把整块撑出横向滚动条 */
 .side {
     display: flex;
     flex-direction: column;
@@ -896,13 +751,9 @@ input[type="number"] { width: 64px; }
     flex: 0 1 auto;
     min-width: 150px;
 }
-
 .center-opts { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
 .center-opts label { color: var(--dim); display: flex; align-items: center; gap: 4px; }
-
 .outputs { display: flex; gap: 8px; }
-
-/* 产物那一格选中时，下面多一行：数量 + nbt（数量在格子上也看得到，nbt 只能这儿填） */
 .out-extra {
     display: flex;
     flex-wrap: wrap;
@@ -912,7 +763,6 @@ input[type="number"] { width: 64px; }
     font-size: 12px;
     color: var(--dim);
 }
-
 .out-extra .oe-name {
     color: #fff;
     max-width: 96px;
@@ -920,27 +770,18 @@ input[type="number"] { width: 64px; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .out-extra label { display: flex; align-items: center; gap: 4px; flex: none; white-space: nowrap; }
 .out-extra input[type="number"] { width: 52px; }
 .out-extra input#outNbt { width: 150px; }
-
 .dim { color: var(--dim); }
-
 .toolbar .pushRight { margin-left: auto; }
-
-/* 保存 / 清空永远贴在一起，别再被挤成上下两排 */
 .toolbar .toolbar-end {
     margin-left: auto;
     display: flex;
     gap: 8px;
     flex: none;
 }
-
-/* 类型下拉里战利品那几项名字长，限一下宽度，别把文件名和「清空」挤到下一行 */
 #mode { max-width: 240px; }
-
-/* 编辑区左边的警告：只在真有问题时出来，平时不占地方 */
 .left-warn {
     display: flex;
     gap: 6px;
@@ -952,12 +793,9 @@ input[type="number"] { width: 64px; }
     color: var(--warn);
     font-size: 12px;
 }
-
 .left-warn .warnicon { flex: none; }
 .left-warn ul { margin: 0; padding-left: 16px; }
 .left-warn li { margin: 0; }
-
-/* 候选小窗：右键那一格 →「候选…」才弹出来，贴在那一格旁边 */
 .cand-pop {
     position: fixed;
     z-index: 59;
@@ -1027,7 +865,6 @@ input[type="number"] { width: 64px; }
 }
 .cand-row .cand-del:hover { color: var(--bad); background: #2a1c1c; }
 .cand-empty { color: var(--dim); font-size: 12px; padding: 2px 0; }
-
 .chip {
     background: var(--panel-2);
     border: 1px solid var(--line);
@@ -1038,7 +875,6 @@ input[type="number"] { width: 64px; }
     align-items: center;
     gap: 5px;
 }
-
 .chip button {
     border: none;
     background: none;
@@ -1047,12 +883,8 @@ input[type="number"] { width: 64px; }
     font-size: 12px;
     cursor: pointer;
 }
-
 .chip button:hover { color: var(--bad); }
-
-/* 配方库预览里“无形状”那一串材料：一行一项，只读 */
 .shapeless-list { display: flex; flex-direction: column; gap: 6px; }
-
 .shapeless-row {
     display: flex;
     align-items: center;
@@ -1062,13 +894,8 @@ input[type="number"] { width: 64px; }
     border-radius: 6px;
     background: #191d26;
 }
-
 .shapeless-row img { width: 26px; height: 26px; image-rendering: pixelated; }
-
-/* 战利品列表：一行一个，id 太长就省略号，别把右边的小字挤成竖条 */
 #lootList .recipe-row { align-items: center; }
-
-/* 分组标题（工作区 / 考古 / 箱子 …）：点一下收起或展开 */
 .loot-group {
     display: flex;
     align-items: center;
@@ -1093,8 +920,6 @@ input[type="number"] { width: 64px; }
 }
 .loot-group .gname { letter-spacing: .02em; }
 .loot-group .num { margin-left: auto; font-weight: 400; font-size: 11px; color: var(--dim); }
-
-/* 三个大块（全部 / 原版 / 工作区）：比里面的类型组更醒目，一眼看得到有三块 */
 .loot-group.top {
     margin-top: 12px;
     padding: 10px 11px;
@@ -1105,13 +930,10 @@ input[type="number"] { width: 64px; }
     color: var(--text);
     font-size: 14px;
 }
-
 .loot-group.top:first-child { margin-top: 2px; }
 .loot-group.top:hover { border-color: var(--accent); border-left-color: var(--accent); }
 .loot-group.top.open { border-left-color: var(--accent); }
 .loot-group.top .num { font-size: 11px; }
-
-/* 原版里的类型组（考古 / 方块 / 箱子 …）：缩进一层，比大块轻一点 */
 .loot-group.sub {
     margin-top: 6px;
     margin-left: 12px;
@@ -1119,10 +941,7 @@ input[type="number"] { width: 64px; }
     font-size: 13px;
     font-weight: 400;
 }
-
 .loot-group.sub .num { font-size: 11px; }
-
-/* 工作区里的模组那一层：比类型组醒目一点，缩进半层 */
 .loot-group.mod {
     margin-top: 8px;
     margin-left: 10px;
@@ -1133,17 +952,12 @@ input[type="number"] { width: 64px; }
     font-size: 13px;
     font-weight: 600;
 }
-
 .loot-group.mod.open { border-left-color: #5a6478; }
 .loot-group.mod:hover { border-left-color: var(--accent); color: var(--text); }
-
-/* 模组里面的类型组再往右收一点，看得出是「工作区 → 模组 → 箱子/实体 → 表」 */
 .loot-group.sub[data-depth="2"] {
     margin-left: 26px;
     font-size: 12px;
 }
-
-/* 大块展开后里面的行也往里收一点，看得出从属关系 */
 .loot-group.top.open + .recipe-row,
 .loot-rows.inside .recipe-row { margin-left: 6px; }
 .loot-rows { display: flex; flex-direction: column; gap: 2px; }
@@ -1161,8 +975,6 @@ input[type="number"] { width: 64px; }
     color: var(--dim);
     align-self: center;
 }
-
-/* 配方库 */
 .recipe-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; }
 .recipe-row {
     display: flex;
@@ -1186,11 +998,9 @@ input[type="number"] { width: 64px; }
     padding: 0 3px;
     align-self: center;
 }
-
 .preview-grid { display: grid; gap: 3px; margin-bottom: 10px; }
 .preview-grid .slot { cursor: default; width: 38px; height: 38px; }
 .preview-grid .slot img { width: 28px; height: 28px; }
-
 pre {
     margin: 0;
     padding: 10px;
@@ -1202,35 +1012,27 @@ pre {
     color: #cfe3ff;
     white-space: pre;
 }
-
 pre.json { min-height: 120px; flex: 1; }
-
 .warn { color: var(--warn); font-size: 12px; }
 .warn ul { margin: 4px 0 0; padding-left: 18px; }
 .warn .bad { color: var(--bad); }
-
 .actions { display: flex; flex-wrap: wrap; gap: 8px; }
-
-/* 物品选择器 */
 .picker { overflow: hidden; }
 .picker .head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .picker .head input { width: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button.on { background: #2b4d7d; border-color: #3a6aa8; color: #fff; }
-/* 模组太多时那个「还有 N 个…」：虚线框，一眼看出是收/展 */
 .chips button.more {
     color: var(--dim);
     border-style: dashed;
     background: transparent;
 }
 .chips button.more:hover { color: var(--text); }
-
 .item-list { flex: 1; overflow: auto; min-height: 0; }
 .item {
     display: flex;
     align-items: center;
     gap: 8px;
-    /* 行高放宽一点，免得手一抖点到隔壁那行 */
     min-height: 38px;
     padding: 6px 8px;
     border-radius: 6px;
@@ -1241,8 +1043,6 @@ pre.json { min-height: 120px; flex: 1; }
 .item .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .id { color: var(--dim); font-size: 11px; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .tagmark { width: 24px; text-align: center; color: var(--tag); font-weight: 700; }
-
-/* 标签图标：成员物品的贴图 + 右下角一个 # 角标（原版没有“标签图标”这种东西） */
 .tagicon {
     position: relative;
     display: inline-flex;
@@ -1252,14 +1052,12 @@ pre.json { min-height: 120px; flex: 1; }
     align-items: center;
     justify-content: center;
 }
-
 .tagicon img {
     width: 22px;
     height: 22px;
     image-rendering: pixelated;
     object-fit: contain;
 }
-
 .tagicon em {
     position: absolute;
     right: -2px;
@@ -1273,18 +1071,13 @@ pre.json { min-height: 120px; flex: 1; }
     color: #9fc6ff;
     border: 1px solid #3d4d6d;
 }
-
-/* 战利品条目里地方小，标签图标跟着缩小 */
 .loot-item .tagicon { width: 20px; height: 20px; }
 .loot-item .tagicon img { width: 18px; height: 18px; }
 .loot-kid-line .loot-item .tagicon { width: 18px; height: 18px; }
 .loot-kid-line .loot-item .tagicon img { width: 16px; height: 16px; }
 .loot-kid-line .loot-item .tagicon em { font-size: 8px; }
 .more { color: var(--dim); font-size: 12px; padding: 6px; text-align: center; }
-
 .hint { color: var(--dim); font-size: 12px; }
-
-/* 存盘弹窗 */
 .modal {
     position: fixed;
     top: 0;
@@ -1297,10 +1090,7 @@ pre.json { min-height: 120px; flex: 1; }
     justify-content: center;
     z-index: 50;
 }
-
 .modal-panel { width: 380px; }
-
-/* 选游戏版本：一版一行，长名字截断 */
 .ver-list {
     display: flex;
     flex-direction: column;
@@ -1318,14 +1108,11 @@ pre.json { min-height: 120px; flex: 1; }
     white-space: nowrap;
 }
 .ver-list button.on { border-color: var(--accent); color: #fff; }
-
 .modal-panel p {
     margin: 0 0 12px;
     white-space: pre-wrap;
     color: var(--text);
 }
-
-/* 卸载的长按按钮：按住 3 秒，进度从左往右填满 */
 .holdbtn {
     position: relative;
     width: 100%;
@@ -1341,7 +1128,6 @@ pre.json { min-height: 120px; flex: 1; }
     user-select: none;
     touch-action: none;
 }
-
 .holdbtn .holdfill {
     position: absolute;
     left: 0;
@@ -1352,22 +1138,17 @@ pre.json { min-height: 120px; flex: 1; }
     opacity: .55;
     pointer-events: none;
 }
-
 .holdbtn .holdlabel {
     position: relative;
     pointer-events: none;
 }
-
-/* 「清空」也要按住 1 秒：进度条从左边填满，松手就退回 */
 .holdreset {
     position: relative;
     overflow: hidden;
     user-select: none;
     touch-action: none;
 }
-
 .holdreset:active { transform: none; }
-
 .holdreset .holdfill {
     position: absolute;
     left: 0;
@@ -1378,26 +1159,18 @@ pre.json { min-height: 120px; flex: 1; }
     opacity: .55;
     pointer-events: none;
 }
-
-/* 保存按钮的进度条走绿色（清空 / 删除才是红） */
 #save.primary .holdfill { background: #2f7d46; }
-
 .holdreset .holdlabel {
     position: relative;
     pointer-events: none;
 }
-
 .item .taghint { color: var(--warn); font-size: 11px; white-space: nowrap; }
-
-/* 右边列表里选中的物品：等你去点左边的格子 */
 .item.on {
     outline: 1px solid var(--accent);
     background: #24304a;
     border-radius: 5px;
 }
 .item[draggable="true"] { cursor: grab; }
-
-/* 候选 / 连放是开关，和上面那排筛选分开：圆头、带小灯，点亮是暖金色 */
 #pickTools {
     flex-wrap: nowrap;
     align-items: center;
@@ -1406,7 +1179,6 @@ pre.json { min-height: 120px; flex: 1; }
     padding-top: 8px;
     border-top: 1px solid #262c38;
 }
-
 #pickTools .modeTag {
     flex: none;
     padding-right: 9px;
@@ -1416,7 +1188,6 @@ pre.json { min-height: 120px; flex: 1; }
     font-size: 12px;
     letter-spacing: 1px;
 }
-
 #pickTools button.modeBtn {
     flex: none;
     display: inline-flex;
@@ -1428,7 +1199,6 @@ pre.json { min-height: 120px; flex: 1; }
     background: #151922;
     color: #9aa3b5;
 }
-
 #pickTools button.modeBtn::before {
     content: "";
     flex: none;
@@ -1438,23 +1208,17 @@ pre.json { min-height: 120px; flex: 1; }
     background: #39404f;
     box-shadow: inset 0 0 0 1px #5b6478;
 }
-
 #pickTools button.modeBtn:hover { border-color: #5b6478; color: #e6ebf5; }
-
 #pickTools button.modeBtn.on {
     border-color: #c99a35;
     background: #3a2f16;
     color: #ffe2a6;
 }
-
 #pickTools button.modeBtn.on::before {
     background: var(--center);
     box-shadow: 0 0 6px rgba(230, 182, 76, .85);
 }
-
 #pickTools button.modeBtn.on:hover { border-color: #e6b64c; color: #fff3d3; }
-
-/* 「已选 / 连放」用小条显示，比一行字省地方 */
 .pick-chip {
     display: inline-flex;
     align-items: center;
@@ -1486,8 +1250,6 @@ pre.json { min-height: 120px; flex: 1; }
     padding: 0 3px;
 }
 .pick-chip button:hover { color: var(--bad); }
-
-/* 「已选：xxx」挤在候选/连放那行里，高度不能变，长了就省略号 */
 #brushHint {
     min-width: 0;
     flex: 1 1 auto;
@@ -1495,11 +1257,8 @@ pre.json { min-height: 120px; flex: 1; }
     overflow: hidden;
     text-overflow: ellipsis;
 }
-
 .help { margin: 0; padding-left: 16px; color: var(--dim); line-height: 1.8; }
 .help li { margin: 0; }
-
-/* 「怎么用」平时收成一行小字，点开才展开 */
 .helpPanel { padding: 8px 12px; }
 .helpToggle {
     background: none;
@@ -1512,8 +1271,6 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .helpToggle:hover { color: #fff; }
 .helpPanel .help { margin: 8px 0 0; }
-
-/* 列表头上那种「▸ 筛选」「▸ 怎么用？」的折叠小标题 */
 .foldHead {
     background: none;
     border: none;
@@ -1525,12 +1282,8 @@ pre.json { min-height: 120px; flex: 1; }
     cursor: pointer;
 }
 .foldHead:hover { color: #fff; }
-
-/* 收在「筛选」下面的那坨按钮：hidden 必须真的不显示（别用行内 display 盖掉） */
 #lootFilterBox { display: flex; flex-direction: column; gap: 6px; }
 #lootFilterBox[hidden] { display: none; }
-
-/* 预览里的小按钮，比如配方纸那行的「复制指令」 */
 .cmdCopy {
     margin-left: 6px;
     padding: 1px 6px;
@@ -1544,8 +1297,6 @@ pre.json { min-height: 120px; flex: 1; }
     cursor: pointer;
 }
 .cmdCopy:hover { color: #fff; border-color: var(--accent); }
-
-/* 战利品表列表上面的小开关 */
 .lootToggle {
     display: flex;
     align-items: center;
@@ -1559,9 +1310,6 @@ pre.json { min-height: 120px; flex: 1; }
 .lootToggle input { margin: 0; }
 .err { color: var(--bad); }
 .ok { color: var(--ok); }
-
-/* ==================== 工作区栏 ==================== */
-
 .workspace-bar {
     display: flex;
     align-items: center;
@@ -1572,11 +1320,9 @@ pre.json { min-height: 120px; flex: 1; }
     font-size: 12px;
     flex-wrap: wrap;
 }
-
 .workspace-bar .ws-title {
     color: var(--dim);
 }
-
 .workspace-bar .ws-path {
     color: var(--text);
     max-width: 42vw;
@@ -1586,8 +1332,6 @@ pre.json { min-height: 120px; flex: 1; }
     direction: rtl;
     text-align: left;
 }
-
-/* 版本旁边那个小 ×：只清设置，不删文件 */
 .workspace-bar .jar-clear {
     padding: 0 5px;
     line-height: 1;
@@ -1597,8 +1341,6 @@ pre.json { min-height: 120px; flex: 1; }
     background: transparent;
 }
 .workspace-bar .jar-clear:hover { color: var(--bad); border-color: #5a3030; }
-
-/* 工作区 chip 太多时：收起只留一行，点「还有 N 个…」展开成限高滚动的框 */
 .ws-list { min-width: 0; }
 .ws-list:not(.expanded) {
     max-height: 28px;
@@ -1625,17 +1367,14 @@ pre.json { min-height: 120px; flex: 1; }
     color: var(--dim);
 }
 .workspace-bar .ws-switch:hover { color: var(--text); }
-
 .workspace-bar .ws-gap {
     width: 1px;
     height: 18px;
     background: var(--line);
 }
-
 .workspace-bar .ws-stats {
     color: var(--dim);
 }
-
 .ws-empty {
     margin: 40px auto;
     max-width: 620px;
@@ -1645,25 +1384,20 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 10px;
     line-height: 1.8;
 }
-
 .ws-empty h2 {
     margin: 0 0 10px;
     font-size: 17px;
 }
-
 .ws-empty p {
     color: var(--dim);
     margin: 8px 0;
 }
-
 .ws-empty code {
     background: var(--panel-2);
     padding: 1px 5px;
     border-radius: 4px;
     color: var(--text);
 }
-/* ==================== 工作区 chips ==================== */
-
 .ws-list {
     display: flex;
     align-items: center;
@@ -1671,7 +1405,6 @@ pre.json { min-height: 120px; flex: 1; }
     flex-wrap: wrap;
     max-width: 46vw;
 }
-
 .ws-chip {
     display: inline-flex;
     align-items: center;
@@ -1683,17 +1416,13 @@ pre.json { min-height: 120px; flex: 1; }
     font-size: 11px;
     color: var(--text);
 }
-
 .ws-chip b {
     font-weight: 600;
 }
-
 .ws-chip i {
     color: var(--dim);
     font-style: normal;
 }
-
-/* jar 工作区：只读，名字前面标一个 jar，别和文件夹搞混 */
 .ws-chip.jar {
     border-color: #4a5568;
     background: #1a2230;
@@ -1706,7 +1435,6 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 4px;
     padding: 0 4px;
 }
-
 .ws-chip button {
     padding: 0 5px;
     height: 16px;
@@ -1715,17 +1443,12 @@ pre.json { min-height: 120px; flex: 1; }
     font-size: 11px;
     color: var(--dim);
 }
-/* ==================== 烹饪 / 锻造的扁平槽位 ==================== */
-
 .grid.flat {
     display: block;
     padding: 10px 12px;
     flex: 1 1 auto;
     min-width: 320px;
 }
-
-/* 无形状的材料：一排跟格子一样大的小框，摆在产物左边，每放一件右边接一格。
-   宽度不跟着数量撑：材料再多也在这块里换行，别把右边的中心格 / 产物挤没 */
 .grid.shapeless-grid {
     display: block;
     padding: 8px 10px;
@@ -1744,28 +1467,23 @@ pre.json { min-height: 120px; flex: 1; }
     flex-wrap: wrap;
     gap: 4px;
 }
-
 .slot-row {
     display: flex;
     gap: 16px;
     align-items: flex-end;
 }
-
 .slot-box {
     text-align: center;
 }
-
 .slot-label {
     font-size: 11px;
     color: var(--dim);
     margin-bottom: 4px;
     white-space: nowrap;
 }
-
 .slot-box .slot {
     margin: 0 auto;
 }
-/* 配方库每行的产物小图标 */
 .recipe-row .rico {
     width: 16px;
     height: 16px;
@@ -1775,9 +1493,6 @@ pre.json { min-height: 120px; flex: 1; }
 .workspace-bar .ws-path.ok {
     color: var(--ok);
 }
-
-/* ==================== 一格里的多种“任意一种” ==================== */
-/* 以前只画第一个图标再挂个 +N，现在一个物品一个小框摆出来，别叠在一起 */
 .slot .mini {
     display: grid;
     width: 100%;
@@ -1804,9 +1519,6 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .slot .mini img { width: 100%; height: 100%; object-fit: contain; }
 .slot .mini .tagmark { font-size: 9px; }
-
-/* 地方够的槽（目标、原料、中心格、预览）：一个物品一个框，横着排，排不下换行。
-   这里不再套一层大框，省得看着像“框里还有一层框” */
 .slot.multi.wide {
     width: auto;
     height: auto;
@@ -1862,8 +1574,6 @@ pre.json { min-height: 120px; flex: 1; }
 .slot .strip .tagmark { font-size: 12px; }
 .slot .strip i img { width: 100%; height: 100%; object-fit: contain; }
 .slot.big .strip i { width: 34px; height: 34px; }
-
-/* 材料行：一种一格，好几种就并排摆开（配方库预览用） */
 .shapeless-row .row-icons {
     display: flex;
     gap: 2px;
@@ -1881,11 +1591,7 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .shapeless-row .row-icons img { width: 22px; height: 22px; }
 .shapeless-row .row-icons .tagmark { font-size: 12px; }
-
-/* 材料行：图标靠左，数量靠右 */
 .shapeless-row .hint { margin-left: auto; }
-
-/* 修理台的材料：目标框下面横着一排（一格一份），不再是竖着一条条 */
 .mat-sec {
     margin-top: 8px;
     padding: 8px 10px;
@@ -1896,9 +1602,6 @@ pre.json { min-height: 120px; flex: 1; }
     user-select: none;
 }
 .mat-sec .sec-title { color: var(--dim); }
-
-/* 修理台目标 / 无形状材料：一整块能点的框，格子里一格一个物品；
-   点大框的空处 = 点里面那一格（不用非点到小图标上不可） */
 .flat-sec {
     border: 1px solid #3f5233;
     background: #14180f;
@@ -1929,21 +1632,17 @@ pre.json { min-height: 120px; flex: 1; }
     padding-top: 10px;
     border-top: 1px dashed #333a4a;
 }
-/* 单独选中的一种物品（修理台目标里那排小框、格子里的“任意一种”）：右键/左键点它时亮一下 */
 .slot .strip i.pick {
     border-color: var(--accent);
     background: #223042;
 }
 .slot.pick { border-color: var(--accent); }
-
-/* 重新扫描时的进度条：不确定多久，就走一条来回跑的亮条 */
 .ws-progress {
     height: 3px;
     margin: -1px 0 0;
     background: #151b26;
     overflow: hidden;
 }
-
 .ws-progress i {
     display: block;
     height: 100%;
@@ -1951,35 +1650,28 @@ pre.json { min-height: 120px; flex: 1; }
     background: linear-gradient(90deg, rgba(90, 150, 230, 0), #6aa9f0, rgba(90, 150, 230, 0));
     animation: wsrun 1.05s linear infinite;
 }
-
 @keyframes wsrun {
     from { transform: translateX(-100%); }
     to { transform: translateX(460%); }
 }
-
-/* 解锁进度那块：头一行放按钮，json 预览矮一点 */
 .adv-head {
     display: flex;
     align-items: center;
     gap: 8px;
     margin-bottom: 6px;
 }
-
 .adv-head h2 {
     margin: 0;
     display: flex;
     align-items: center;
     gap: 8px;
 }
-
 .adv-json {
     max-height: 150px;
     overflow: auto;
     margin: 6px 0 0;
     font-size: 11px;
 }
-
-/* 右栏最下面「显示解锁进度 json」：默认不勾，只给想核对的人看 */
 .adv-show {
     display: flex;
     align-items: center;
@@ -1989,8 +1681,6 @@ pre.json { min-height: 120px; flex: 1; }
     color: var(--dim);
     cursor: pointer;
 }
-
-/* 「＋ 加文件」点开的小菜单：文件夹 / jar */.add-menu {
     position: fixed;
     z-index: 70;
     min-width: 168px;
@@ -2000,7 +1690,6 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
 }
-
 .add-menu button {
     display: block;
     width: 100%;
@@ -2011,10 +1700,7 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 5px;
     font-size: 12px;
 }
-
 .add-menu button:hover { background: #2c3343; color: #fff; }
-
-/* 右键菜单：弹在鼠标右边，不挡住鼠标 */
 .item-menu {
     position: fixed;
     z-index: 60;
@@ -2027,7 +1713,6 @@ pre.json { min-height: 120px; flex: 1; }
     font-size: 12px;
     user-select: none;
 }
-
 .item-menu .menu-head {
     padding: 2px 8px 5px;
     margin-bottom: 4px;
@@ -2037,9 +1722,7 @@ pre.json { min-height: 120px; flex: 1; }
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
 .item-menu .menu-head:empty { display: none; }
-
 .item-menu .menu-row {
     position: relative;
     display: flex;
@@ -2050,12 +1733,10 @@ pre.json { min-height: 120px; flex: 1; }
     cursor: pointer;
     overflow: hidden;
 }
-
 .item-menu .menu-row:hover { background: #2c3343; }
 .item-menu .menu-row .menu-label { color: var(--text); }
 .item-menu .menu-row .menu-kbd { margin-left: auto; color: var(--dim); font-size: 11px; }
 .item-menu .menu-check { width: 12px; flex: none; color: var(--accent); font-weight: 700; }
-
 .item-menu .menu-row.hold .menu-label { color: #ffb0a8; }
 .item-menu .menu-fill {
     position: absolute;
@@ -2068,25 +1749,17 @@ pre.json { min-height: 120px; flex: 1; }
     opacity: 1;
     pointer-events: none;
 }
-
-/* 按住删除时整行也红起来，进度看得清 */
 .item-menu .menu-row.hold.holding { background: #3a1713; }
 .item-menu .menu-row.hold.holding .menu-label { color: #fff; }
 .item-menu .menu-row > *:not(.menu-fill) { position: relative; }
 .item-menu .menu-row input[type="number"] { width: 56px; }
-
-/* 菜单里的小分隔条：删除/复制/粘贴 一组，开关一组，嗅探一组 */
 .item-menu .menu-sep {
     height: 1px;
     margin: 4px 6px;
     background: var(--line);
 }
-
 .item-menu .menu-row.has-sub { cursor: default; }
 .item-menu .menu-row.has-sub .menu-kbd { color: var(--accent); }
-
-/* 「反查搜索」右边那四种：鼠标停在上面才弹出来。
-   fixed 是为了摆位置：跟着那一行走在屏幕里，不会撑出菜单外被裁掉 */
 .item-menu .menu-sub {
     position: fixed;
     z-index: 70;
@@ -2097,8 +1770,6 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 8px;
     box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
 }
-
-/* 反查搜索面板：换个偏青的底色和边框，跟旁边那些灰蓝面板一眼分得开 */
 .sniff-panel {
     position: fixed;
     z-index: 65;
@@ -2112,9 +1783,7 @@ pre.json { min-height: 120px; flex: 1; }
     box-shadow: 0 10px 28px rgba(0, 0, 0, .55), 0 0 0 1px rgba(44, 107, 125, .28);
     font-size: 12px;
 }
-
 .sniff-panel.dragging { opacity: .92; box-shadow: 0 14px 34px rgba(0, 0, 0, .65); }
-
 .sniff-head {
     display: flex;
     align-items: center;
@@ -2128,18 +1797,13 @@ pre.json { min-height: 120px; flex: 1; }
     user-select: none;
     touch-action: none;
 }
-
 .sniff-panel.dragging .sniff-head { cursor: grabbing; }
-
 .sniff-head span {
     flex: 1;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
-
-/* 标题下面那一条：一句提示（Shift点物品不留菜单）。
-   单独占一条，不跟标题抢宽度；字号和亮度都给够，小字+暗色有的人真看不见 */
 .sniff-tip {
     flex: none;
     padding: 4px 9px 5px;
@@ -2156,18 +1820,13 @@ pre.json { min-height: 120px; flex: 1; }
     user-select: none;
     pointer-events: none;
 }
-
 .sniff-body { overflow: auto; padding: 4px 6px 8px; }
-
 .sniff-sec {
     margin: 8px 2px 4px;
     color: #7fb2c2;
     font-size: 12px;
 }
-
 .sniff-sec .num { float: right; }
-
-/* 配方和战利品都 0 条时顶上给一句人话，别让人以为面板没开出来 */
 .sniff-none {
     margin: 6px 2px 2px;
     padding: 6px 8px;
@@ -2176,7 +1835,6 @@ pre.json { min-height: 120px; flex: 1; }
     color: #9dbfca;
     line-height: 1.6;
 }
-
 .sniff-row {
     display: flex;
     align-items: center;
@@ -2185,7 +1843,6 @@ pre.json { min-height: 120px; flex: 1; }
     border-radius: 5px;
     cursor: pointer;
 }
-
 .sniff-row:hover { background: #17323c; }
 .sniff-row .rico { width: 18px; height: 18px; flex: none; image-rendering: pixelated; }
 .sniff-row .sname {
@@ -2196,10 +1853,7 @@ pre.json { min-height: 120px; flex: 1; }
     white-space: nowrap;
     color: #dfe6ee;
 }
-
 .sniff-row .sres { color: var(--dim); flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-
-/* 「生成的 json」直接编写：文本框和只读那块一样大、一样等宽字体 */
 .json-edit {
     resize: none;
     min-height: 120px;
