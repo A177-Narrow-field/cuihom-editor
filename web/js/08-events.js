@@ -559,38 +559,34 @@ function bindEvents() {
             $('banner').textContent = '清不掉：' + error.message;
         });
     });
-    function 加jar结果(result) {
-        if (result.status !== 200 || !result.data.ok) {
-            if (result.data && result.data.error) {
-                $('banner').textContent = result.data.error;
-            } else if (result.data && !result.data.canceled) {
-                $('banner').textContent = '加 jar 失败：' + result.status;
-            }
-            正在扫描(false);
-            return;
-        }
-        applyWorkspace(result.data.state);
-        var 话 = result.data.message || '';
-        return Promise.all([loadItems(true), loadRecipes(false), loadLoot(false)]).then(function () {
-            renderAll();
-            renderPicker();
-            renderRecipeList();
-            if (话) {
-                $('banner').textContent = 话;
-            }
-            正在扫描(false);
-        });
-    }
-    function 拖入jar(路) {
+    // 拖进来的可能是一个 jar、一个安装包，也可能是一个文件夹（游戏目录 / 版本夹 / 数据包）：
+    // 文件按 jar 认，文件夹走服务端的 识别目录，需要选版本时会弹版本框。以前只认 jar，拖
+    // 文件夹进来什么都不发生，玩家会以为"拖放坏了"。
+    function 拖入路径(路) {
         if (!路) {
-            $('banner').textContent = '读不到这个 jar 的路径，改用「＋ 加文件」选吧';
+            $('banner').textContent = '读不到拖进来的路径，改用「＋ 加文件 / jar」选吧';
             return;
         }
-        $('banner').textContent = '正在读 ' + 路.split(/[\\/]/).pop() + '…';
-        正在扫描(true, '正在读取 jar…', '读完会直接刷新配方库，不用再点「重新扫描」');
-        postJson('/api/add-jar', { path: 路 }).then(加jar结果).catch(function (错误) {
+        var 名字 = 路.split(/[\\/]/).pop();
+        $('banner').textContent = '正在读 ' + 名字 + '…';
+        正在扫描(true, '正在读取 ' + 名字 + '…', '读完会直接刷新配方库，不用再点「重新扫描」');
+        postJson('/api/add-path', { path: 路 }).then(function (result) {
+            if (result.status !== 200 || !result.data.ok) {
+                $('banner').textContent = (result.data && result.data.error) ||
+                    ('读不了：' + result.status);
+                正在扫描(false);
+                return;
+            }
+            var 数据 = result.data;
+            if (数据.kind === 'choose-version') {
+                正在扫描(false);
+                开版本选择(数据.root, 数据.versions || [], 数据.state);
+                return;
+            }
+            return 收下目录(数据);
+        }).catch(function (错误) {
             正在扫描(false);
-            $('banner').textContent = '加 jar 失败：' + 错误.message;
+            $('banner').textContent = '读不了：' + 错误.message;
         });
     }
     $('verList').addEventListener('click', function (event) {
@@ -617,19 +613,16 @@ function bindEvents() {
             return;
         }
         var 路 = 路们[0];
-        var 名字 = 路.split(/[\\/]/).pop();
-        if (/\.(jar|zip)$/i.test(路)) {
-            拖入jar(路);
+        if (/\.exe$/i.test(路)) {
+            按住确认('用这个安装包更新？',
+                '会静默覆盖安装到当前目录，编辑器装完自动关掉。\n' +
+                路 + '\n\n按住下面的按钮 1.5 秒才开始。',
+                1500, function () { 本地安装(路); }, '按住 1.5 秒覆盖更新');
             return;
         }
-        if (!/\.exe$/i.test(路)) {
-            $('banner').textContent = '拖进来的要 .jar（模组 / 客户端）或者安装包 .exe：' + 名字;
-            return;
-        }
-        按住确认('用这个安装包更新？',
-            '会静默覆盖安装到当前目录，编辑器装完自动关掉。\n' +
-            路 + '\n\n按住下面的按钮 1.5 秒才开始。',
-            1500, function () { 本地安装(路); }, '按住 1.5 秒覆盖更新');
+        // 剩下的（jar / 文件夹 / 认不出的）都交给服务端判断：文件夹名里也可能带点，
+        // 前端光看名字分不出是文件还是目录。
+        拖入路径(路);
     }
     window.__落下文件 = 处理落下;
     window.addEventListener('dragover', function (event) {

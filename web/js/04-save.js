@@ -262,7 +262,9 @@ function 收下目录(数据) {
     }
     正在扫描(true, '正在读取配方库…', '扫到的东西会直接进配方库 / 战利品库');
     var 话 = '';
-    if (数据.kind === 'game') {
+    if (数据.message) {
+        话 = 数据.message;      // 拖 jar / 拖文件夹时服务端给的话更准，优先用
+    } else if (数据.kind === 'game') {
         话 = '原版用 ' + 数据.version +
             (数据.mods ? '，顺手挂上了 ' + 数据.mods + ' 个模组' : '，这个版本里没有模组');
     } else if (数据.kind === 'modpack') {

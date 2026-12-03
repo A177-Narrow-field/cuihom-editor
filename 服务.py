@@ -1605,7 +1605,9 @@ class Handler(BaseHTTPRequestHandler):
                 EDITOR.预热嗅探()
                 return self.send_json({"ok": True})
             if route == "/api/add-jar":
-                return self._加本地jar(body)
+                return self._加本地路径(body)
+            if route == "/api/add-path":
+                return self._加本地路径(body)
             if route == "/api/open-version":
                 return self._打开版本(body)
             if route == "/api/clear-version":
@@ -1751,11 +1753,13 @@ class Handler(BaseHTTPRequestHandler):
                                         初始, "file")
         if not chosen:
             return self.send_json({"ok": False, "canceled": True})
-        return self._收下jar(chosen)
+        结果, 码 = self._收下jar(chosen)
+        return self.send_json(结果, 码)
     def _收下jar(self, chosen):
         """一个 jar 进来，是客户端 jar 就当原版来源，是模组 jar 就当只读工作区。
 
         拖进窗口、点「＋ 加文件」、选 jar 都走这一条，玩家不用自己判断它是哪种。
+        返回 (结果, 状态码)：发响应交给调用方，因为 /api/add-path 也要用同一套判断。
         """
         if not 来源.原版jar._探测(chosen):
             数过 = 来源.模组资源._数命名空间(chosen) if chosen.lower().endswith((".jar", ".zip")) else None
@@ -1763,24 +1767,22 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     space = EDITOR.添加工作区(chosen)
                 except 工作区模块.工作区错误 as error:
-                    return self.send_json({"ok": False, "error": error.message}, 400)
+                    return {"ok": False, "error": error.message}, 400
                 配置.remember_workspace(EDITOR.配置, space.root if space else chosen)
                 配置.save(EDITOR.配置)
-                return self.send_json({
-                    "ok": True, "path": chosen, "state": EDITOR.状态(),
-                    "message": "这不是客户端 jar，已经当工作区挂上（只读）：%s"
-                               % os.path.basename(chosen)})
-            return self.send_json(
-                {"ok": False, "error": "这个 jar 里既没有客户端 jar 的 assets/，"
-                                       "也没有模组 jar 的 assets/ 或 data/"}, 400)
+                return {"ok": True, "path": chosen, "state": EDITOR.状态(),
+                        "message": "这不是客户端 jar，已经当工作区挂上（只读）：%s"
+                                   % os.path.basename(chosen)}, 200
+            return {"ok": False, "error": "这个 jar 里既没有客户端 jar 的 assets/，"
+                                         "也没有模组 jar 的 assets/ 或 data/"}, 400
         EDITOR.设置客户端jar(chosen)
         根 = _游戏根(os.path.dirname(chosen))
         if 根 and os.path.isdir(os.path.join(根, "assets", "indexes")):
             EDITOR.设置游戏目录(根)
         配置.save(EDITOR.配置)
-        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
-                               "message": "已经把 %s 当客户端 jar（原版物品和中文名从它读）"
-                                          % os.path.basename(chosen)})
+        return {"ok": True, "path": chosen, "state": EDITOR.状态(),
+                "message": "已经把 %s 当客户端 jar（原版物品和中文名从它读）"
+                           % os.path.basename(chosen)}, 200
     @staticmethod
     def _像游戏目录(path):
         """选错成 .minecraft 的常见情况：有 versions/ 或 assets/indexes，却没有 data/。"""
@@ -1788,14 +1790,24 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return (os.path.isdir(os.path.join(path, "versions"))
                 or os.path.isdir(os.path.join(path, "assets", "indexes")))
-    def _加本地jar(self, body):
-        """拖进窗口的 jar：按内容自己认是客户端 jar 还是模组 jar。"""
+    def _加本地路径(self, body):
+        """拖进窗口的东西：文件按 jar 认，文件夹按目录认（可能要先选版本）。"""
         path = str(body.get("path") or "").strip()
-        if not path or not os.path.isfile(path):
-            return self.send_json({"ok": False, "error": "拖进来的文件找不到：%s" % path}, 400)
+        if not path or not os.path.exists(path):
+            return self.send_json({"ok": False, "error": "拖进来的东西找不到：%s" % path}, 400)
+        if os.path.isdir(path):
+            try:
+                结果 = EDITOR.识别目录(path)
+            except 工作区模块.工作区错误 as error:
+                return self.send_json({"ok": False, "error": error.message}, 400)
+            结果["state"] = EDITOR.状态()
+            return self.send_json(结果)
         if not path.lower().endswith((".jar", ".zip")):
-            return self.send_json({"ok": False, "error": "只认 .jar / .zip"}, 400)
-        return self._收下jar(path)
+            return self.send_json(
+                {"ok": False, "error": "只认 .jar / .zip 文件或者文件夹：%s"
+                                       % os.path.basename(path)}, 400)
+        结果, 码 = self._收下jar(path)
+        return self.send_json(结果, 码)
     def _打开版本(self, body):
         """目录里有好几个游戏版本时，玩家选完这一版再打开。"""
         root = str(body.get("root") or "").strip()
