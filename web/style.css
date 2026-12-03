@@ -1929,3 +1929,10 @@ pre.json { min-height: 120px; flex: 1; }
 .gstrip i.on { outline: 1px solid var(--accent); background: rgba(90, 150, 255, .18); }
 .gstrip img { width: 14px; height: 14px; object-fit: contain; image-rendering: pixelated; }
 .gstrip .tagmark, .gstrip .tagicon { font-size: 11px; }
+
+/* 移除工作区的长按进度：原来 #a03030 + 55% 透明度在深色条上几乎看不见，换成实心红 */
+#clearWorkspaces.holdreset { color: #ffc9c2; border-color: #7a3a34; }
+#clearWorkspaces .holdfill {
+    background: #d64545;
+    opacity: .9;
+}
