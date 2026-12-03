@@ -569,16 +569,17 @@ class Editor:
                 return self._原版配方
             found = []
             if self.来源 is not None and self.来源.原版jar.路径:
-                for rel in sorted(self.来源.列数据("minecraft", "recipes/")):
-                    if not rel.endswith(".json"):
-                        continue
-                    name = rel[:-5]
-                    entry = "data/minecraft/recipes/" + rel
-                    data = self._读原版配方(entry)
-                    summary = 工作区模块.工作区.概括("minecraft", name, data)
-                    summary.update({"src": "vanilla", "readonly": True, "root": "",
-                                    "rel": entry})
-                    found.append(summary)
+                for 目录 in ("recipes/", "recipe/"):
+                    for rel in sorted(self.来源.列数据("minecraft", 目录)):
+                        if not rel.endswith(".json"):
+                            continue
+                        name = rel[:-5]
+                        entry = "data/minecraft/" + 目录 + rel
+                        data = self._读原版配方(entry)
+                        summary = 工作区模块.工作区.概括("minecraft", name, data)
+                        summary.update({"src": "vanilla", "readonly": True, "root": "",
+                                        "rel": entry})
+                        found.append(summary)
             self._原版配方 = found
             return found
 
@@ -587,17 +588,18 @@ class Editor:
             return self._原版战利品表
         found = []
         if self.来源 is not None and self.来源.原版jar.路径:
-            for rel in sorted(self.来源.列数据("minecraft", "loot_tables/")):
-                if not rel.endswith(".json"):
-                    continue
-                entry = "data/minecraft/loot_tables/" + rel
-                data = self._读原版配方(entry)
-                if not data:
-                    continue
-                summary = 工作区模块.工作区.概括("minecraft", rel[:-5], data, "loot")
-                summary.update({"src": "vanilla", "readonly": True, "root": "",
-                                "rel": entry})
-                found.append(summary)
+            for 目录 in ("loot_tables/", "loot_table/"):
+                for rel in sorted(self.来源.列数据("minecraft", 目录)):
+                    if not rel.endswith(".json"):
+                        continue
+                    entry = "data/minecraft/" + 目录 + rel
+                    data = self._读原版配方(entry)
+                    if not data:
+                        continue
+                    summary = 工作区模块.工作区.概括("minecraft", rel[:-5], data, "loot")
+                    summary.update({"src": "vanilla", "readonly": True, "root": "",
+                                    "rel": entry})
+                    found.append(summary)
         self._原版战利品表 = found
         return found
 
@@ -625,6 +627,13 @@ class Editor:
                 for entry in space.清单:
                     if entry.get("kind", "recipe") != 种类:
                         continue
+                    # 文件在磁盘上被删/挪走了就别再列：清单是上次扫描的，可能还没刷
+                    if not space.是jar:
+                        try:
+                            if not os.path.isfile(space._路径(entry["rel"])):
+                                continue
+                        except 工作区模块.工作区错误:
+                            continue
                     item = dict(entry)
                     item["root"] = space.root
                     item["readonly"] = bool(space.是jar)
@@ -674,8 +683,12 @@ class Editor:
                 data = self._读原版配方(rel)
                 if not data:
                     raise 工作区模块.工作区错误(404, "原版 jar 里没有这个文件：%s" % rel)
-                目录 = "loot_tables" if 种类 == "loot" else "recipes"
-                name = rel.split("/%s/" % 目录, 1)[-1]
+                目录们 = ("loot_tables", "loot_table") if 种类 == "loot" else ("recipes", "recipe")
+                name = rel
+                for 目录 in 目录们:
+                    if "/%s/" % 目录 in rel:
+                        name = rel.split("/%s/" % 目录, 1)[-1]
+                        break
                 return {"src": "vanilla", "rel": rel, "root": "", "kind": 种类,
                         "id": "minecraft:" + (name[:-5] if name.endswith(".json") else name),
                         "json": data, "readonly": True}
@@ -1085,29 +1098,31 @@ class Editor:
             if self._tags is not None:
                 return self._tags
             found = []
-            for rel in sorted(self.来源.列数据("minecraft", "tags/items/")):
-                if not rel.endswith(".json"):
-                    continue
-                tag_id = "minecraft:" + rel[:-5]
-                data = self._读标签("minecraft", "tags/items/" + rel)
-                found.append({"id": "#" + tag_id,
-                              "label": "#" + rel.split("/")[-1][:-5],
-                              "hint": self._tag_hint(tag_id, data),
-                              "first": self._tag_first(data),
-                              "ns": "minecraft"})
-            for ns in self.资源.namespaces():
-                if ns == "minecraft":
-                    continue
-                for rel in sorted(self.来源.列数据(ns, "tags/items/")):
+            for 前缀 in ("tags/items/", "tags/item/"):
+                for rel in sorted(self.来源.列数据("minecraft", 前缀)):
                     if not rel.endswith(".json"):
                         continue
-                    tag_id = "%s:%s" % (ns, rel[:-5])
-                    data = self._读标签(ns, "tags/items/" + rel)
+                    tag_id = "minecraft:" + rel[:-5]
+                    data = self._读标签("minecraft", 前缀 + rel)
                     found.append({"id": "#" + tag_id,
                                   "label": "#" + rel.split("/")[-1][:-5],
                                   "hint": self._tag_hint(tag_id, data),
                                   "first": self._tag_first(data),
-                                  "ns": ns})
+                                  "ns": "minecraft"})
+            for ns in self.资源.namespaces():
+                if ns == "minecraft":
+                    continue
+                for 前缀 in ("tags/items/", "tags/item/"):
+                    for rel in sorted(self.来源.列数据(ns, 前缀)):
+                        if not rel.endswith(".json"):
+                            continue
+                        tag_id = "%s:%s" % (ns, rel[:-5])
+                        data = self._读标签(ns, 前缀 + rel)
+                        found.append({"id": "#" + tag_id,
+                                      "label": "#" + rel.split("/")[-1][:-5],
+                                      "hint": self._tag_hint(tag_id, data),
+                                      "first": self._tag_first(data),
+                                      "ns": ns})
             found.sort(key=lambda entry: entry["id"])
             self._tags = found
             return found
@@ -1222,6 +1237,24 @@ def _最近的目录(path):
             break
         path = 上一级
     return path
+
+
+def _游戏根(path):
+    """从任意一层往上找 .minecraft 根（带 assets/indexes 或 versions/ 的那层）。
+
+    玩家经常直接把某个版本文件夹当"游戏目录"选进来（HMCL 的版本隔离就是这样），
+    中文名在 assets 索引里，找不到根就只剩 jar 里的英文名。
+    """
+    path = os.path.abspath(str(path or ""))
+    while path:
+        if (os.path.isdir(os.path.join(path, "assets", "indexes"))
+                or os.path.isdir(os.path.join(path, "versions"))):
+            return path
+        上一级 = os.path.dirname(path)
+        if 上一级 == path:
+            break
+        path = 上一级
+    return ""
 
 
 def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):
@@ -1491,10 +1524,13 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json({"error": "没给要移除的目录"}, 400)
                 EDITOR.移除工作区(path)
                 配置.forget_workspace(EDITOR.配置, path)
+                配置.save(EDITOR.配置)
                 return self.send_json({"ok": True, "state": EDITOR.状态()})
             if route == "/api/warm":
                 EDITOR.预热嗅探()
                 return self.send_json({"ok": True})
+            if route == "/api/add-jar":
+                return self._加本地jar(body)
             if route == "/api/refresh":
                 EDITOR.刷新工作区()
                 配置.save(EDITOR.配置)
@@ -1645,13 +1681,20 @@ class Handler(BaseHTTPRequestHandler):
         current = (EDITOR.配置.get("client_jar") or EDITOR.配置.get("game_dir") or "")
         初始 = current if os.path.isdir(current) else os.path.dirname(current)
         # 加 jar 多半是加模组：游戏目录下有 mods 就从 mods 开始找
-        模组目录 = os.path.join(EDITOR.配置.get("game_dir") or "", "mods")
-        if os.path.isdir(模组目录):
-            初始 = 模组目录
+        模组目录 = _游戏根(EDITOR.配置.get("game_dir") or "")
+        if os.path.isdir(os.path.join(模组目录, "mods")):
+            初始 = os.path.join(模组目录, "mods")
         chosen = _在子进程里选文件夹("选客户端 jar 或模组 jar（模组 jar 会当工作区挂上）",
                                         初始, "file")
         if not chosen:
             return self.send_json({"ok": False, "canceled": True})
+        return self._收下jar(chosen)
+
+    def _收下jar(self, chosen):
+        """一个 jar 进来，是客户端 jar 就当原版来源，是模组 jar 就当只读工作区。
+
+        拖进窗口、点「＋ 加文件」、选 jar 都走这一条，玩家不用自己判断它是哪种。
+        """
         if not 来源.原版jar._探测(chosen):
             # 选错了按钮很常见：这其实是模组 jar，就顺手当工作区挂上，别只丢一句报错
             数过 = 来源.模组资源._数命名空间(chosen) if chosen.lower().endswith((".jar", ".zip")) else None
@@ -1667,9 +1710,14 @@ class Handler(BaseHTTPRequestHandler):
                     "message": "这不是客户端 jar，已经当工作区挂上（只读）：%s"
                                % os.path.basename(chosen)})
             return self.send_json(
-                {"ok": False, "error": "这个 jar 里既没有客户端 jar 的 assets/minecraft/models/item/apple.json，"
+                {"ok": False, "error": "这个 jar 里既没有客户端 jar 的 assets/，"
                                        "也没有模组 jar 的 assets/ 或 data/"}, 400)
         EDITOR.设置客户端jar(chosen)
+        # 客户端 jar 旁边的 .minecraft（或版本文件夹的上一层）顺手填成游戏目录，
+        # 中文名从 assets 索引里来，不填的话原版物品就只有英文名
+        根 = _游戏根(os.path.dirname(chosen))
+        if 根 and os.path.isdir(os.path.join(根, "assets", "indexes")):
+            EDITOR.设置游戏目录(根)
         配置.save(EDITOR.配置)
         return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
                                "message": "已经把 %s 当客户端 jar（原版物品和中文名从它读）"
@@ -1682,6 +1730,15 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return (os.path.isdir(os.path.join(path, "versions"))
                 or os.path.isdir(os.path.join(path, "assets", "indexes")))
+
+    def _加本地jar(self, body):
+        """拖进窗口的 jar：按内容自己认是客户端 jar 还是模组 jar。"""
+        path = str(body.get("path") or "").strip()
+        if not path or not os.path.isfile(path):
+            return self.send_json({"ok": False, "error": "拖进来的文件找不到：%s" % path}, 400)
+        if not path.lower().endswith((".jar", ".zip")):
+            return self.send_json({"ok": False, "error": "只认 .jar / .zip"}, 400)
+        return self._收下jar(path)
 
     def _选文件夹(self, body):
         what = body.get("what") or "workspace"

@@ -34,8 +34,13 @@ MAX_BYTES = 1024 * 1024
 NAME_PATTERN = ("abcdefghijklmnopqrstuvwxyz0123456789_.-")
 
 # 认两种 json：目录名 -> 种类。战利品表（掉落表）跟配方一样，都是 data/<ns>/<目录>/**.json
-种类目录 = {"recipes": "recipe", "loot_tables": "loot"}
+# 1.21 起 Mojang 把目录改成单数（recipe / loot_table），两种都认
+种类目录 = {
+    "recipes": "recipe", "loot_tables": "loot",
+    "recipe": "recipe", "loot_table": "loot",
+}
 目录种类 = {"recipe": "recipes", "loot": "loot_tables"}
+单数目录 = {"recipe": "recipe", "loot": "loot_table"}
 
 
 class 工作区错误(Exception):
@@ -74,7 +79,9 @@ def 推测资源根(root):
                 if not entry.is_dir(follow_symlinks=False):
                     continue
                 if (os.path.isdir(os.path.join(entry.path, "recipes"))
-                        or os.path.isdir(os.path.join(entry.path, "loot_tables"))):
+                        or os.path.isdir(os.path.join(entry.path, "loot_tables"))
+                        or os.path.isdir(os.path.join(entry.path, "recipe"))
+                        or os.path.isdir(os.path.join(entry.path, "loot_table"))):
                     return True
         except OSError:
             return False
@@ -134,6 +141,21 @@ class 工作区:
         self.截断 = False
         self.扫描时刻 = 0.0
         self.扫描用时 = 0.0
+        # 新文件往哪个目录写：跟着工作区自己的写法走（1.21 起是 recipe / loot_table 单数）
+        self.目录名 = dict(目录种类)
+
+    def _认目录(self, rel):
+        """看这条 rel 用的是单数还是复数目录，记下来给保存用。"""
+        parts = rel.split("/")
+        if parts and parts[0] == "data":
+            parts = parts[1:]
+        if len(parts) < 3:
+            return
+        种类 = 种类目录.get(parts[1])
+        if not 种类:
+            return
+        if parts[1] in ("recipe", "loot_table"):
+            self.目录名[种类] = parts[1]
 
     # ==================== 扫描 ====================
 
@@ -197,6 +219,7 @@ class 工作区:
                 if ids is None:
                     skipped += 1
                     continue
+                self._认目录(name)
                 summary = 工作区.概括(ids[0], ids[1], data, ids[2])
                 summary["rel"] = name
                 summary["size"] = info.file_size
@@ -242,6 +265,7 @@ class 工作区:
                 rel = os.path.relpath(entry.path, base).replace(os.sep, "/")
                 if not self._种类(rel):
                     continue
+                self._认目录(rel)
                 if files >= MAX_FILES:
                     truncated = True
                     break
@@ -638,7 +662,7 @@ class 工作区:
         parts = [base]
         if os.path.basename(base) != "data":
             parts.append("data")
-        parts.extend([ns, 目录种类.get(种类, "recipes")])
+        parts.extend([ns, self.目录名.get(种类, 目录种类.get(种类, "recipes"))])
         parts.extend(part for part in folder.split("/") if part)
         parts.append(name + ".json")
         full = os.path.normpath(os.path.join(*parts))

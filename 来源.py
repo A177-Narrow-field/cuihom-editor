@@ -30,8 +30,14 @@ DEFAULT_CACHE_ITEMS = 400
 DEFAULT_CACHE_BYTES = 8 * 1024 * 1024
 # 同时打开的 jar 句柄数上限：Windows 上句柄不释放会挡住玩家更新模组
 MAX_OPEN_JARS = 4
-# 拿它探测"这个 jar 是不是带 assets 的客户端 jar"
-PROBE_ENTRY = "assets/minecraft/models/item/apple.json"
+# 拿它探测"这个 jar 是不是带 assets 的客户端 jar"：版本不一样路径会变
+# （1.21.4 起模型挪到 assets/minecraft/items/，老版本只有 models/item/）
+PROBE_ENTRIES = (
+    "assets/minecraft/models/item/apple.json",
+    "assets/minecraft/items/apple.json",
+    "assets/minecraft/textures/item/apple.png",
+    "assets/minecraft/lang/en_us.json",
+)
 
 
 class 限量缓存:
@@ -82,8 +88,9 @@ class 限量缓存:
 class 原版索引:
     """游戏目录下 assets/indexes + objects：音效与 lang 都在这里。"""
 
-    def __init__(self, 游戏目录, 允许gradle兜底=True):
+    def __init__(self, 游戏目录, 客户端jar="", 允许gradle兜底=True):
         self.目录 = (游戏目录 or "").strip()
+        self.客户端jar = (客户端jar or "").strip()
         self.索引 = {}
         self.对象目录 = ""
         self.索引名 = ""
@@ -95,10 +102,43 @@ class 原版索引:
             self.目录 = os.path.join(os.path.expanduser("~"), ".gradle", "caches", "forge_gradle")
             self._load()
 
+    def _assets目录(self):
+        """从游戏目录往上找带 assets/indexes 的那层（玩家可能指着版本文件夹）。"""
+        base = self.目录
+        for _step in range(4):
+            if not base:
+                return ""
+            if os.path.isdir(os.path.join(base, "assets", "indexes")):
+                return os.path.join(base, "assets")
+            parent = os.path.dirname(base)
+            if parent == base:
+                break
+            base = parent
+        return os.path.join(self.目录, "assets")
+
+    def _想要的索引名(self):
+        """客户端 jar 旁边那份 <版本>.json 里写着 assetIndex.id，有就用它。"""
+        jar = self.客户端jar
+        if not jar:
+            return ""
+        folder, name = os.path.split(jar)
+        for base in (folder,):
+            for guess in (name[:-4] + ".json", name[:-4] + ".json"):
+                path = os.path.join(base, guess)
+                try:
+                    with open(path, encoding="utf-8-sig") as handle:
+                        data = json.load(handle)
+                except (OSError, ValueError):
+                    continue
+                index = data.get("assetIndex") if isinstance(data, dict) else None
+                if isinstance(index, dict) and isinstance(index.get("id"), str):
+                    return index["id"]
+        return ""
+
     def _load(self):
         if not self.目录 or not os.path.isdir(self.目录):
             return
-        assets = os.path.join(self.目录, "assets")
+        assets = self._assets目录()
         index_dir = os.path.join(assets, "indexes")
         objects = os.path.join(assets, "objects")
         if not os.path.isdir(index_dir) or not os.path.isdir(objects):
@@ -106,9 +146,15 @@ class 原版索引:
         candidates = [name for name in os.listdir(index_dir) if name.lower().endswith(".json")]
         if not candidates:
             return
-        # 优先 1.20.1 的索引；没有就取最新的一个（玩家可能还装着别的版本）
-        candidates.sort(key=lambda name: (0 if "1.20.1" in name else 1,
-                                          -os.path.getmtime(os.path.join(index_dir, name))))
+        want = self._想要的索引名()
+        # 优先客户端 jar 自己那份版本 json 指的索引；没有就按版本号最像的挑，
+        # 再没有才取最新的（玩家可能还装着别的版本）
+        版本 = 原版jar._读版本(self.客户端jar) if self.客户端jar else ""
+        candidates.sort(key=lambda name: (
+            0 if want and name[:-5] == want else 1,
+            0 if 版本 and name[:-5] == 版本.rsplit(".", 1)[0] else 1,
+            0 if "1.20.1" in name else 1,
+            -os.path.getmtime(os.path.join(index_dir, name))))
         path = os.path.join(index_dir, candidates[0])
         try:
             with open(path, encoding="utf-8-sig") as handle:
@@ -232,16 +278,39 @@ class 原版jar:
         if 显式路径 and os.path.isfile(显式路径):
             out.append(显式路径)
         out.extend(原版jar._版本目录候选(游戏目录))
+        # 玩家可能直接指着某个版本文件夹（HMCL 的"版本隔离"就是这样，
+        # …/versions/1.14.4/ 下面直接摊着 1.14.4.jar），那里的 jar 也得认
+        out.extend(原版jar._同目录候选(游戏目录))
         # 工作区本身如果就是一份 .minecraft（或者里面摊着 versions/），也顺手当游戏目录用：
         # 玩家常把整合包 / .minecraft 当工作区挂进来，就不用再去指定 jar 了
         for base in (工作区目录, os.path.join(工作区目录, ".minecraft") if 工作区目录 else ""):
-            for path in 原版jar._版本目录候选(base):
+            for path in 原版jar._版本目录候选(base) + 原版jar._同目录候选(base):
                 if path not in out:
                     out.append(path)
         # 开发机兜底：gradle 缓存里的 client.jar（玩家机器上没有这个目录，等于没这一路）
         if 允许gradle兜底:
             out.extend(原版jar._gradle候选())
         return out
+
+    @staticmethod
+    def _同目录候选(base):
+        """base 自己就是版本文件夹时，里面那个 <任意>.jar 就是客户端 jar。"""
+        if not base or not os.path.isdir(base):
+            return []
+        found = []
+        try:
+            for name in os.listdir(base):
+                if not name.lower().endswith(".jar"):
+                    continue
+                path = os.path.join(base, name)
+                try:
+                    found.append((-os.path.getsize(path), path))
+                except OSError:
+                    continue
+        except OSError:
+            return []
+        found.sort()
+        return [path for _size, path in found]
 
     @staticmethod
     def _gradle候选():
@@ -263,10 +332,15 @@ class 原版jar:
     def _探测(path):
         try:
             with zipfile.ZipFile(path) as archive:
-                archive.getinfo(PROBE_ENTRY)
-                return True
-        except (OSError, KeyError, zipfile.BadZipFile):
+                names = set(archive.namelist())
+        except (OSError, zipfile.BadZipFile):
             return False
+        if any(entry in names for entry in PROBE_ENTRIES):
+            return True
+        # 老版本 / 别的打包方式：有原版语言表 + 贴图目录，也算客户端 jar
+        if "assets/minecraft/lang/en_us.json" in names:
+            return any(name.startswith("assets/minecraft/textures/") for name in names)
+        return False
 
     def _打开(self):
         with self._lock:
@@ -636,9 +710,9 @@ class 资源来源:
     def __init__(self, 游戏目录="", 工作区目录="", 客户端jar="", 允许gradle兜底=True, 额外模组jar=None):
         self.游戏目录 = (游戏目录 or "").strip()
         self.工作区目录 = (工作区目录 or "").strip()
-        self.原版索引 = 原版索引(self.游戏目录, 允许gradle兜底)
         self.原版jar = 原版jar(self.游戏目录, 客户端jar, 允许gradle兜底, self.工作区目录)
-        self.模组 = 模组资源(os.path.join(self.游戏目录, "mods") if self.游戏目录 else "",
+        self.原版索引 = 原版索引(self.游戏目录, self.原版jar.路径, 允许gradle兜底)
+        self.模组 = 模组资源(self.根目录("mods") if self.游戏目录 else "",
                          额外模组jar)
         self.缓存 = 限量缓存()
         self.语言表 = {}
@@ -646,6 +720,20 @@ class 资源来源:
         self._lock = threading.RLock()
 
     # ==================== 读 ====================
+
+    def 根目录(self, name):
+        """游戏目录可能给的是某个版本文件夹（HMCL 版本隔离），往上找到带 assets/ 的那层。"""
+        base = self.游戏目录
+        for _step in range(4):
+            if not base:
+                break
+            if os.path.isdir(os.path.join(base, "assets")):
+                return os.path.join(base, name)
+            parent = os.path.dirname(base)
+            if parent == base:
+                break
+            base = parent
+        return os.path.join(self.游戏目录, name)
 
     def read(self, ns, rel):
         """读 assets/<ns>/<rel> 的原始字节，没有返回 None。"""
@@ -772,19 +860,32 @@ class 资源来源:
     # ==================== 语言 ====================
 
     def lang(self, ns):
-        """该命名空间的中文名表；读不到返回空表。"""
+        """该命名空间的中文名表；中文没有才退回英文，读不到返回空表。"""
         if ns in self.语言表:
             return self.语言表[ns]
         table = {}
-        for name in ("zh_cn.json", "en_us.json"):
+        # 1.14 之前语言表是 .lang 文本，之后是 .json；客户端 jar 里通常只有 en_us，
+        # 中文在 assets 索引（objects）里，所以两路都得试
+        for name in ("zh_cn.json", "zh_cn.lang", "en_us.json", "en_us.lang"):
             raw = self.read(ns, "lang/" + name)
             if not raw:
                 continue
-            try:
-                table = json.loads(raw.decode("utf-8-sig"))
-            except ValueError:
+            text = raw.decode("utf-8-sig", "replace")
+            if name.endswith(".json"):
+                try:
+                    table = json.loads(text)
+                except ValueError:
+                    table = {}
+            else:
                 table = {}
-            break
+                for line in text.splitlines():
+                    if line.startswith("#") or "=" not in line:
+                        continue
+                    key, _, value = line.partition("=")
+                    if key.strip():
+                        table[key.strip()] = value.strip()
+            if table:
+                break
         self.语言表[ns] = table
         return table
 
@@ -803,15 +904,17 @@ class 资源来源:
             out.append("还没设置游戏目录，只能选工作区里的物品。")
             return out
         if not self.原版jar.路径:
-            out.append("没找到 1.20.1 客户端 jar（%s\\versions\\1.20.1\\1.20.1.jar），"
-                       "原版物品会没有贴图。" % self.游戏目录)
+            out.append("没找到客户端 jar：把 .minecraft 文件夹（或者里面那个版本 jar）拖进窗口，"
+                       "编辑器会自己认出来。原版物品现在没有贴图。")
         elif self.原版jar.版本 and not self.原版jar.版本.startswith("1.20"):
-            # 别的版本的 jar 也能用，但配方格式可能对不上（例如 1.21 的 result 换成了 id）
-            out.append("读到的原版 jar 是 %s 版本，配方格式和 1.20.1 可能不同，"
-                       "熔炉/锻造台这类新格式字段会读不全。" % self.原版jar.版本)
+            # 别的版本也认（配方目录单复数、result 写 id 还是 item 都按原文件来），
+            # 只是太新的版本万一又改了格式，没适配到的那部分会读不全
+            out.append("读到的原版 jar 是 %s 版本，按它自己的格式读写；"
+                       "这个版本要是还有没适配的字段，会在下面 json 里原样留着。"
+                       % self.原版jar.版本)
         if not self.原版索引.可用:
-            out.append("没找到原版语言索引（%s\\assets\\indexes），"
-                       "原版物品会显示成英文 id。" % self.游戏目录)
+            out.append("没找到原版语言索引（assets\\indexes），原版物品会显示成英文 id："
+                       "把整个 .minecraft 拖进窗口就能补上。")
         return out
 
     def 状态(self):

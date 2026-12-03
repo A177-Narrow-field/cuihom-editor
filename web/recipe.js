@@ -113,7 +113,9 @@
                 minTier: 1, xpKind: 'points', xp: 0, tag: ''
             },
             // 网格、烹饪、锻造都是点格子；只有无形状用材料行
-            sel: { kind: layoutOf(mode) === 'shapeless' ? 'shapeless' : 'cell', index: 0 }
+            sel: { kind: layoutOf(mode) === 'shapeless' ? 'shapeless' : 'cell', index: 0 },
+            // 目标 json 是哪套写法（1.20.1 / 1.20.5+ / 1.21+），保存时照着写回去
+            json形状: { 字段: 'item', 烹饪结果对象: false, 烹饪时间: true }
         };
     }
 
@@ -153,21 +155,29 @@
         return 件.nbt ? { type: 'forge:nbt', item: 件.id, nbt: 件.nbt } : { item: 件.id };
     }
 
-    function ingredientJson(items) {
-        if (items.length === 1) {
-            return 一件Json(items[0]);
+    function ingredientJson(items, 字符串式) {
+        // 1.21.2 起 Ingredient 可以写成纯字符串，模组的 json 多半也这么写；
+        // 这条配方原来用哪种就照哪种写回去（带 nbt 的只能写对象）
+        function 出(key) {
+            if (字符串式 && !拆物品(key).nbt) {
+                return 拆物品(key).id;
+            }
+            return 一件Json(key);
         }
-        return items.map(一件Json);
+        if (items.length === 1) {
+            return 出(items[0]);
+        }
+        return items.map(出);
     }
 
-    function entryJson(cell, mode) {
+    function entryJson(cell, mode, 字符串式) {
         var items = cellItems(cell);
         var out = {};
         if (isWorkbench(mode)) {
             if (items.length > 1) {
-                out.ingredient = ingredientJson(items);
+                out.ingredient = ingredientJson(items, 字符串式);
             } else {
-                var single = ingredientJson(items);
+                var single = ingredientJson(items, 字符串式);
                 out = single;
             }
             if (cell.count > 1) {
@@ -175,7 +185,7 @@
             }
             return out;
         }
-        return ingredientJson(items);
+        return ingredientJson(items, 字符串式);
     }
 
     function bbox(state) {
@@ -232,7 +242,7 @@
                     }
                     letter = LETTERS.charAt(Object.keys(key).length);
                     keyBySignature[signature] = letter;
-                    key[letter] = entryJson(cell, state.mode);
+                    key[letter] = entryJson(cell, state.mode, (state.json形状 || {}).材料字符串);
                 }
                 line += letter;
             }
@@ -249,11 +259,11 @@
                 continue;
             }
             if (isWorkbench(state.mode)) {
-                list.push(entryJson(cell, state.mode));
+                list.push(entryJson(cell, state.mode, (state.json形状 || {}).材料字符串));
             } else {
                 var repeats = Math.max(1, cell.count || 1);
                 for (var n = 0; n < repeats; n++) {
-                    list.push(entryJson(cell, state.mode));
+                    list.push(entryJson(cell, state.mode, (state.json形状 || {}).材料字符串));
                 }
             }
         }
@@ -265,12 +275,15 @@
 
     function outputsJson(state, warnings) {
         var list = [];
+        // 1.20.5 起产物里的字段从 item 改成 id；这条配方原来怎么写，就照着写回去
+        var 字段 = (state.json形状 && state.json形状.字段) === 'id' ? 'id' : 'item';
         for (var i = 0; i < state.outputs.length; i++) {
             var out = state.outputs[i];
             if (!out || !out.id) {
                 continue;
             }
-            var entry = { item: out.id, count: Math.max(1, out.count || 1) };
+            var entry = { count: Math.max(1, out.count || 1) };
+            entry[字段] = out.id;
             if (out.nbt && out.nbt.trim()) {
                 entry.nbt = out.nbt.trim();
             }
@@ -328,11 +341,16 @@
         if (!items.length) {
             warnings.push('还没有放要烧的原料');
         } else {
-            json.ingredient = ingredientJson(items);
+            json.ingredient = ingredientJson(items, (state.json形状 || {}).材料字符串);
         }
         var out = firstOutput(state);
+        var 形状 = state.json形状 || {};
         if (!out) {
             warnings.push('还没有设置产物');
+        } else if (形状.烹饪结果对象) {
+            // 1.21 起 result 从字符串变成对象
+            json.result = { count: Math.max(1, out.count || 1) };
+            json.result.id = out.id;
         } else {
             json.result = out.id;
             if ((out.count || 1) > 1) {
@@ -340,8 +358,10 @@
             }
         }
         json.experience = cookingNumber(state.cooking && state.cooking.experience, 0);
-        json.cookingtime = Math.max(1, Math.round(
-            cookingNumber(state.cooking && state.cooking.time, 200)));
+        if (形状.烹饪时间 !== false) {
+            json.cookingtime = Math.max(1, Math.round(
+                cookingNumber(state.cooking && state.cooking.time, 200)));
+        }
         return { json: json, warnings: warnings };
     }
 
@@ -352,11 +372,14 @@
         if (!items.length) {
             warnings.push('还没有放要切的原料');
         } else {
-            json.ingredient = ingredientJson(items);
+            json.ingredient = ingredientJson(items, (state.json形状 || {}).材料字符串);
         }
         var out = firstOutput(state);
         if (!out) {
             warnings.push('还没有设置产物');
+        } else if (state.json形状 && state.json形状.烹饪结果对象) {
+            json.result = { count: Math.max(1, out.count || 1) };
+            json.result.id = out.id;
         } else {
             json.result = out.id;
             if ((out.count || 1) > 1) {
@@ -375,13 +398,15 @@
                 warnings.push('还没有放' + SMITHING_LABELS[i]);
                 continue;
             }
-            json[SMITHING_SLOTS[i]] = ingredientJson(items);
+            json[SMITHING_SLOTS[i]] = ingredientJson(items, (state.json形状 || {}).材料字符串);
         }
         var out = firstOutput(state);
         if (!out) {
             warnings.push('还没有设置产物');
         } else {
-            json.result = { item: out.id, count: Math.max(1, out.count || 1) };
+            var 字段 = (state.json形状 && state.json形状.字段) === 'id' ? 'id' : 'item';
+            json.result = { count: Math.max(1, out.count || 1) };
+            json.result[字段] = out.id;
         }
         return { json: json, warnings: warnings };
     }
@@ -533,7 +558,7 @@
             if (!isEmptyCell(center.cell)) {
                 var items = cellItems(center.cell);
                 json.center = {
-                    ingredient: ingredientJson(items),
+                    ingredient: ingredientJson(items, (state.json形状 || {}).材料字符串),
                     count: Math.max(1, center.count || 1),
                     consume: !!center.consume,
                     inherit: !!center.inherit
@@ -601,6 +626,17 @@
     }
 
     function cellFromEntry(value) {
+        // 1.21.2 起 Ingredient 可以直接写字符串："minecraft:stick" / "#minecraft:planks"
+        if (typeof value === 'string') {
+            var 文本 = value.trim();
+            if (!文本) {
+                return null;
+            }
+            if (文本.charAt(0) !== '#' && 文本.indexOf(':') < 0) {
+                文本 = 'minecraft:' + 文本;
+            }
+            return { items: [文本], count: 1 };
+        }
         if (!value || typeof value !== 'object') {
             return null;
         }
@@ -612,7 +648,50 @@
         return { items: items, count: count };
     }
 
+    // 材料是不是写成纯字符串（1.21.2 起可以这样写）
+    function 用字符串(json) {
+        if (typeof json.ingredient === 'string') {
+            return true;
+        }
+        var list = Array.isArray(json.ingredients) ? json.ingredients : [];
+        for (var i = 0; i < list.length; i++) {
+            if (typeof list[i] === 'string') {
+                return true;
+            }
+        }
+        var key = json.key;
+        if (key && typeof key === 'object') {
+            var 名们 = Object.keys(key);
+            for (var k = 0; k < 名们.length; k++) {
+                if (typeof key[名们[k]] === 'string') {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    // 这条 json 用的是哪套写法：1.20.5 起产物字段 item -> id，1.21 起烹饪结果从字符串变对象
+    function 形状Of(json) {        var 第一个 = Array.isArray(json.results) ? json.results[0] : json.result;
+        var 字段 = 'item';
+        if (第一个 && typeof 第一个 === 'object' && 第一个.id && !第一个.item) {
+            字段 = 'id';
+        }
+        return {
+            字段: 字段,
+            烹饪结果对象: !!(json.result && typeof json.result === 'object'),
+            烹饪时间: Object.prototype.hasOwnProperty.call(json, 'cookingtime'),
+            材料字符串: 用字符串(json)
+        };
+    }
+
     function parse(json) {
+        var state = parseInner(json);
+        state.json形状 = 形状Of(json || {});
+        return state;
+    }
+
+    function parseInner(json) {
         var type = json && json.type;
         var mode;
         var def;

@@ -1178,8 +1178,6 @@
                     '" title="从列表里移除（不删文件）">×</button></span>';
             }).join('');
         }
-        $('gamePath').textContent = info.game_dir || '还没设置';
-        $('gamePath').title = info.game_dir || '';
         $('ver').textContent = info.version ? ('v' + info.version) : '';
         $('ver').title = info.version
             ? ('工匠编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
@@ -2578,6 +2576,9 @@
             'smoking': '烟熏炉',
             'campfire_cooking': '营火',
             'stonecutting': '切石机',
+            'crafting_transmute': '工作台（转化配方）',
+            'crafting_special_armordye': '工作台（染色）',
+            'crafting_special_mapcloning': '工作台（复制地图）',
             'smithing_transform': '锻造台',
             'smithing_trim': '锻造台（纹饰）'
         };
@@ -2848,7 +2849,7 @@
         });
     }
 
-    // 配方库的分组默认：搜东西时全展开；类型堆（原版/工作区下面的合成、熔炼…）收着，模组堆展开
+    // 配方库的分组默认：搜东西时全展开；平时一律收着，玩家自己点开（记住点过的）
     function 配方收着(键) {
         if (state.browse.query.trim()) {
             return false;
@@ -2856,8 +2857,7 @@
         if (Object.prototype.hasOwnProperty.call(配方库.收起, 键)) {
             return !!配方库.收起[键];
         }
-        return 键.indexOf('原版/') === 0 || 键.indexOf('工作区/') === 0 ||
-            键.indexOf('工作区模组/') === 0;
+        return true;
     }
 
     // 配方库的分组跟着上面的片走：
@@ -3593,9 +3593,6 @@
         $('emptyPick').addEventListener('click', function () {
             pickFolder('workspace');
         });
-        $('pickGame').addEventListener('click', function () {
-            pickFolder('game');
-        });
         // 「＋ 加文件」：一个按钮，点开再选文件夹还是 jar（省得顶上排一长串按钮）
         function 加文件菜单(开) {
             var 菜单节点 = $('addMenu');
@@ -3633,6 +3630,15 @@
                 }
             });
         }
+        // 拖进来的 jar：服务端按内容认，是客户端 jar 就当原版来源，是模组 jar 就当工作区
+        function 拖入jar(路) {
+            if (!路) {
+                $('banner').textContent = '读不到这个 jar 的路径，改用「＋ 加文件」选吧';
+                return;
+            }
+            $('banner').textContent = '正在读 ' + 路.split(/[\\/]/).pop() + '…';
+            postJson('/api/add-jar', { path: 路 }).then(加jar结果);
+        }
         $('addMenu').addEventListener('click', function (event) {
             var 项 = event.target.closest('button[data-add]');
             if (!项) {
@@ -3660,8 +3666,13 @@
             }
             event.preventDefault();
             var 路 = 文件们[0].pywebviewFullPath || '';
+            // jar 拖进来 = 加原版来源 / 模组工作区，按内容自己认
+            if (/\.(jar|zip)$/i.test(路)) {
+                拖入jar(路);
+                return;
+            }
             if (!/\.exe$/i.test(路)) {
-                $('banner').textContent = '拖进来的不是安装包（要 .exe）' +
+                $('banner').textContent = '拖进来的要 .jar（模组 / 客户端）或者安装包 .exe' +
                     (路 ? '：' + 路.split(/[\\/]/).pop() : '');
                 return;
             }
