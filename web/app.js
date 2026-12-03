@@ -828,9 +828,28 @@
         $('viewEdit').classList.add('generic-on');
     }
 
-    // 右边物品列表点一件：换成选中的那一格（结构一个字节都不动）
+    // 右边物品列表点一件：换成选中的那一格（没选就是第 1 格）
     function 泛用放物品(id) {
-        return 泛用放物品到(泛用.选中, id);
+        return 泛用放物品到(泛用.选中 >= 0 ? 泛用.选中 : 0, id);
+    }
+
+    // Shift 点物品：塞进选中的格子；没选就找第一格空的（空气），没有就第 1 格
+    function 泛用快速放入(id) {
+        var 们 = 泛用格们();
+        var 号 = 泛用.选中;
+        if (号 < 0 || 号 >= 们.length) {
+            号 = -1;
+            for (var i = 0; i < 们.length; i++) {
+                if (们[i].id === 'minecraft:air' || !们[i].id) {
+                    号 = i;
+                    break;
+                }
+            }
+            if (号 < 0) {
+                号 = 0;
+            }
+        }
+        return 泛用放物品到(号, id);
     }
 
     // 换掉第 号 格里的物品：只写那一个位置，别的原样
@@ -890,13 +909,10 @@
         return true;
     }
 
-    // 换完之后大家一起做的收尾：重算模型、刷新右边 json、重画、右边列表标选中
+    // 换完之后大家一起做的收尾：重算模型、刷新右边 json、重画
     function 泛用收尾(号, id, 话) {
         泛用.选中 = 号;
         泛用.模型 = core.泛用猜(state.raw.json);
-        state.选品 = id;
-        renderPicker();
-        renderTools();
         updateJson();
         画泛用();
         $('banner').textContent = 话;
@@ -2384,6 +2400,10 @@
         if (!id) {
             return false;
         }
+        // 泛用格子：走它自己的写回（会处理标签 / 硬改的确认）
+        if (kind === 'g') {
+            return 泛用放物品到(index, id);
+        }
         if (kind === 'out') {
             var 旧 = state.data.outputs[index] || {};
             state.data.outputs[index] = {
@@ -2426,6 +2446,14 @@
         if (!id) {
             return false;
         }
+        // 泛用格子：不进 state.data，走 json 那边；选中的东西放完就清掉（跟正常格子一样）
+        if (kind === 'g') {
+            泛用放物品到(index, id);
+            state.选品 = null;
+            renderPicker();
+            renderTools();
+            return true;
+        }
         var 连放中 = !!(state.brushMode && state.brush);
         // 追加只认候选小窗：窗开着那一格就是“再加一种”
         放物品(kind, index, id, false);
@@ -2444,6 +2472,10 @@
     function 快速放入(id) {
         if (!id) {
             return false;
+        }
+        // 泛用可视化：塞进选中的那格，没选就找第一格空的（空气）
+        if (泛用.开 && state.raw) {
+            return 泛用快速放入(id);
         }
         if (isLootMode()) {
             if (!lootEdit.model) {
@@ -4233,9 +4265,13 @@
                 return;
             }
             var id = row.getAttribute('data-id');
-            // 泛用可视化开着：点物品 = 换到左边选中的那一格，不进格子 / 连放那套
+            // 泛用可视化开着：跟正常模式一样 —— 点物品只是选中，Shift 点 = 直接塞进选中的那格
             if (泛用.开 && state.raw) {
-                泛用放物品(id);
+                if (event.shiftKey) {
+                    泛用快速放入(id);
+                } else {
+                    选物品(id);
+                }
                 return;
             }
             // 点物品列表不改方向键管的那一块：方向键一直管左边（点完物品接着用键盘挪格子）
@@ -4632,7 +4668,16 @@
             event.preventDefault();
             泛用亮格(号);
             if (event.dataTransfer) {
-                event.dataTransfer.dropEffect = 'move';
+                // 从右边物品列表拖过来时 effectAllowed 是 copy：这里写 move 会被浏览器判成
+                // "不许放"，drop 根本不会触发（拖半天松手什么都不发生就是这来的）
+                var 拖的是格子 = false;
+                try {
+                    拖的是格子 = Array.prototype.indexOf.call(event.dataTransfer.types || [],
+                        'application/x-gslot') >= 0;
+                } catch (e) {
+                    拖的是格子 = false;
+                }
+                event.dataTransfer.dropEffect = 拖的是格子 ? 'move' : 'copy';
             }
         });
         $('genericBody').addEventListener('dragleave', function (event) {
@@ -4674,13 +4719,22 @@
                 return;
             }
             泛用.选中 = 号;
+            // 右边选着东西：这一下就是"放进这一格"（跟正常格子一样）
+            if (state.选品) {
+                var 要放 = state.选品;
+                泛用放物品到(号, 要放);
+                state.选品 = null;
+                renderPicker();
+                renderTools();
+                return;
+            }
             var 项 = 泛用格们()[号];
             if (项 && 项.类型 === '看不懂') {
                 $('banner').textContent = '这一格看不懂，原样留着';
             } else if (项) {
                 $('banner').textContent = '选中第 ' + (号 + 1) + ' 格（' +
                     (项.类型 === '标签' ? '标签 #' + 项.id : '物品 ' + 项.id) +
-                    '）：点右边物品就换过去，放不同类型的会先问你一句';
+                    '）：点右边物品再点这里放进来，或者 Shift 点物品直接塞';
             }
             画泛用();
         });
@@ -7973,6 +8027,13 @@
         if (!el || !el.closest) {
             return null;
         }
+        // 泛用可视化的格子也走同一套"命中"：{kind:'g', index:格子号}
+        // 这样放物品 / 快速放入 / Shift 删 / 方向键这些通用操作不用各写一份
+        var 泛用格 = el.closest('.gb-cell[data-gslot]');
+        if (泛用格 && 泛用.开 && state.raw) {
+            var 格号 = parseInt(泛用格.getAttribute('data-gslot'), 10);
+            return isNaN(格号) ? null : { kind: 'g', index: 格号 };
+        }
         var slot = el.closest('.slot[data-kind], .flat-sec[data-kind]');
         if (slot) {
             var kind = slot.getAttribute('data-kind');
@@ -7994,6 +8055,10 @@
         var 布局 = core.layoutOf(state.data.mode);
         var 上限 = 64;
         var 增 = delta * step;
+        // 泛用格子没有数量这回事（json 里的 count 原样留着，不在界面上改）
+        if (kind === 'g') {
+            return false;
+        }
         // 修理台的目标只有一个（有耐久的也堆不起来），数量没意义
         if (布局 === 'repair' && kind === 'cell') {
             return false;
