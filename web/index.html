@@ -33,7 +33,7 @@
 <div id="workspaceBar" class="workspace-bar">
     <span class="ws-title">工作区</span>
     <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
-    <button id="pickWorkspace" title="选一个文件夹：游戏目录、整合包、模组项目、数据包都行，编辑器自己认；jar 也可以直接拖进窗口">＋ 加文件</button>
+    <button id="pickWorkspace" title="选一个文件夹：游戏目录、整合包、模组项目、数据包都行，编辑器自己认；jar 也可以直接拖进窗口">＋ 加文件 / jar</button>
     <span class="ws-gap"></span>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
     <span class="ws-gap"></span>
@@ -42,10 +42,10 @@
 <div id="wsProgress" class="ws-progress" hidden><i></i></div>
 
 <div id="wsEmpty" class="ws-empty" hidden>
-    <h2>先选一个文件夹</h2>
-    <p>选你要编辑的数据包目录（里面应该有 <code>data/&lt;命名空间&gt;/recipes/</code>）。
+    <h2 id="wsEmptyTitle">先选一个文件夹</h2>
+    <p id="wsEmptyText">选你要编辑的数据包目录（里面应该有 <code>data/&lt;命名空间&gt;/recipes/</code>）。
         编辑器只扫这一次，之后点哪条读哪条，不会在后台反复扫盘。</p>
-    <p>原版物品的中文名和贴图不用你管：把客户端 jar（或者整个 .minecraft / 整合包文件夹）
+    <p id="wsEmptyHint">原版物品的中文名和贴图不用你管：把客户端 jar（或者整个 .minecraft / 整合包文件夹）
         拖进来，编辑器自己认；认出来会把游戏目录一起记好。</p>
     <button id="emptyPick" class="primary">选工作区文件夹</button>
 </div>

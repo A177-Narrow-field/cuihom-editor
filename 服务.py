@@ -529,9 +529,56 @@ class Editor:
                         配置.remember_workspace(self.配置, 空间.root if 空间 else 路)
                         已加 += 1
                     break           # 只认第一处存在的 mods
+            # 版本文件夹自己就带数据包（有的整合包把 data 塞在里面）：也当工作区挂上，
+            # 省得玩家还要再选一次
+            for 目录 in (选中["folder"], 根):
+                if os.path.isdir(os.path.join(目录, "data")):
+                    try:
+                        空间 = self.添加工作区(目录)
+                    except 工作区模块.工作区错误:
+                        continue
+                    配置.remember_workspace(self.配置, 空间.root if 空间 else 目录)
+                    break
             配置.save(self.配置)
-            return {"ok": True, "kind": "game", "version": 选中["id"], "jar": 选中["jar"],
-                    "mods": 已加, "root": 根, "state": self.状态()}
+            原版版本 = (self.来源.原版jar.版本 if self.来源 is not None else "") or 选中["id"]
+            return {"ok": True, "kind": "game", "version": 原版版本, "folder": 选中["id"],
+                    "jar": 选中["jar"], "mods": 已加, "root": 根, "state": self.状态()}
+
+    def _认原版(self, path):
+        """换了工作区：往上找它属于哪个游戏版本，原版来源跟着换过去。
+
+        数据包常放在 versions/<版本>/saves/… 里，这种时候要认到那个版本，不能只认 .minecraft。
+        """
+        if not path or not os.path.isdir(path):
+            return ""
+        当前 = os.path.normcase(os.path.normpath(self.配置.get("client_jar") or ""))
+        base = path
+        for _step in range(6):
+            if not base or not os.path.isdir(base):
+                break
+            版本表 = self._版本表(base)
+            if 版本表:
+                要的 = self.配置.get("client_version") or ""
+                选中 = None
+                for 项 in 版本表:
+                    if len(版本表) == 1 or (要的 and 项["id"] == 要的):
+                        选中 = 项
+                if 选中 is None:
+                    选中 = 版本表[0]
+                if 当前 and os.path.normcase(os.path.normpath(选中["jar"])) == 当前:
+                    return ""
+                根 = base if os.path.isdir(os.path.join(base, "versions")) else (
+                    _游戏根(base) or os.path.dirname(base))
+                self.设置客户端jar(选中["jar"])
+                self.设置游戏目录(根)
+                self.配置["client_version"] = 选中["id"]
+                配置.save(self.配置)
+                return 选中["id"]
+            parent = os.path.dirname(base)
+            if parent == base:
+                break
+            base = parent
+        return ""
 
     def 识别目录(self, path):
         """玩家随便选一层目录：自己判断是游戏目录、版本文件夹、模组项目还是数据包。"""
@@ -564,13 +611,15 @@ class Editor:
                     配置.remember_workspace(self.配置, 空间.root if 空间 else 路)
                     已加 += 1
                 配置.save(self.配置)
+                原版 = self._认原版(path)
                 return {"ok": True, "kind": "modpack", "path": path, "mods": 已加,
-                        "state": self.状态()}
+                        "vanilla": 原版, "state": self.状态()}
             空间 = self.添加工作区(path)
             配置.remember_workspace(self.配置, 空间.root if 空间 else path)
             配置.save(self.配置)
+            原版 = self._认原版(path)
             return {"ok": True, "kind": "workspace", "path": 空间.root if 空间 else path,
-                    "state": self.状态()}
+                    "vanilla": 原版, "state": self.状态()}
 
     def _重建来源(self):
         """资源来源跟着工作区与游戏目录重开一次；旧的要 close，否则 jar 句柄会攒着。"""
@@ -649,7 +698,12 @@ class Editor:
     def warnings(self):
         out = []
         if not self.工作区们:
-            out.append("还没选工作区：点右上角「选文件夹」，选中要编辑的数据包目录。")
+            # 原版 jar 有着落时就别拿这句吓人：原版内容照样能看，只是没地方存新配方
+            有原版 = bool(self.来源 is not None and self.来源.原版jar.路径)
+            out.append("原版已经就绪：原版配方和战利品表可以直接看；要改自己的配方，"
+                       "点「＋ 加文件 / jar」再选一个数据包或模组文件夹。"
+                       if 有原版 else
+                       "还没选文件夹：点「＋ 加文件 / jar」，选数据包、模组项目或游戏目录。")
         else:
             empty = [space for space in self.工作区们 if space.文件数 == 0]
             if empty and len(empty) == len(self.工作区们):

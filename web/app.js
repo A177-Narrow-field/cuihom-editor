@@ -1206,6 +1206,21 @@
         }
         $('wsStats').textContent = parts.join(' · ');
         $('wsEmpty').hidden = list.length > 0;
+        // 没工作区也分两种：原版还没认出来（先选目录），或者原版已经就绪（只差存哪儿）
+        var 原版 = info.vanilla_version || '';
+        if (!list.length && 原版) {
+            $('wsEmptyTitle').textContent = '原版已经就绪（' + 原版 + '）';
+            $('wsEmptyText').textContent = '原版配方和战利品表现在就能看：直接去「配方库」「战利品库」翻。';
+            $('wsEmptyHint').textContent = '要改自己的配方，再选一个数据包 / 模组文件夹（也可以把文件夹或 jar 拖进来）；不选也能先浏览。';
+            $('emptyPick').textContent = '选要编辑的文件夹';
+        } else {
+            $('wsEmptyTitle').textContent = '先选一个文件夹';
+            $('wsEmptyText').textContent = '选你要编辑的数据包目录（里面应该有 data/<命名空间>/recipes/）。'
+                + '编辑器只扫这一次，之后点哪条读哪条，不会在后台反复扫盘。';
+            $('wsEmptyHint').textContent = '原版物品的中文名和贴图不用你管：把客户端 jar（或者整个 .minecraft / 整合包文件夹）'
+                + '拖进来，编辑器自己认；认出来会把游戏目录一起记好。';
+            $('emptyPick').textContent = '选工作区文件夹';
+        }
         if (info.warnings && info.warnings.length) {
             $('banner').textContent = info.warnings.join(' · ');
         }
@@ -1244,11 +1259,15 @@
         }
         var 话 = '';
         if (数据.kind === 'game') {
-            话 = '原版用 ' + 数据.version + '，顺手挂上了 ' + (数据.mods || 0) + ' 个模组';
+            话 = '原版用 ' + 数据.version +
+                (数据.mods ? '，顺手挂上了 ' + 数据.mods + ' 个模组' : '，这个版本里没有模组');
         } else if (数据.kind === 'modpack') {
             话 = '这是个整合包目录：挂上了 ' + (数据.mods || 0) + ' 个模组';
         } else if (数据.kind === 'workspace') {
             话 = '工作区加好了：' + (数据.path || '');
+            if (数据.vanilla) {
+                话 += ' · 原版 ' + 数据.vanilla;
+            }
         }
         return Promise.all([loadItems(true), 刷新两个库()]).then(function () {
             renderAll();
