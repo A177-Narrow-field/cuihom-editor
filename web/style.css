@@ -795,8 +795,9 @@ input[type="number"] { width: 64px; }
 /* 开了可视化就把那段说明收起来，左边只留格子 */
 #viewEdit.raw-mode.generic-on .raw-note { display: none; }
 .gb-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.gb-title { color: #cfe0ee; font-weight: 600; }
-.gb-warn { color: var(--warn); font-size: 12px; flex: 1; min-width: 160px; }
+.gb-title { color: #cfe0ee; font-weight: 600; flex: 1; min-width: 140px; }
+/* 警告自己占一整行，别跟标题、按钮挤在一起（挤起来会看着像盖住了） */
+.gb-warn { color: var(--warn); font-size: 12px; flex-basis: 100%; order: 9; }
 .gb-body { display: flex; flex-direction: column; gap: 10px; overflow: auto; }
 .gb-row { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
 .gb-label { color: var(--dim); font-size: 12px; width: 96px; flex: none; padding-bottom: 8px; }

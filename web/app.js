@@ -759,6 +759,8 @@
         $('genericBody').innerHTML = html;
         $('genericHead').textContent = '按 json 猜着改 · ' +
             ((state.raw.json && state.raw.json.type) || '?');
+        // 只有 json 里真有 ingredients 列表才给「加一格」：加别的地方纯属瞎猜
+        $('genericAdd').hidden = !Array.isArray(state.raw.json && state.raw.json.ingredients);
         $('genericBox').hidden = false;
         $('viewEdit').classList.add('generic-on');
     }
@@ -4403,6 +4405,7 @@
             画泛用();
             $('banner').textContent = '关掉了可视化，还是按 json 原样编辑';
         });
+        $('genericAdd').addEventListener('click', 泛用加格);
         $('gMenuCopy').addEventListener('click', function () {
             var 号 = Number($('gMenu').getAttribute('data-gslot'));
             关泛用菜单();
