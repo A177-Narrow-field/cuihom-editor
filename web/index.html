@@ -105,9 +105,20 @@
                 </div>
             </div>
             <div id="rawNote" class="raw-note">
-                <div class="rn-title">这是模组自己的配方</div>
+                <div class="rn-title" id="rawTitle">这是模组自己的配方</div>
                 <div class="rn-body">编辑器只认得原版那几种台子，这个格式没见过，所以左边没有格子。<br>
-                    直接改右边的 json，保存时原样存回去。</div>
+                    直接改右边的 json，保存时原样存回去。<br>
+                    <button id="genericStart" class="mini">试试可视化改（只换物品）</button>
+                    <span class="hint" id="genericCannot" hidden></span></div>
+            </div>
+            <div id="genericBox" class="generic-box" hidden>
+                <div class="gb-head">
+                    <span class="gb-title" id="genericHead">按 json 猜着改 · 只换物品</span>
+                    <span class="gb-warn" id="genericWarn">格子数是照原文件来的，不会变；这个格式游戏认不认不敢保证，改完先「另存为」一份试试</span>
+                    <button id="genericOff" class="mini">关掉</button>
+                </div>
+                <div id="genericBody" class="gb-body"></div>
+                <div class="hint" id="genericTip">点一格选中，再点右边的物品就换过去；标签格（#开头）不换。</div>
             </div>
         </div>
 
@@ -196,8 +207,9 @@
                 <li>修理台目标：右边选好物品、点那一大块「目标 · 要修的东西」（点框里的图标也行）就放进去，Shift 点大框 = 整个清掉；要加“其中任意一种”就右键 →「候选…」，在候选小窗里加。点框里某个物品就是单独选中它，Shift 点它只删它一个</li>
                 <li>战利品表：点中一条掉落，它下面就铺开条件和 nbt（随机概率、被炸后还在、玩家击杀、精准采集……），池子也能挂条件；没点中的条目只用「条件 1 / 附加 2」小标提醒。「其中一种」是按顺序取第一个条件满足的，不是随机挑</li>
                 <li>战利品表：每条左边的类型能改成「其中一种 / 全都给 / 按顺序给」，里面用「＋加一条」加子条目；组里那几行也能点、能拖、能右键</li>
-                <li>顶上「JSON」按钮开 / 关右边「生成的 json」整栏（开着时按钮是亮的）；点「编写」进改动，改完点「应用」按这段 json 重画界面（写错了会提示，不会动你正在改的内容）；「另存为」是弹框自己挑存到哪儿，跟工作区里那份没关系</li>
-                <li>配方库 / 战利品库的预览下面也有「编写」和「另存为」：编写 = 就在这块改 json（不跳去编辑页），改完点「应用」按它重画上面的预览，「另存为」存成你自己挑的 json；想照这条新建一份再点「载入编辑器」</li>
+                <li>顶上「JSON」按钮开 / 关右边「生成的 json」整栏（开着时按钮是亮的）；点「编写」进改动，改完点「确认」按这段 json 重画界面（写错了会提示，不会动你正在改的内容）；「另存为」是弹框自己挑存到哪儿，跟工作区里那份没关系</li>
+                <li>配方库 / 战利品库的预览下面也有「编写」和「另存为」：编写 = 就在这块改 json（不跳去编辑页），改完点「确认」按它重画上面的预览，「另存为」存成你自己挑的 json；想照这条新建一份再点「载入编辑器」</li>
+                <li>模组自己的配方（左边写着"这是模组自己的配方"）还有个「试试可视化改」：按 json 里的 ingredients / result 猜几格，<b>只换物品、不加格也不删格</b>，格子数跟原文件一模一样；猜的界面不保证游戏认，所以要先点确认才开——改完先「另存为」试一份，别直接盖原文件</li>
                 <li>换类型（原版有形状 / 无形状 / 熔炉 / 锻造 / 工匠台 / 修理台）不会把上一份的物品和形状带过去：换过去就是一张干净的，重新放</li>
                 <li>Shift 点格子/产物/材料行/某条掉落 = 直接清掉那一个，不用先选中；战利品表里 Shift 点某条掉落只清掉它的物品，这一条还留着</li>
                 <li>中心格勾“继承到产物”，产物会带上中心物品的 nbt</li>
@@ -238,8 +250,8 @@
             <div class="jsonHead">
                 <span class="jsonTitle">生成的 json</span>
                 <span style="flex:1"></span>
-                <button id="jsonEdit" class="mini" title="直接改这段 json；改完点「应用」按它重画界面">编写</button>
-                <button id="jsonApply" class="mini primary" hidden title="按这段 json 重画界面（写错了只提示，不动你正在改的内容）">应用</button>
+                <button id="jsonEdit" class="mini" title="直接改这段 json；改完点「确认」按它重画界面">编写</button>
+                <button id="jsonApply" class="mini primary" hidden title="按这段 json 重画界面（写错了只提示，不动你正在改的内容）">确认</button>
                 <button id="jsonCancel" class="mini" hidden title="不改了，退回只读">取消</button>
                 <button id="jsonSaveAs" class="mini" title="弹「另存为」框，自己挑存到哪儿">另存为</button>
                 <button id="copy" class="mini" title="把整段 json 复制到剪贴板">复制</button>
@@ -276,7 +288,7 @@
             <div class="actions" style="margin-top:8px">
                 <button id="loadRecipe" disabled>载入编辑器</button>
                 <button id="recipeEdit" disabled title="就在这儿改这条的 json，不用跳走">编写</button>
-                <button id="recipeApply" class="primary" hidden title="按你改的 json 重画上面的预览">应用</button>
+                <button id="recipeApply" class="primary" hidden title="按你改的 json 重画上面的预览">确认</button>
                 <button id="recipeCancelEdit" hidden title="不改了，恢复原样">取消</button>
                 <button id="recipeSaveAs" disabled title="弹「另存为」框，自己挑存到哪儿">另存为</button>
                 <button id="copyRecipe" disabled>复制这条 json</button>
@@ -321,7 +333,7 @@
             <div class="actions" style="margin-top:8px">
                 <button id="loadLoot" disabled>载入编辑器</button>
                 <button id="lootEdit" disabled title="就在这儿改这张表的 json，不用跳走">编写</button>
-                <button id="lootApply" class="primary" hidden title="按你改的 json 重画上面的预览">应用</button>
+                <button id="lootApply" class="primary" hidden title="按你改的 json 重画上面的预览">确认</button>
                 <button id="lootCancelEdit" hidden title="不改了，恢复原样">取消</button>
                 <button id="lootSaveAs" disabled title="弹「另存为」框，自己挑存到哪儿">另存为</button>
                 <button id="copyLoot" disabled>复制这张 json</button>
@@ -463,6 +475,17 @@
         <div id="verList" class="ver-list"></div>
         <div class="actions">
             <button id="verCancel">取消</button>
+        </div>
+    </div>
+</div>
+
+<div id="askModal" class="modal" hidden>
+    <div class="panel modal-panel">
+        <h2 id="askTitle">确认一下</h2>
+        <p id="askText"></p>
+        <div class="actions">
+            <button id="askOk" class="primary">确定</button>
+            <button id="askCancel">取消</button>
         </div>
     </div>
 </div>

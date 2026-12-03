@@ -1011,6 +1011,99 @@
         return next;
     }
 
+    // ==================== 泛用（不认识的模组配方）====================
+    // 只认"材料 + 产物"这两块最常见的写法：别的字段一律原样留着，只换物品 id。
+    // 不猜形状、不加格、不删格 —— 格子数就是原文件里的条数，改完结构还是原样。
+    // 认不出来（或者条目是 1.21 的 [[...]] 多选一写法）就给 null / 不可换，宁可不改。
+
+    function 泛用单格(值, 路) {
+        if (typeof 值 === 'string') {
+            return { 路: 路, 类型: '文本', id: 值, 数量: 0, 可换: true };
+        }
+        if (!值 || typeof 值 !== 'object' || Array.isArray(值)) {
+            return null;
+        }
+        if (typeof 值.item === 'string') {
+            return { 路: 路, 类型: '物品', id: 值.item, 数量: 值.count || 0, 可换: true };
+        }
+        if (typeof 值.tag === 'string') {
+            return { 路: 路, 类型: '标签', id: 值.tag, 数量: 值.count || 0, 可换: false };
+        }
+        // 有的模组写 {"id": "..."} 当物品；带 type 的是别的意思，不动
+        if (typeof 值.id === 'string' && !值.type) {
+            return { 路: 路, 类型: '物品', id: 值.id, 数量: 值.count || 0, 可换: true };
+        }
+        return null;
+    }
+
+    function 泛用猜(json) {
+        var 结果 = { 材料: [], 产物: null, 有东西: false };
+        if (!json || typeof json !== 'object') {
+            return 结果;
+        }
+        if (Array.isArray(json.ingredients)) {
+            json.ingredients.forEach(function (entry, i) {
+                var 格 = 泛用单格(entry, ['ingredients', i]);
+                // 认不出也占一格（标成不可换），格子数必须跟原文件一样
+                结果.材料.push(格 || { 路: ['ingredients', i], 类型: '看不懂', id: '', 数量: 0, 可换: false });
+            });
+        } else if (json.ingredient !== undefined) {
+            var 单 = 泛用单格(json.ingredient, ['ingredient']);
+            结果.材料.push(单 || { 路: ['ingredient'], 类型: '看不懂', id: '', 数量: 0, 可换: false });
+        }
+        var 产物键 = '';
+        if (json.result !== undefined) {
+            产物键 = 'result';
+        } else if (json.output !== undefined) {
+            产物键 = 'output';
+        }
+        if (产物键) {
+            结果.产物 = 泛用单格(json[产物键], [产物键]) ||
+                { 路: [产物键], 类型: '看不懂', id: '', 数量: 0, 可换: false };
+        }
+        结果.有东西 = 结果.材料.length > 0 || !!结果.产物;
+        return 结果;
+    }
+
+    // 把某个格子换成 id；标签格 / 看不懂的格子不换，返回给界面提示用
+    function 泛用写(json, 路, id) {
+        if (!json || typeof json !== 'object' || !Array.isArray(路)) {
+            return false;
+        }
+        var 目标;
+        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
+            目标 = json.ingredients[路[1]];
+        } else if (路.length === 1) {
+            目标 = json[路[0]];
+        }
+        if (目标 === undefined) {
+            return false;
+        }
+        if (typeof 目标 === 'string') {
+            if (路[0] === 'ingredients') {
+                json.ingredients[路[1]] = id;
+            } else {
+                json[路[0]] = id;
+            }
+            return true;
+        }
+        if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
+            return false;
+        }
+        if (typeof 目标.item === 'string') {
+            目标.item = id;
+            return true;
+        }
+        if (typeof 目标.tag === 'string') {
+            return false;
+        }
+        if (typeof 目标.id === 'string') {
+            目标.id = id;
+            return true;
+        }
+        return false;
+    }
+
     var api = {
         MODES: MODES,
         SMITHING_LABELS: SMITHING_LABELS,
@@ -1032,7 +1125,9 @@
         fileNameFor: fileNameFor,
         ingredientIds: ingredientIds,
         拆物品: 拆物品,
-        拼物品: 拼物品
+        拼物品: 拼物品,
+        泛用猜: 泛用猜,
+        泛用写: 泛用写
     };
 
     root.RecipeCore = api;

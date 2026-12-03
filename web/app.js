@@ -681,6 +681,109 @@
         return { json: 原.json || {}, warnings: [] };
     }
 
+    // ==================== 泛用可视化（模组自己的配方）====================
+    // 只在原样模式用：按 json 里的材料 / 产物猜几格，只换物品，格子数照原文件。
+    // 默认关着 —— 猜出来的界面不保证游戏认，要让玩家自己点确认才开。
+
+    var 泛用 = { 开: false, 模型: null, 选中: -1 };
+
+    function 泛用重置() {
+        泛用.开 = false;
+        泛用.模型 = null;
+        泛用.选中 = -1;
+        $('genericBox').hidden = true;
+        $('viewEdit').classList.remove('generic-on');
+    }
+
+    // 左边说明里那颗「试试可视化改」：json 里没有材料 / 产物就藏起来，别让玩家白点
+    function 刷新泛用入口() {
+        var 猜 = state.raw ? core.泛用猜(state.raw.json) : { 有东西: false };
+        $('genericStart').hidden = !猜.有东西;
+        $('genericCannot').hidden = 猜.有东西;
+        if (!猜.有东西) {
+            $('genericCannot').textContent = '这段 json 里没有 ingredients / result 这类字段，猜不出格子。';
+        }
+        return 猜;
+    }
+
+    // 材料格 + 产物格排成一串，下标就是格子号（界面和点选都用这个）
+    function 泛用格们() {
+        if (!泛用.模型) {
+            return [];
+        }
+        var 们 = 泛用.模型.材料.slice();
+        if (泛用.模型.产物) {
+            们.push(泛用.模型.产物);
+        }
+        return 们;
+    }
+
+    function 泛用格子html(项, 号) {
+        var 选中 = 泛用.选中 === 号 ? ' sel' : '';
+        var 芯;
+        var 说明 = 项.id ? 项.id.split(':').pop() : '原样';
+        if (项.类型 === '标签') {
+            芯 = '<div class="slot' + 选中 + '" title="标签：' + esc(项.id) +
+                '（换物品会改变结构，所以这格不给换）"><span class="tagcell">#</span></div>';
+            说明 = 项.id;
+        } else if (项.类型 === '看不懂' || !项.id) {
+            芯 = '<div class="slot' + 选中 + '" title="这一格看不懂，原样留着">?</div>';
+        } else {
+            芯 = slotNode({ items: [项.id], count: 项.数量 || 1 }, { selected: 泛用.选中 === 号 });
+        }
+        return '<div class="gb-cell" data-gslot="' + 号 + '">' + 芯 +
+            '<span class="cap">' + esc(说明) + '</span></div>';
+    }
+
+    function 画泛用() {
+        if (!泛用.开 || !state.raw) {
+            $('genericBox').hidden = true;
+            $('viewEdit').classList.remove('generic-on');
+            return;
+        }
+        var 模 = 泛用.模型;
+        var html = '';
+        if (模.材料.length) {
+            html += '<div class="gb-row"><span class="gb-label">材料（' + 模.材料.length +
+                ' 格）</span>';
+            for (var i = 0; i < 模.材料.length; i++) {
+                html += 泛用格子html(模.材料[i], i);
+            }
+            html += '</div>';
+        }
+        if (模.产物) {
+            html += '<div class="gb-row"><span class="gb-label">产物</span>' +
+                泛用格子html(模.产物, 模.材料.length) + '</div>';
+        }
+        $('genericBody').innerHTML = html;
+        $('genericHead').textContent = '按 json 猜着改 · ' +
+            ((state.raw.json && state.raw.json.type) || '?');
+        $('genericBox').hidden = false;
+        $('viewEdit').classList.add('generic-on');
+    }
+
+    // 右边物品列表点一件：换成选中的那一格（结构一个字节都不动）
+    function 泛用放物品(id) {
+        var 项 = 泛用格们()[泛用.选中];
+        if (!项) {
+            $('banner').textContent = '先点左边一个格子，再点右边的物品';
+            return;
+        }
+        if (!项.可换) {
+            $('banner').textContent = '这一格换不了（' + (项.类型 === '标签' ? '标签' : '看不懂') +
+                '）：换物品等于改结构，容易让游戏认不出来';
+            return;
+        }
+        if (!core.泛用写(state.raw.json, 项.路, id)) {
+            $('banner').textContent = '这一格写不进去，还是直接改右边 json 吧';
+            return;
+        }
+        泛用.模型 = core.泛用猜(state.raw.json);
+        updateJson();
+        画泛用();
+        $('banner').textContent = '换成了 ' + displayName(id) + '（记得「保存」或「另存为」）';
+    }
+
     function updateJson() {
         if (state.raw) {
             return 原样json();
@@ -1069,7 +1172,16 @@
         }
         if (state.raw) {
             state.raw.json = 对象;
+            if (泛用.开) {
+                // 可视化开着的时候换了整段 json：格子按新的重画，选中的号可能已经越界
+                泛用.模型 = core.泛用猜(对象);
+                if (泛用.选中 >= 泛用格们().length) {
+                    泛用.选中 = -1;
+                }
+            }
             renderAll();
+            刷新泛用入口();
+            画泛用();
             切json编辑(false);
             $('banner').textContent = '原样 json 换上了（记得点保存）';
             return;
@@ -1480,6 +1592,28 @@
                 $('banner').textContent = 话;
             }
         });
+    }
+
+    // 通用的"问一句"弹窗（返回 Promise<boolean>）：可视化改要玩家先点确认才开
+    var 问的回调 = null;
+
+    function 问一下(标题, 正文, 确定文字) {
+        $('askTitle').textContent = 标题;
+        $('askText').textContent = 正文;
+        $('askOk').textContent = 确定文字 || '确定';
+        $('askModal').hidden = false;
+        return new Promise(function (满足) {
+            问的回调 = 满足;
+        });
+    }
+
+    function 关问(值) {
+        $('askModal').hidden = true;
+        var 回调 = 问的回调;
+        问的回调 = null;
+        if (回调) {
+            回调(!!值);
+        }
     }
 
     // 目录里有好几个游戏版本：让玩家挑一个再打开
@@ -3288,6 +3422,7 @@
         }
         // 从「原样 json」切回表单：那条自定义配方就不要了
         state.raw = null;
+        泛用重置();
         $('viewEdit').classList.remove('raw-mode');
         // 换类型时把连放 / 候选 / 手上那件一起收掉：换过去以后格子根本对不上，
         // 还举着刷子的话一不小心就填错地方，不如清干净重新来
@@ -3779,6 +3914,11 @@
                 return;
             }
             var id = row.getAttribute('data-id');
+            // 泛用可视化开着：点物品 = 换到左边选中的那一格，不进格子 / 连放那套
+            if (泛用.开 && state.raw) {
+                泛用放物品(id);
+                return;
+            }
             // 点物品列表不改方向键管的那一块：方向键一直管左边（点完物品接着用键盘挪格子）
             if (event.shiftKey) {
                 快速放入(id);
@@ -4087,6 +4227,57 @@
         $('copy').addEventListener('click', function () {
             copyText(状态json.在编 ? $('jsonEditBox').value : $('jsonOut').textContent);
             $('banner').textContent = 'json 已复制';
+        });
+        // 泛用可视化：要玩家先点确认才开（猜的界面不保证游戏认）
+        $('genericStart').addEventListener('click', function () {
+            if (!state.raw) {
+                return;
+            }
+            if (!刷新泛用入口().有东西) {
+                return;
+            }
+            问一下('试试可视化改？',
+                '这个配方格式编辑器不认得，格子是按 json 里的材料 / 产物猜出来的：\n' +
+                '· 只换物品：不加格、不删格，结构跟原文件一模一样\n' +
+                '· 别的字段（类型、分类、模组自己的参数）原样保留\n' +
+                '· 猜的界面不保证游戏认：改完先「另存为」存一份试试，别直接盖原文件',
+                '懂了，开吧').then(function (行) {
+                if (!行 || !state.raw) {
+                    return;
+                }
+                泛用.开 = true;
+                泛用.模型 = core.泛用猜(state.raw.json);
+                泛用.选中 = -1;
+                画泛用();
+                $('banner').textContent = '可视化改开着：点一格，再点右边物品换过去';
+            });
+        });
+        $('genericOff').addEventListener('click', function () {
+            泛用重置();
+            画泛用();
+            $('banner').textContent = '关掉了可视化，还是按 json 原样编辑';
+        });
+        $('genericBody').addEventListener('click', function (event) {
+            var 格 = event.target.closest('[data-gslot]');
+            if (!格) {
+                return;
+            }
+            泛用.选中 = Number(格.getAttribute('data-gslot'));
+            var 项 = 泛用格们()[泛用.选中];
+            if (项 && !项.可换) {
+                $('banner').textContent = 项.类型 === '标签'
+                    ? '这是标签格（' + 项.id + '），换成物品会改变结构，不给换'
+                    : '这一格看不懂，原样留着';
+            } else if (项) {
+                $('banner').textContent = '选中第 ' + (泛用.选中 + 1) + ' 格：点右边物品就换过去';
+            }
+            画泛用();
+        });
+        $('askOk').addEventListener('click', function () {
+            关问(true);
+        });
+        $('askCancel').addEventListener('click', function () {
+            关问(false);
         });
         $('loadRecipe').addEventListener('click', function () {
             if (!state.browse.json) {
@@ -4717,6 +4908,7 @@
                 切json编辑(false);
             }
             state.raw = null;
+            泛用重置();
             $('viewEdit').classList.remove('raw-mode');
             state.选中项 = null;
             进度.覆盖 = false;
@@ -7498,6 +7690,7 @@
             return;
         }
         state.raw = null;
+        泛用重置();
         if (状态json.在编) {
             切json编辑(false);
         }
@@ -7529,6 +7722,7 @@
 
     // 不认识的配方类型（切石、别的模组自定义）：不进表单，右边直接给 json，原样读写
     function 载入原样(json, id, rel, src, root) {
+        泛用重置();
         state.raw = {
             json: JSON.parse(JSON.stringify(json || {})),
             id: id || '',
@@ -7549,6 +7743,9 @@
         state.nameAuto = false;
         renderAll();
         切json编辑(true);
+        // 左边那段说明写上真实的类型名，猜不猜得出可视化也在这里说清楚
+        $('rawTitle').textContent = '这是模组自己的配方：' + ((json && json.type) || '?');
+        刷新泛用入口();
         $('viewEdit').hidden = false;
         $('viewBrowse').hidden = true;
         $('viewLoot').hidden = true;
