@@ -148,6 +148,17 @@ function bindEvents() {
             删候选(i);
             return;
         }
+        if (sel.kind === 'g') {
+            泛用.选中 = sel.index;
+            泛用.子选 = i;
+            画泛用();
+            renderCand();
+            var 那件 = 泛用格们()[sel.index].子[i];
+            $('banner').textContent = '选中这一种：' +
+                (那件.类型 === '标签' ? '标签 #' + 那件.id : 那件.id) +
+                '（点右边物品换掉它，× 删掉）';
+            return;
+        }
         if (event.target.closest('.cand-nbt')) {
             state.选中项 = { kind: sel.kind, index: sel.index, alt: i };
             Array.prototype.forEach.call(
@@ -174,6 +185,12 @@ function bindEvents() {
         }
         var id = state.选品;
         state.选品 = null;
+        if (sel.kind === 'g') {
+            泛用加选中(sel.index, id);
+            renderPicker();
+            renderTools();
+            return;
+        }
         state.data.sel = { kind: sel.kind, index: sel.index };
         assign(id, true);
         renderPicker();
@@ -413,6 +430,11 @@ function bindEvents() {
         }
         var id = row.getAttribute('data-id');
         if (泛用.开 && state.raw) {
+            // 多选格的候选窗开着：点物品 = 往这一组再加一种（跟正常候选一样）
+            if (state.cand && state.cand.kind === 'g') {
+                泛用加选中(state.cand.index, id);
+                return;
+            }
             if (event.shiftKey) {
                 泛用快速放入(id);
             } else {
@@ -764,6 +786,11 @@ function bindEvents() {
         var 号 = Number($('gMenu').getAttribute('data-gslot'));
         关泛用菜单();
         泛用加一种(号);
+    });
+    $('gMenuCand').addEventListener('click', function () {
+        var 号 = Number($('gMenu').getAttribute('data-gslot'));
+        关泛用菜单();
+        开候选('g', 号);
     });
     $('gMenuAir').addEventListener('click', function () {
         var 号 = Number($('gMenu').getAttribute('data-gslot'));

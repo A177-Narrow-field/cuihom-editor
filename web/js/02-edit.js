@@ -298,13 +298,20 @@ function 开候选(kind, index, x, y) {
         return;
     }
     state.cand = { kind: kind, index: 号 };
-    state.data.sel = { kind: kind, index: 号 };
-    state.选中项 = null;
-    renderAll();
+    var 框 = null;
+    if (kind === 'g') {
+        泛用.选中 = 号;
+        画泛用();
+        框 = 泛用格框(号);
+    } else {
+        state.data.sel = { kind: kind, index: 号 };
+        state.选中项 = null;
+        renderAll();
+    }
     var pop = $('candPop');
     pop.hidden = false;
     if (typeof x !== 'number' || typeof y !== 'number') {
-        var 框 = 找位置框(kind, 号);
+        框 = 框 || 找位置框(kind, 号);
         x = 框 ? 框.right + 10 : 320;
         y = 框 ? 框.top + 6 : 200;
     }
@@ -324,6 +331,26 @@ function renderCand() {
     var sel = 候选目标();
     $('candPop').hidden = !sel;
     if (!sel) {
+        return;
+    }
+    if (sel.kind === 'g') {
+        var 格 = 泛用格们()[sel.index];
+        var 子们 = 格 && 格.子 ? 格.子 : [];
+        $('candWhere').textContent = '第 ' + (sel.index + 1) + ' 格 · 任意 ' +
+            子们.length + ' 种';
+        $('candHint').textContent = '点一行 = 选中它（再点右边物品就换掉这一种）；× 单独删；' +
+            '这窗开着时点右边物品 = 再加一种';
+        $('candList').innerHTML = 子们.map(function (子, i) {
+            var id = 子.类型 === '标签' ? '#' + 子.id : 子.id;
+            var 图 = iconUrl(lookup(id));
+            var 中 = 泛用.选中 === sel.index && 泛用.子选 === i;
+            return '<div class="cand-row' + (中 ? ' sel' : '') + '" data-alt="' + i +
+                '" title="' + esc(id) + '">' +
+                (id.charAt(0) === '#' ? '<span class="tagmark">#</span>' : '') +
+                (图 ? '<img src="' + esc(图) + '" alt="">' : '') +
+                '<span class="nm">' + esc(displayName(id)) + '</span>' +
+                '<button class="cand-del" data-del="' + i + '" title="只删这一种">×</button></div>';
+        }).join('') || '<div class="cand-empty">这一组空了</div>';
         return;
     }
     var cell = cellAt(sel.kind, sel.index);
@@ -352,6 +379,28 @@ function renderCand() {
 function 删候选(i) {
     var sel = 候选目标();
     if (!sel) {
+        return;
+    }
+    if (sel.kind === 'g') {
+        var 格 = 泛用格们()[sel.index];
+        var 子 = 格 && 格.子 ? 格.子[i] : null;
+        if (!子) {
+            return;
+        }
+        if (!格.子 || 格.子.length <= 1) {
+            $('banner').textContent = '这一组只剩一种了：再删就成单件，想换就点右边物品';
+            return;
+        }
+        if (!core.泛用删(state.raw.json, 子.路)) {
+            $('banner').textContent = '这一种删不掉';
+            return;
+        }
+        泛用.子选 = -1;
+        泛用.模型 = core.泛用猜(state.raw.json);
+        updateJson();
+        画泛用();
+        renderCand();
+        $('banner').textContent = '已删掉这一种：结构变了，记得另存为试一份';
         return;
     }
     var cell = cellAt(sel.kind, sel.index);
@@ -401,6 +450,7 @@ function 泛用重置() {
     泛用.子选 = -1;
     $('genericBox').hidden = true;
     $('viewEdit').classList.remove('generic-on');
+    关候选();
 }
 function 刷新泛用入口() {
     var 猜 = state.raw ? core.泛用猜(state.raw.json) : { 有东西: false };
@@ -520,6 +570,7 @@ function 画泛用() {
     $('genericAdd').hidden = !Array.isArray(state.raw.json && state.raw.json.ingredients);
     $('genericBox').hidden = false;
     $('viewEdit').classList.add('generic-on');
+    renderCand();
 }
 function 泛用快速放入(id) {
     var 材料 = (泛用.模型 && 泛用.模型.材料) || [];
@@ -653,6 +704,34 @@ function 泛用删子(号, k) {
             画泛用();
             $('banner').textContent = '删掉了一种：结构变了，记得另存为试一份';
         });
+}
+function 泛用格框(号) {
+    var 格 = document.querySelector('#genericBody [data-gslot="' + 号 + '"]');
+    return 格 ? 格.getBoundingClientRect() : null;
+}
+function 泛用加选中(号, id) {
+    var 项 = 泛用格们()[号];
+    if (!项 || 项.类型 !== '多选' || !id) {
+        return false;
+    }
+    var k = core.泛用加选(state.raw.json, 项.路);
+    if (k < 0) {
+        return false;
+    }
+    var 是标签 = String(id).charAt(0) === '#';
+    var 写进 = core.泛用强写(state.raw.json, 项.路.concat([k]),
+        是标签 ? '标签' : '物品', 是标签 ? id.slice(1) : id);
+    if (!写进) {
+        return false;
+    }
+    泛用.选中 = 号;
+    泛用.子选 = k;
+    泛用.模型 = core.泛用猜(state.raw.json);
+    updateJson();
+    画泛用();
+    renderCand();
+    $('banner').textContent = '加了一种：' + displayName(id);
+    return true;
 }
 function 泛用加一种(号) {
     var 项 = 泛用格们()[号];
@@ -855,8 +934,10 @@ function 开泛用菜单(event, 号) {
     $('gMenuAir').hidden = 项.类型 === '看不懂' || 项.id === 'minecraft:air';
     $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
     $('gMenuSub').hidden = 项.类型 !== '多选';
+    $('gMenuCand').hidden = 项.类型 !== '多选';
     $('gMenuDel').hidden = !项.可删;
-    $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden && $('gMenuSub').hidden;
+    $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden &&
+        $('gMenuSub').hidden;
     $('gMenu').hidden = false;
     摆菜单($('gMenu'), event.clientX, event.clientY);
 }
