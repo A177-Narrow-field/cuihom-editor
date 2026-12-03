@@ -1343,16 +1343,19 @@ def _文件名(文本):
     文本 = "".join("_" if ch in 禁 else ch for ch in str(文本 or ""))
     return 文本.strip(" .")
 def _界面时间():
-    """界面文件（web/app.js）的修改时间，原样显示给玩家。
-
-    作用只有一个：改了界面之后能一眼看出自己跑的是不是新那份（装好的 exe 里
-    是打包时的文件，时间是打包那一刻）。读不到就不给，别为这个报错。
-    """
-    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "app.js")
+    """界面文件里最新那个的修改时间，显示在「怎么用」里对版本。"""
+    base = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web")
+    候选 = [os.path.join(base, "index.html")]
+    夹 = os.path.join(base, "js")
     try:
-        return time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(path)))
+        候选 += [os.path.join(夹, 名) for 名 in os.listdir(夹) if 名.endswith(".js")]
     except OSError:
+        pass
+    try:
+        最新 = max(os.path.getmtime(path) for path in 候选)
+    except (OSError, ValueError):
         return ""
+    return time.strftime("%m-%d %H:%M", time.localtime(最新))
 def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):
     """在子进程里弹原生对话框，父进程只读结果。
 
@@ -1477,9 +1480,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_file(os.path.join(WEB, "index.html"), "text/html; charset=utf-8",
                                       {"Set-Cookie": "%s=%s; Path=/; SameSite=Strict"
                                                      % (COOKIE_NAME, TOKEN)})
-            if route == "/app.js":
-                return self.send_file(os.path.join(WEB, "app.js"),
-                                      "text/javascript; charset=utf-8")
+            if route.startswith("/js/"):
+                name = os.path.basename(route)
+                path = os.path.join(WEB, "js", name)
+                if not name.endswith(".js") or not os.path.isfile(path):
+                    return self.send_json({"error": "没有这个文件"}, 404)
+                return self.send_file(path, "text/javascript; charset=utf-8")
             if route == "/recipe.js":
                 return self.send_file(os.path.join(WEB, "recipe.js"),
                                       "text/javascript; charset=utf-8")

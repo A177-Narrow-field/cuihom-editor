@@ -1,0 +1,1684 @@
+'use strict';
+function bindEvents() {
+    $('mode').addEventListener('change', function () {
+        changeMode(this.value);
+    });
+    $('name').addEventListener('input', function () {
+        state.nameAuto = false;
+        if (state.raw) {
+            state.raw.name = this.value.trim();
+            updateJson();
+            return;
+        }
+        if (isLootMode()) {
+            lootEdit.name = this.value.trim();
+            $('lootWhere').textContent = '存到 ' + 战利品位置();
+            updateJson();
+            return;
+        }
+        state.data.name = this.value.trim();
+        updateJson();
+    });
+    $('formulaOn').addEventListener('change', function () {
+        state.data.formulaOn = this.checked;
+        if (this.checked && !(state.data.formula || '').trim()) {
+            var seed = (state.data.name || 'recipe').replace(/[^a-z0-9_./-]/g, '_');
+            state.data.formula = 'cuihom:' + seed;
+        }
+        renderAll();
+        if (this.checked) {
+            $('formula').focus();
+            $('formula').select();
+        }
+    });
+    $('formula').addEventListener('input', function () {
+        state.data.formula = this.value.trim();
+        updateJson();
+    });
+    $('inherit').addEventListener('change', function () {
+        state.data.center.inherit = this.checked;
+        updateJson();
+    });
+    $('consume').addEventListener('change', function () {
+        state.data.center.consume = this.checked;
+        updateJson();
+    });
+    $('centerCount').addEventListener('input', function () {
+        state.data.center.count = Math.max(1, Math.min(64, parseInt(this.value, 10) || 1));
+        updateJson();
+    });
+    $('viewEdit').addEventListener('click', function (event) {
+        var 命中 = 点击命中(event.target);
+        if (!命中) {
+            return;
+        }
+        var kind = 命中.kind;
+        var index = 命中.index;
+        焦点.区 = '格子';
+        var 小框 = event.target.closest('.strip i[data-alt]');
+        if (小框 && 小框.getAttribute('data-alt') !== 'add') {
+            var 号 = parseInt(小框.getAttribute('data-alt'), 10);
+            var 格 = cellAt(kind, index);
+            if (要删点击(event)) {
+                if (格 && 格.items && 格.items[号]) {
+                    var 删掉的 = 格.items[号];
+                    格.items.splice(号, 1);
+                    if (!格.items.length) {
+                        clearTarget(kind, index);
+                    }
+                    state.选中项 = null;
+                    renderAll();
+                    updateJson();
+                    $('banner').textContent = '已删除：' + displayName(删掉的);
+                }
+                return;
+            }
+            var 选中 = 选物品项(kind, index, 号);
+            if (选中) {
+                $('banner').textContent = '选中：' + displayName(选中);
+            }
+            return;
+        }
+        if (放置选品(kind, index, event)) {
+            return;
+        }
+        if (要删点击(event)) {
+            if (cellFilled(kind, index)) {
+                clearTarget(kind, index);
+                renderAll();
+                $('banner').textContent = kind === 'shapeless'
+                    ? '已删掉这一份材料' : '已清空：' + 位置名(kind, index);
+            } else {
+                selectTarget(kind, index);
+            }
+            return;
+        }
+        selectTarget(kind, index);
+    });
+    $('viewEdit').addEventListener('wheel', function (event) {
+        var 命中 = 点击命中(event.target);
+        if (!命中) {
+            return;
+        }
+        if (调数量(命中.kind, 命中.index,
+            event.deltaY < 0 ? 1 : -1, event.shiftKey ? 10 : 1)) {
+            event.preventDefault();
+        }
+    }, { passive: false });
+    $('outputExtra').addEventListener('input', function (event) {
+        var sel = state.data.sel;
+        var out = sel.kind === 'out' ? state.data.outputs[sel.index] : null;
+        if (!out) {
+            return;
+        }
+        if (event.target.id === 'outCount') {
+            out.count = Math.max(1, Math.min(64, parseInt(event.target.value, 10) || 1));
+            renderOutputs();
+            updateJson();
+        } else if (event.target.id === 'outNbt') {
+            out.nbt = event.target.value;
+            updateJson();
+        }
+    });
+    $('advSave').addEventListener('click', function (event) {
+        保存进度(!event.shiftKey);
+    });
+    $('advJsonToggle').addEventListener('change', function () {
+        进度.显json = this.checked;
+        renderAdv(core.build(state.data).json);
+    });
+    $('candList').addEventListener('pointerdown', function (event) {
+        var 叉 = event.target.closest('[data-del]');
+        if (!叉) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        删候选(parseInt(叉.getAttribute('data-del'), 10));
+    });
+    $('candList').addEventListener('click', function (event) {
+        var row = event.target.closest('.cand-row');
+        var sel = 候选目标();
+        if (!row || !sel || !document.contains(row)) {
+            return;
+        }
+        焦点.区 = '候选';
+        var i = parseInt(row.getAttribute('data-alt'), 10);
+        if (要删点击(event) || event.target.closest('[data-del]')) {
+            删候选(i);
+            return;
+        }
+        if (event.target.closest('.cand-nbt')) {
+            state.选中项 = { kind: sel.kind, index: sel.index, alt: i };
+            Array.prototype.forEach.call(
+                $('candList').querySelectorAll('.cand-row'), function (行) {
+                    行.classList.toggle('sel', 行 === row);
+                });
+            标记选中项();
+            return;
+        }
+        选物品项(sel.kind, sel.index, i);
+        var cell = cellAt(sel.kind, sel.index);
+        if (cell && cell.items) {
+            $('banner').textContent = '选中候选：' + displayName(cell.items[i]);
+        }
+    });
+    $('candAdd').addEventListener('click', function () {
+        var sel = 候选目标();
+        if (!sel) {
+            return;
+        }
+        if (!state.选品) {
+            $('banner').textContent = '先在右边点一件物品，或者直接拖到这块里';
+            return;
+        }
+        var id = state.选品;
+        state.选品 = null;
+        state.data.sel = { kind: sel.kind, index: sel.index };
+        assign(id, true);
+        renderPicker();
+        renderTools();
+        $('banner').textContent = '已加进候选：' + displayName(id);
+    });
+    $('candList').addEventListener('input', function (event) {
+        var 框 = event.target.closest('.cand-nbt');
+        var sel = 候选目标();
+        if (!框 || !sel) {
+            return;
+        }
+        var i = parseInt(框.getAttribute('data-nbt'), 10);
+        var cell = cellAt(sel.kind, sel.index);
+        if (!cell || !cell.items || !cell.items[i]) {
+            return;
+        }
+        cell.items[i] = core.拼物品(core.拆物品(cell.items[i]).id, 框.value);
+        updateJson();
+    });
+    $('pickChipClear').addEventListener('click', function (event) {
+        event.stopPropagation();
+        关模式();
+        $('banner').textContent = '已取消';
+    });
+    var 候区 = $('candPop');
+    function 加进候选(id) {
+        var sel = 候选目标();
+        if (!sel || !id) {
+            return;
+        }
+        var cell = cellAt(sel.kind, sel.index);
+        if (!cell || !cell.items) {
+            cell = { items: [], count: 1 };
+            setCellAt(sel.kind, sel.index, cell);
+        }
+        if (cell.items.indexOf(id) < 0) {
+            cell.items.push(id);
+        }
+        renderAll();
+        $('banner').textContent = '已加进候选：' + displayName(id);
+    }
+    候区.addEventListener('dragover', function (event) {
+        if (!候选目标()) {
+            return;
+        }
+        event.preventDefault();
+        if (event.dataTransfer) {
+            event.dataTransfer.dropEffect = 'copy';
+        }
+    });
+    候区.addEventListener('drop', function (event) {
+        event.preventDefault();
+        var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
+        state.拖拽 = null;
+        加进候选(id);
+    });
+    $('helpToggle').addEventListener('click', function () {
+        var list = $('helpList');
+        list.hidden = !list.hidden;
+        this.textContent = list.hidden ? '▸ 怎么用？' : '▾ 怎么用？';
+    });
+    document.addEventListener('contextmenu', function (event) {
+        event.preventDefault();
+        var 泛用格 = event.target.closest('#genericBody [data-gslot]');
+        if (泛用.开 && state.raw && 泛用格) {
+            关闭菜单();
+            关闭预览菜单();
+            开泛用菜单(event, Number(泛用格.getAttribute('data-gslot')));
+            return;
+        }
+        var 目 = 菜单目标(event.target);
+        if (!目) {
+            关闭菜单();
+            关闭预览菜单();
+            return;
+        }
+        if (目.来源 === '预览') {
+            state.预览物品 = { id: 目.id };
+            开预览菜单(event, 目);
+            return;
+        }
+        开物品菜单(event, 目);
+    });
+    $('libCopyItem').addEventListener('click', 库复制物品);
+    $('libPasteItem').addEventListener('click', 库粘贴物品);
+    $('libSniff').addEventListener('mouseenter', 摆库反查子菜单);
+    $('libMenu').addEventListener('mouseleave', function () {
+        $('libSniffSub').hidden = true;
+    });
+    $('libSniffSub').addEventListener('click', function (event) {
+        var 行 = event.target.closest('[data-libsniff]');
+        if (!行) {
+            return;
+        }
+        库反查(行.getAttribute('data-libsniff'));
+    });
+    $('menuDelete').addEventListener('pointerdown', 按住删除开始);
+    window.addEventListener('pointerup', 按住删除结束);
+    window.addEventListener('pointercancel', 按住删除结束);
+    $('menuBrush').addEventListener('click', 菜单开连放);
+    $('menuAlt').addEventListener('click', 菜单开候选);
+    $('menuCopy').addEventListener('click', 菜单复制);
+    $('menuPaste').addEventListener('click', 菜单粘贴);
+    $('menuSniff').addEventListener('mouseenter', 摆反查子菜单);
+    $('itemMenu').addEventListener('mouseleave', function () {
+        $('sniffSub').hidden = true;
+    });
+    $('sniffSub').addEventListener('click', function (event) {
+        var 行 = event.target.closest('[data-sniff]');
+        if (!行) {
+            return;
+        }
+        嗅探这件(行.getAttribute('data-sniff'));
+    });
+    $('sniffClose').addEventListener('click', 关闭嗅探);
+    $('sniffHead').addEventListener('pointerdown', 反查按住);
+    window.addEventListener('pointermove', 反查拖动);
+    window.addEventListener('pointerup', 反查松开);
+    window.addEventListener('pointercancel', 反查松开);
+    $('sniffBody').addEventListener('click', function (event) {
+        var row = event.target.closest('.sniff-row');
+        if (row) {
+            打开嗅探结果(row);
+            if (event.shiftKey) {
+                关闭嗅探();
+            }
+        }
+    });
+    $('menuCount').addEventListener('input', function () {
+        var 目 = 菜单.目标;
+        var 数 = 当前数量(目);
+        if (!数) {
+            return;
+        }
+        数.设(Math.max(1, Math.min(64, parseInt(this.value, 10) || 1)));
+        if (目.来源 === '掉落') {
+            renderLootEdit();
+            updateJson();
+        } else {
+            renderAll();
+        }
+    });
+    document.addEventListener('mousedown', function (event) {
+        if (!event.target.closest('#itemMenu')) {
+            关闭菜单();
+        }
+        if (!event.target.closest('#libMenu')) {
+            关闭预览菜单();
+        }
+        if (!event.target.closest('#gMenu')) {
+            关泛用菜单();
+        }
+    }, true);
+    window.addEventListener('resize', function () {
+        关闭菜单();
+        关闭预览菜单();
+        关泛用菜单();
+    });
+    window.addEventListener('scroll', function (event) {
+        var 目标 = event.target;
+        if (目标 && 目标.closest && 目标.closest('#sniffPanel, #itemMenu, #libMenu, #gMenu')) {
+            return;
+        }
+        关闭菜单();
+        关闭预览菜单();
+        关泛用菜单();
+    }, true);
+    document.addEventListener('auxclick', function (event) {
+        if (event.button !== 1) {
+            return;
+        }
+        event.preventDefault();
+        var 掉落行 = event.target.closest('.loot-row[data-entry]');
+        if (掉落行 && isLootMode() && lootEdit.model) {
+            var 池节点 = 掉落行.closest('.loot-pool');
+            var 池 = 池节点 ? lootEdit.model.pools[parseInt(池节点.getAttribute('data-pool'), 10)] : null;
+            var 条目 = 池 ? 池.entries[parseInt(掉落行.getAttribute('data-entry'), 10)] : null;
+            if (条目 && 条目.name) {
+                中键取名字(条目.name, event);
+                return;
+            }
+        }
+        var holder = event.target.closest('.slot[data-kind]');
+        if (holder) {
+            中键取物(holder, event);
+            return;
+        }
+        var 列表物 = event.target.closest('#itemList .item');
+        if (列表物) {
+            中键取名字(列表物.getAttribute('data-id'));
+            return;
+        }
+        if (state.brushMode && event.target.closest(
+            '#grid, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot, #itemList')) {
+            关连放();
+        }
+    });
+    document.addEventListener('mousedown', function (event) {
+        if (event.button === 1) {
+            event.preventDefault();
+        }
+    });
+    document.addEventListener('mousedown', function (event) {
+        if (!event.shiftKey || event.button !== 0) {
+            return;
+        }
+        if (!event.target.closest || !event.target.closest(
+            '.slot, .cand-row, .flat-sec, .loot-row, .loot-kid-line, ' +
+            '#itemList .item, .recipe-row, .loot-pool-head')) {
+            return;
+        }
+        event.preventDefault();
+    });
+    $('search').addEventListener('input', function () {
+        state.filter.text = this.value;
+        renderPicker();
+    });
+    $('chips').addEventListener('click', function (event) {
+        if (event.target.closest('[data-chip-more]')) {
+            模组片收起 = !模组片收起;
+            renderChips();
+            return;
+        }
+        var button = event.target.closest('button[data-ns]');
+        if (!button) {
+            return;
+        }
+        state.filter.ns = button.getAttribute('data-ns');
+        renderChips();
+        renderPicker();
+    });
+    $('itemList').addEventListener('click', function (event) {
+        var row = event.target.closest('.item');
+        if (!row) {
+            return;
+        }
+        var id = row.getAttribute('data-id');
+        if (泛用.开 && state.raw) {
+            if (event.shiftKey) {
+                泛用快速放入(id);
+            } else {
+                选物品(id);
+            }
+            return;
+        }
+        if (event.shiftKey) {
+            快速放入(id);
+            return;
+        }
+        if (state.brushMode) {
+            state.brush = id;
+            state.选品 = null;
+            renderPicker();
+            renderTools();
+            $('banner').textContent = '连放：' + displayName(id) + '，点格子 / 产物 / 材料行就填它';
+            return;
+        }
+        选物品(id);
+    });
+    $('itemList').addEventListener('dragstart', function (event) {
+        var row = event.target.closest('.item');
+        if (!row || !event.dataTransfer) {
+            return;
+        }
+        var id = row.getAttribute('data-id');
+        state.拖拽 = id;
+        event.dataTransfer.setData('text/plain', id);
+        event.dataTransfer.effectAllowed = 'copy';
+    });
+    $('candClose').addEventListener('click', function () {
+        关候选();
+    });
+    $('brushMode').addEventListener('click', function () {
+        state.brushMode = !state.brushMode;
+        if (!state.brushMode) {
+            state.brush = null;
+        } else if (!state.brush && state.选品) {
+            state.brush = state.选品;
+            state.选品 = null;
+        }
+        renderPicker();
+        renderTools();
+        if (state.brushMode && !state.brush) {
+            $('banner').textContent = '连放：开着呢，点一件物品当刷子（中键点物品也行）';
+        }
+    });
+    $('tabEdit').addEventListener('click', goEditTab);
+    $('tabBrowse').addEventListener('click', function () {
+        关候选();
+        $('viewEdit').hidden = true;
+        $('viewBrowse').hidden = false;
+        $('viewLoot').hidden = true;
+        $('tabBrowse').classList.add('primary');
+        $('tabEdit').classList.remove('primary');
+        $('tabLoot').classList.remove('primary');
+    });
+    $('tabLoot').addEventListener('click', function () {
+        关候选();
+        $('viewEdit').hidden = true;
+        $('viewBrowse').hidden = true;
+        $('viewLoot').hidden = false;
+        $('tabLoot').classList.add('primary');
+        $('tabEdit').classList.remove('primary');
+        $('tabBrowse').classList.remove('primary');
+        renderLootChips();
+        if (!loot.loaded) {
+            loadLoot(false);
+        }
+    });
+    $('reload').addEventListener('click', function () {
+        $('stats').textContent = '正在重新读物品表…';
+        rescan().then(function (好了) {
+            var 话 = 好了 ? '扫描完成：' + ($('wsStats').textContent || '没有工作区')
+                : $('banner').textContent;
+            return loadItems(true).then(function () {
+                renderAll();
+                renderPicker();
+                renderRecipeList();
+                renderChips();
+                $('banner').textContent = 话;
+            });
+        });
+    });
+    $('emptyPick').addEventListener('click', function () {
+        pickFolder('auto');
+    });
+    $('pickWorkspace').addEventListener('click', function () {
+        pickFolder('auto');
+    });
+    $('wsMore').addEventListener('click', function () {
+        工作区收起 = !工作区收起;
+        画工作区(state.workspaces || []);
+    });
+    $('clearWorkspaces').addEventListener('click', function () {
+        postJson('/api/workspace/clear', {}).then(function (result) {
+            if (result.status !== 200) {
+                $('banner').textContent = '清不掉：' + (result.data.error || result.status);
+                return;
+            }
+            工作区收起 = true;
+            applyWorkspace(result.data.state);
+            return Promise.all([loadItems(true), 刷新两个库()]).then(renderPicker);
+        }).then(function () {
+            $('banner').textContent = '工作区都摘掉了（文件没删），点「＋ 加文件 / jar」选新的';
+        }).catch(function (error) {
+            $('banner').textContent = '清不掉：' + error.message;
+        });
+    });
+    $('jarClear').addEventListener('click', function () {
+        postJson('/api/clear-version', {}).then(function (result) {
+            if (result.status !== 200) {
+                $('banner').textContent = '清不掉：' + (result.data.error || result.status);
+                return;
+            }
+            applyWorkspace(result.data.state);
+            return Promise.all([loadItems(true), 刷新两个库()]).then(renderPicker);
+        }).then(function () {
+            $('banner').textContent = '已经不用这一版当原版来源了（文件没动）';
+        }).catch(function (error) {
+            $('banner').textContent = '清不掉：' + error.message;
+        });
+    });
+    function 加jar结果(result) {
+        if (result.status !== 200 || !result.data.ok) {
+            if (result.data && result.data.error) {
+                $('banner').textContent = result.data.error;
+            } else if (result.data && !result.data.canceled) {
+                $('banner').textContent = '加 jar 失败：' + result.status;
+            }
+            return;
+        }
+        applyWorkspace(result.data.state);
+        var 话 = result.data.message || '';
+        return Promise.all([loadItems(true), loadRecipes(false), loadLoot(false)]).then(function () {
+            renderAll();
+            renderPicker();
+            renderRecipeList();
+            if (话) {
+                $('banner').textContent = 话;
+            }
+        });
+    }
+    function 拖入jar(路) {
+        if (!路) {
+            $('banner').textContent = '读不到这个 jar 的路径，改用「＋ 加文件」选吧';
+            return;
+        }
+        $('banner').textContent = '正在读 ' + 路.split(/[\\/]/).pop() + '…';
+        postJson('/api/add-jar', { path: 路 }).then(加jar结果);
+    }
+    $('verList').addEventListener('click', function (event) {
+        var 钮 = event.target.closest('button[data-version]');
+        if (钮) {
+            选版本(钮.getAttribute('data-version'));
+        }
+    });
+    $('verCancel').addEventListener('click', 关版本选择);
+    if (location.hash.indexOf('debug') >= 0) {
+        window.__调试 = {
+            开版本选择: 开版本选择, 选版本: 选版本, 收下目录: 收下目录,
+            识别目录结果: function () { return 待选版本; }
+        };
+    }
+    window.addEventListener('dragover', function (event) {
+        var 类型 = event.dataTransfer && event.dataTransfer.types;
+        if (类型 && Array.prototype.indexOf.call(类型, 'Files') >= 0) {
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+        }
+    });
+    window.addEventListener('drop', function (event) {
+        var 文件们 = event.dataTransfer && event.dataTransfer.files;
+        if (!文件们 || !文件们.length) {
+            return;   // 格子之间拖着玩的，不算
+        }
+        event.preventDefault();
+        var 路 = 文件们[0].pywebviewFullPath || '';
+        if (/\.(jar|zip)$/i.test(路)) {
+            拖入jar(路);
+            return;
+        }
+        if (!/\.exe$/i.test(路)) {
+            $('banner').textContent = '拖进来的要 .jar（模组 / 客户端）或者安装包 .exe' +
+                (路 ? '：' + 路.split(/[\\/]/).pop() : '');
+            return;
+        }
+        按住确认('用这个安装包更新？',
+            '会静默覆盖安装到当前目录，编辑器装完自动关掉。\n' +
+            路 + '\n\n按住下面的按钮 1.5 秒才开始。',
+            1500, function () { 本地安装(路); }, '按住 1.5 秒覆盖更新');
+    });
+    $('cookXp').addEventListener('input', function () {
+        state.data.cooking.experience = Number(this.value) || 0;
+        updateJson();
+    });
+    $('cookTime').addEventListener('input', function () {
+        state.data.cooking.time = Math.max(1, Number(this.value) || 200);
+        updateJson();
+    });
+    $('repairTag').addEventListener('input', function () {
+        state.data.repair.tag = this.value.trim();
+        updateJson();
+    });
+    $('repairMode').addEventListener('change', function () {
+        state.data.repair.mode = this.value;
+        renderRepair();
+        updateJson();
+    });
+    $('repairValue').addEventListener('input', function () {
+        var value = Number(this.value);
+        if (!isFinite(value)) {
+            return;
+        }
+        if (state.data.repair.mode === 'batch') {
+            state.data.repair.batch = Math.max(1, Math.round(value));
+        } else {
+            state.data.repair.ratio = Math.min(1, Math.max(0.01, value / 100));
+        }
+        updateJson();
+    });
+    $('repairTier').addEventListener('input', function () {
+        state.data.repair.minTier = Math.max(1, Math.round(Number(this.value) || 1));
+        updateJson();
+    });
+    $('repairXpKind').addEventListener('change', function () {
+        state.data.repair.xpKind = this.value;
+        updateJson();
+    });
+    $('repairXp').addEventListener('input', function () {
+        state.data.repair.xp = Math.max(0, Math.round(Number(this.value) || 0));
+        updateJson();
+    });
+    $('wsList').addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-remove]');
+        if (!button) {
+            return;
+        }
+        postJson('/api/workspace/remove', { path: button.getAttribute('data-remove') })
+            .then(function (result) {
+                if (result.status !== 200) {
+                    $('banner').textContent = '移除失败：' +
+                        (result.data.error || result.status);
+                    return;
+                }
+                applyWorkspace(result.data.state);
+                return Promise.all([loadItems(true), 刷新两个库()]).then(function () {
+                    renderPicker();
+                });
+            });
+    });
+    $('rsearch').addEventListener('input', function () {
+        state.browse.query = this.value;
+        renderRecipeList();
+    });
+    $('rchips').addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-kind]');
+        if (!button) {
+            return;
+        }
+        state.browse.kind = button.getAttribute('data-kind');
+        renderRecipeChips();
+        renderRecipeList();
+    });
+    $('recipeList').addEventListener('click', function (event) {
+        var 组 = event.target.closest('.loot-group');
+        if (组) {
+            var 键 = 组.getAttribute('data-group');
+            配方库.收起[键] = !配方收着(键);
+            renderRecipeList();
+            return;
+        }
+        var row = event.target.closest('.recipe-row');
+        if (row) {
+            焦点.区 = '配方库';
+            openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
+        }
+    });
+    $('jsonEdit').addEventListener('click', function () {
+        切json编辑(true);
+    });
+    $('jsonApply').addEventListener('click', 应用json);
+    $('jsonCancel').addEventListener('click', function () {
+        切json编辑(false);
+    });
+    $('jsonSaveAs').addEventListener('click', json另存为);
+    $('copy').addEventListener('click', function () {
+        copyText(状态json.在编 ? $('jsonEditBox').value : $('jsonOut').textContent);
+        $('banner').textContent = 'json 已复制';
+    });
+    $('genericStart').addEventListener('click', function () {
+        if (!state.raw) {
+            return;
+        }
+        if (!刷新泛用入口().有东西) {
+            return;
+        }
+        问一下('试试可视化改？',
+            '这个配方格式编辑器不认得，格子是按 json 里的材料 / 产物猜出来的：\n' +
+            '· 只换物品：不加格、不删格，结构跟原文件一模一样\n' +
+            '· 别的字段（类型、分类、模组自己的参数）原样保留\n' +
+            '· 猜的界面不保证游戏认：改完先「另存为」存一份试试，别直接盖原文件',
+            '懂了，开吧').then(function (行) {
+            if (!行 || !state.raw) {
+                return;
+            }
+            泛用.开 = true;
+            泛用.模型 = core.泛用猜(state.raw.json);
+            泛用.选中 = -1;
+            画泛用();
+            $('banner').textContent = '可视化改开着：点一格，再点右边物品换过去';
+        });
+    });
+    $('genericOff').addEventListener('click', function () {
+        泛用重置();
+        画泛用();
+        $('banner').textContent = '关掉了可视化，还是按 json 原样编辑';
+    });
+    $('genericAdd').addEventListener('click', 泛用加格);
+    $('gMenuCopy').addEventListener('click', function () {
+        var 号 = Number($('gMenu').getAttribute('data-gslot'));
+        关泛用菜单();
+        var 项 = 泛用格们()[号];
+        if (项 && 项.id) {
+            copyText(项.类型 === '标签' ? '#' + 项.id : 项.id);
+            $('banner').textContent = 'id 已复制：' + (项.类型 === '标签' ? '#' : '') + 项.id;
+        }
+    });
+    $('gMenuSniff').addEventListener('click', function () {
+        var 号 = Number($('gMenu').getAttribute('data-gslot'));
+        关泛用菜单();
+        var 项 = 泛用格们()[号];
+        if (项 && 项.id) {
+            打开嗅探(core.拆物品(项.id).id, 'result', 菜单坐标());
+        }
+    });
+    $('gMenuAdd').addEventListener('click', function () {
+        关泛用菜单();
+        泛用加格();
+    });
+    $('gMenuAir').addEventListener('click', function () {
+        var 号 = Number($('gMenu').getAttribute('data-gslot'));
+        关泛用菜单();
+        泛用清空(号);
+    });
+    $('gMenuDel').addEventListener('click', function () {
+        var 号 = Number($('gMenu').getAttribute('data-gslot'));
+        关泛用菜单();
+        泛用删格(号);
+    });
+    $('genericBody').addEventListener('dragstart', function (event) {
+        var 格 = event.target.closest('[data-gslot]');
+        if (!格 || !event.dataTransfer) {
+            return;
+        }
+        var 号 = Number(格.getAttribute('data-gslot'));
+        var 项 = 泛用格们()[号];
+        if (!泛用可拖(项)) {
+            event.preventDefault();
+            return;
+        }
+        event.dataTransfer.setData('application/x-gslot', String(号));
+        event.dataTransfer.effectAllowed = 'move';
+    });
+    $('genericBody').addEventListener('dragover', function (event) {
+        var 号 = 泛用拖到哪(event);
+        if (号 < 0) {
+            return;
+        }
+        event.preventDefault();
+        泛用亮格(号);
+        if (event.dataTransfer) {
+            var 拖的是格子 = false;
+            try {
+                拖的是格子 = Array.prototype.indexOf.call(event.dataTransfer.types || [],
+                    'application/x-gslot') >= 0;
+            } catch (e) {
+                拖的是格子 = false;
+            }
+            // dropEffect 必须跟来源的 effectAllowed 对上，否则浏览器直接不给 drop
+            event.dataTransfer.dropEffect = 拖的是格子 ? 'move' : 'copy';
+        }
+    });
+    $('genericBody').addEventListener('dragleave', function (event) {
+        if (!event.relatedTarget || !$('genericBody').contains(event.relatedTarget)) {
+            泛用亮格(-1);
+        }
+    });
+    $('genericBody').addEventListener('drop', function (event) {
+        var 到 = 泛用拖到哪(event);
+        泛用亮格(-1);
+        if (到 < 0) {
+            $('banner').textContent = '松手的地方不在格子里：拖到某个格子上面再松手';
+            return;
+        }
+        event.preventDefault();
+        var 从 = event.dataTransfer ? event.dataTransfer.getData('application/x-gslot') : '';
+        var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
+        state.拖拽 = null;
+        if (从 !== '' && 从 !== null && 从 !== undefined) {
+            泛用换位(Number(从), 到);
+            return;
+        }
+        if (id) {
+            泛用放物品到(到, id);
+            return;
+        }
+        $('banner').textContent = '没拿到拖的东西：从右边物品列表按住往格子上拖';
+    });
+    $('genericBody').addEventListener('click', function (event) {
+        var 格 = event.target.closest('[data-gslot]');
+        if (!格) {
+            return;
+        }
+        var 号 = Number(格.getAttribute('data-gslot'));
+        if (event.shiftKey) {
+            泛用删格(号);
+            return;
+        }
+        泛用.选中 = 号;
+        if (state.选品) {
+            var 要放 = state.选品;
+            泛用放物品到(号, 要放);
+            state.选品 = null;
+            renderPicker();
+            renderTools();
+            return;
+        }
+        var 项 = 泛用格们()[号];
+        if (项 && 项.类型 === '看不懂') {
+            $('banner').textContent = '这一格看不懂，原样留着';
+        } else if (项) {
+            $('banner').textContent = '选中第 ' + (号 + 1) + ' 格（' +
+                (项.类型 === '标签' ? '标签 #' + 项.id : '物品 ' + 项.id) +
+                '）：点右边物品再点这里放进来，或者 Shift 点物品直接塞';
+        }
+        画泛用();
+    });
+    $('askOk').addEventListener('click', function () {
+        关问(true);
+    });
+    $('askCancel').addEventListener('click', function () {
+        关问(false);
+    });
+    $('loadRecipe').addEventListener('click', function () {
+        if (!state.browse.json) {
+            return;
+        }
+        try {
+            loadIntoEditor(state.browse.json, state.browse.id, state.browse.rel,
+                state.browse.src, state.browse.root);
+        } catch (error) {
+            $('recipePath').textContent = error.message;
+        }
+    });
+    $('copyRecipe').addEventListener('click', function () {
+        copyText(预览编.现在 === 'recipe' ? $('recipeJsonBox').value : state.browse.jsonText);
+    });
+    $('recipeEdit').addEventListener('click', function () {
+        if (!state.browse.json) {
+            return;
+        }
+        预览开编('recipe', true);
+    });
+    $('recipeApply').addEventListener('click', function () {
+        预览应用('recipe');
+    });
+    $('recipeCancelEdit').addEventListener('click', function () {
+        预览开编('recipe', false);
+    });
+    $('recipeSaveAs').addEventListener('click', function () {
+        var 对象 = 预览json('recipe');
+        if (!对象) {
+            return;
+        }
+        存预览json(对象, state.browse.id, 'recipe', state.browse.root);
+    });
+    document.addEventListener('click', function (event) {
+        var button = event.target.closest('button[data-copy]');
+        if (!button) {
+            return;
+        }
+        var cmd = button.getAttribute('data-copy');
+        copyText(cmd);
+        $('banner').textContent = '已复制 ' + cmd;
+    });
+    $('lsearch').addEventListener('input', function () {
+        loot.query = this.value;
+        renderLootList();
+    });
+    $('lootHideSelf').addEventListener('change', function () {
+        loot.hideSelfDrops = this.checked;
+        renderLootList();
+    });
+    $('lchips').addEventListener('click', function (event) {
+        var 片 = event.target.closest('button[data-kind]');
+        if (!片) {
+            return;
+        }
+        loot.kind = 片.getAttribute('data-kind');
+        $('lootList').scrollTop = 0;
+        renderLootList();
+    });
+    $('lootList').addEventListener('click', function (event) {
+        var 组 = event.target.closest('.loot-group');
+        if (组) {
+            var 键 = 组.getAttribute('data-group');
+            loot.收起[键] = !库收着(loot, 键);
+            renderLootList();
+            return;
+        }
+        var row = event.target.closest('.recipe-row');
+        if (row) {
+            焦点.区 = '战利品库';
+            var id = row.getAttribute('data-id');
+            var src = row.getAttribute('data-src');
+            var full = loot.list.filter(function (one) {
+                return one.id === id && one.src === src;
+            })[0];
+            openLootPreview(full || {
+                src: src,
+                id: id,
+                rel: row.getAttribute('data-rel'),
+                root: row.getAttribute('data-root')
+            });
+            标战利品行(row);
+        }
+    });
+    $('loadLoot').addEventListener('click', loadLootIntoEditor);
+    function 预览点选(event) {
+        var 物 = event.target.closest('[data-item]');
+        if (!物) {
+            return;
+        }
+        var 件们 = String(物.getAttribute('data-item') || '').split('|')
+            .filter(function (one) { return !!one; });
+        var 小框 = event.target.closest('i[data-alt]');
+        if (小框 && 件们.length > 1) {
+            var 号 = parseInt(小框.getAttribute('data-alt'), 10);
+            if (件们[号]) {
+                件们 = [件们[号]];
+            }
+        }
+        if (!件们.length) {
+            return;
+        }
+        state.预览物品 = { id: 件们[0] };
+        $('banner').textContent = '选中：' + displayName(件们[0]) +
+            '（Ctrl+C 复制，右键更多）';
+    }
+    $('recipePreview').addEventListener('click', 预览点选);
+    $('lootPreview').addEventListener('click', 预览点选);
+    $('copyLoot').addEventListener('click', function () {
+        copyText(预览编.现在 === 'loot' ? $('lootJsonBox').value : $('lootJson').textContent);
+    });
+    $('lootEdit').addEventListener('click', function () {
+        if (!state.lootPreview) {
+            return;
+        }
+        预览开编('loot', true);
+    });
+    $('lootApply').addEventListener('click', function () {
+        预览应用('loot');
+    });
+    $('lootCancelEdit').addEventListener('click', function () {
+        预览开编('loot', false);
+    });
+    $('lootSaveAs').addEventListener('click', function () {
+        var 预 = state.lootPreview;
+        if (!预) {
+            return;
+        }
+        var 对象 = 预览json('loot');
+        if (!对象) {
+            return;
+        }
+        存预览json(对象, 预.row.id, 'loot', 预.row.root);
+    });
+    $('lootAddPool').addEventListener('click', function () {
+        var model = 准备战利品模型(state.data.mode);
+        model.pools.push({
+            rolls: { mode: 'fixed', min: 1, max: 1 },
+            bonus: { mode: 'fixed', min: 0, max: 0 },
+            entries: [], raw: {}
+        });
+        renderLootEdit();
+        updateJson();
+    });
+    $('lootFolder').addEventListener('input', function () {
+        $('lootWhere').textContent = '存到 ' + 战利品位置();
+    });
+    $('lootPools').addEventListener('click', function (event) {
+        if (!isLootMode() || !lootEdit.model) {
+            return;
+        }
+        var poolNode = event.target.closest('.loot-pool');
+        if (!poolNode) {
+            return;
+        }
+        焦点.区 = '掉落';
+        var poolIndex = parseInt(poolNode.getAttribute('data-pool'), 10);
+        var pool = lootEdit.model.pools[poolIndex];
+        if (!pool) {
+            return;
+        }
+        var 点到的行 = event.target.closest('.loot-row');
+        var 控件 = event.target.closest(
+            'input, select, label, button:not([data-action="pick"], [data-action="pick-child"])');
+        var 子行 = event.target.closest('.loot-kid-line');
+        if (子行 && 点到的行 && !控件) {
+            var 父号 = parseInt(点到的行.getAttribute('data-entry'), 10);
+            var 父条 = pool.entries[父号];
+            var 子号 = parseInt(子行.getAttribute('data-child'), 10);
+            var 子 = 父条 && Array.isArray(父条.children) ? 父条.children[子号] : null;
+            if (子) {
+                if (要删点击(event)) {
+                    父条.children.splice(子号, 1);
+                    state.lootSel = { pool: poolIndex, entry: 父号,
+                        child: Math.max(0, 子号 - 1) };
+                    renderLootEdit();
+                    updateJson();
+                    $('banner').textContent = '已删掉这条子条目';
+                    return;
+                }
+                var 要放 = 当前物品();
+                if (要放) {
+                    换物品(子, { kind: 'minecraft:item', name: 要放 });
+                    if (!state.brushMode) {
+                        state.选品 = null;
+                    }
+                    state.lootSel = { pool: poolIndex, entry: 父号, child: 子号 };
+                    renderLootEdit();
+                    updateJson();
+                    renderPicker();
+                    renderTools();
+                    $('banner').textContent = '已放入：' + displayName(要放);
+                    return;
+                }
+                state.lootSel = { pool: poolIndex, entry: 父号, child: 子号 };
+                renderLootEdit();
+                $('banner').textContent = 子.name
+                    ? '选中：' + displayName(子.name)
+                    : '选中这一条，再点右边物品填进来';
+                return;
+            }
+        }
+        if (要删点击(event) && 点到的行 && !控件) {
+            var 行号 = parseInt(点到的行.getAttribute('data-entry'), 10);
+            var 待清 = pool.entries[行号];
+            if (待清 && String(待清.name || '').trim() && 清空物品(待清)) {
+                state.lootSel = { pool: poolIndex, entry: 行号 };
+                renderLootEdit();
+                updateJson();
+                $('banner').textContent = '已清空这条的物品';
+            } else if (待清) {
+                pool.entries.splice(行号, 1);
+                state.lootSel = null;
+                renderLootEdit();
+                updateJson();
+                $('banner').textContent = '已删掉这一条';
+            }
+            return;
+        }
+        if (state.选品 && 点到的行 && !控件 &&
+            放置到掉落(poolIndex, parseInt(点到的行.getAttribute('data-entry'), 10))) {
+            return;
+        }
+        if (state.brushMode && state.brush && 点到的行 &&
+            !event.target.closest('input, select, button, label')) {
+            var 目标掉落 = pool.entries[parseInt(点到的行.getAttribute('data-entry'), 10)];
+            if (目标掉落 && (目标掉落.kind === 'minecraft:item' ||
+                目标掉落.kind === 'minecraft:tag' || 目标掉落.kind === 'minecraft:loot_table')) {
+                目标掉落.kind = 'minecraft:item';
+                目标掉落.name = state.brush;
+                目标掉落.raw = { type: 'minecraft:item' };
+                renderLootEdit();
+                updateJson();
+                return;
+            }
+        }
+        if (点到的行 && !控件 && !子行) {
+            state.lootSel = { pool: poolIndex,
+                entry: parseInt(点到的行.getAttribute('data-entry'), 10) };
+            renderLootEdit();
+            return;
+        }
+        var action = event.target.closest('[data-action]');
+        if (!action) {
+            return;
+        }
+        var kind = action.getAttribute('data-action');
+        var rowIndex = parseInt(action.getAttribute('data-entry'), 10);
+        if (kind === 'add-entry') {
+            pool.entries.push({
+                kind: 'minecraft:item', name: '', weight: 1,
+                countMode: 'fixed', countMin: 1, countMax: 1, raw: {}
+            });
+            state.lootSel = { pool: poolIndex, entry: pool.entries.length - 1 };
+        } else if (kind === 'del-pool') {
+            lootEdit.model.pools.splice(poolIndex, 1);
+            state.lootSel = null;
+        } else if (kind === 'del-entry') {
+            pool.entries.splice(rowIndex, 1);
+            state.lootSel = null;
+        } else if (kind === 'add-child') {
+            var 父条 = pool.entries[rowIndex];
+            if (!父条) {
+                return;
+            }
+            if (!Array.isArray(父条.children)) {
+                父条.children = [];
+            }
+            父条.children.push(新子条目());
+            state.lootSel = { pool: poolIndex, entry: rowIndex,
+                child: 父条.children.length - 1 };
+        } else if (kind === 'del-child') {
+            var 父二 = pool.entries[rowIndex];
+            var 子号二 = parseInt(action.getAttribute('data-child'), 10);
+            if (父二 && Array.isArray(父二.children)) {
+                父二.children.splice(子号二, 1);
+            }
+            state.lootSel = { pool: poolIndex, entry: rowIndex,
+                child: Math.max(0, 子号二 - 1) };
+        } else if (kind === 'del-fn') {
+            var fnIndex = parseInt(action.getAttribute('data-fn'), 10);
+            var 目标条 = 附加宿主(event);
+            var 函数表 = 目标条 && 目标条.raw && 目标条.raw.functions;
+            if (Array.isArray(函数表) && 函数表[fnIndex]) {
+                函数表.splice(fnIndex, 1);
+            }
+        } else if (kind === 'del-cond') {
+            var 条件号 = parseInt(action.getAttribute('data-cond'), 10);
+            var 条主 = 掉落宿主(event);
+            var 条件们 = 条主 && 条主.raw && 条主.raw.conditions;
+            if (Array.isArray(条件们) && 条件们[条件号]) {
+                条件们.splice(条件号, 1);
+                if (!条件们.length) {
+                    delete 条主.raw.conditions;
+                }
+            }
+        } else if (kind === 'pick') {
+            state.lootSel = { pool: poolIndex, entry: rowIndex };
+            renderLootEdit();
+            return;
+        } else {
+            return;
+        }
+        renderLootEdit();
+        updateJson();
+    });
+    $('lootPools').addEventListener('change', function (event) {
+        var 加 = event.target.getAttribute('data-add-fn');
+        if (加 === null || !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        var id = event.target.value;
+        var entry = 附加宿主(event);
+        if (!entry || !id || !可加附加[id]) {
+            event.target.value = '';
+            return;
+        }
+        entry.raw = entry.raw || {};
+        if (!Array.isArray(entry.raw.functions)) {
+            entry.raw.functions = [];
+        }
+        entry.raw.functions.push(可加附加[id]());
+        renderLootEdit();
+        updateJson();
+    });
+    $('lootPools').addEventListener('change', function (event) {
+        var 加 = event.target.getAttribute('data-add-cond');
+        if (加 === null || !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        var id = event.target.value;
+        var entry = 掉落宿主(event);
+        if (!entry || !id || !可加条件[id]) {
+            event.target.value = '';
+            return;
+        }
+        entry.raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+        if (!Array.isArray(entry.raw.conditions)) {
+            entry.raw.conditions = [];
+        }
+        entry.raw.conditions.push(可加条件[id]());
+        renderLootEdit();
+        updateJson();
+        $('banner').textContent = '加了条件：' + (条件短名[id] || id);
+    });
+    $('lootPools').addEventListener('change', function (event) {
+        if (event.target.getAttribute('data-field') !== 'kind' ||
+            !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        var 行 = event.target.closest('.loot-row');
+        var 池节点 = event.target.closest('.loot-pool');
+        var 池 = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
+        var 条号 = 行 ? parseInt(行.getAttribute('data-entry'), 10) : NaN;
+        var 池对象 = isNaN(池) ? null : lootEdit.model.pools[池];
+        var 条 = 池对象 && !isNaN(条号) ? 池对象.entries[条号] : null;
+        if (!条) {
+            return;
+        }
+        var 新类型 = event.target.value;
+        条.kind = 新类型;
+        if (LootCore.是组(新类型)) {
+            if (!Array.isArray(条.children) || !条.children.length) {
+                条.children = [新子条目()];
+            }
+        }
+        state.lootSel = { pool: 池, entry: 条号 };
+        renderLootEdit();
+        updateJson();
+        $('banner').textContent = '这条改成「' + (
+            { 'minecraft:item': '物品', 'minecraft:tag': '标签', 'minecraft:loot_table': '引用表',
+              'minecraft:alternatives': '其中一种', 'minecraft:group': '全都给',
+              'minecraft:sequence': '按顺序给', 'minecraft:empty': '空' }[新类型] || 新类型) + '」了';
+    });
+    $('lootPools').addEventListener('dragstart', function (event) {
+        var 行 = event.target.closest('.loot-row[data-entry]');
+        if (!行) {
+            return;
+        }
+        if (event.target.closest('input, select, button:not(.loot-item)')) {
+            event.preventDefault();
+            return;
+        }
+        var 池节点 = 行.closest('.loot-pool');
+        var pool = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
+        var entry = parseInt(行.getAttribute('data-entry'), 10);
+        if (isNaN(pool) || isNaN(entry)) {
+            return;
+        }
+        state.搬掉落 = { pool: pool, entry: entry };
+        var 子行 = event.target.closest('.loot-kid-line[data-child]');
+        if (子行) {
+            state.搬掉落.child = parseInt(子行.getAttribute('data-child'), 10);
+        }
+        state.搬 = null;
+        state.拖拽 = null;
+        state.选品 = null;
+        if (event.dataTransfer) {
+            event.dataTransfer.setData('text/plain', '');
+            event.dataTransfer.effectAllowed = 'move';
+        }
+    });
+    $('lootPools').addEventListener('dragend', function () {
+        var 源 = state.搬掉落;
+        state.搬掉落 = null;
+        if (!源) {
+            return;
+        }
+        var pools = lootEdit.model && lootEdit.model.pools;
+        var 池 = pools && pools[源.pool];
+        var 条 = 池 && 池.entries[源.entry];
+        if (!条) {
+            return;
+        }
+        if (源.child !== undefined && 源.child !== null) {
+            if (Array.isArray(条.children) && 条.children[源.child]) {
+                条.children.splice(源.child, 1);
+                renderLootEdit();
+                updateJson();
+                $('banner').textContent = '已丢掉这条子条目';
+            }
+            return;
+        }
+        if (清空物品(条)) {
+            renderLootEdit();
+            updateJson();
+            $('banner').textContent = '已丢弃这一条的物品（条目还在）';
+        }
+    });
+    $('lootPools').addEventListener('input', function (event) {
+        var field = event.target.getAttribute('data-field');
+        if (!field || !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        if (field === 'lootNbt') {
+            var nbt宿主 = 附加宿主(event);
+            if (nbt宿主) {
+                写nbt(nbt宿主, event.target.value);
+                updateJson();
+            }
+            return;
+        }
+        if (field === 'condChance') {
+            var 条件号二 = parseInt(event.target.getAttribute('data-cond'), 10);
+            var 宿主二 = 掉落宿主(event);
+            var 条件们二 = 宿主二 && 宿主二.raw && 宿主二.raw.conditions;
+            var 条二 = Array.isArray(条件们二) ? 条件们二[条件号二] : null;
+            if (条二) {
+                条二.chance = Math.max(0, Math.min(100,
+                    Number(event.target.value) || 0)) / 100;
+                updateJson();
+            }
+            return;
+        }
+        var poolNode = event.target.closest('.loot-pool');
+        var pool = lootEdit.model.pools[parseInt(poolNode.getAttribute('data-pool'), 10)];
+        if (!pool) {
+            return;
+        }
+        var value = Math.max(0, parseInt(event.target.value, 10) || 0);
+        var rowNode = event.target.closest('.loot-row');
+        if (field === 'rollsMin') {
+            pool.rolls.min = value;
+            pool.rolls.mode = pool.rolls.min === pool.rolls.max ? 'fixed' : 'range';
+        } else if (field === 'rollsMax') {
+            pool.rolls.max = Math.max(pool.rolls.min, value);
+            pool.rolls.mode = pool.rolls.min === pool.rolls.max ? 'fixed' : 'range';
+        } else if (field === 'bonusMin') {
+            pool.bonus.min = value;
+            pool.bonus.max = value;
+            pool.bonus.mode = 'fixed';
+        } else if (rowNode) {
+            var entry = pool.entries[parseInt(rowNode.getAttribute('data-entry'), 10)];
+            if (!entry) {
+                return;
+            }
+            if (field === 'weight') {
+                entry.weight = Math.max(1, value);
+            } else if (field === 'countMin') {
+                entry.countMin = Math.max(1, value);
+                entry.countMax = Math.max(entry.countMin, entry.countMax);
+            } else if (field === 'countMax') {
+                entry.countMax = Math.max(entry.countMin, Math.max(1, value));
+            } else if (field === 'kidCountMin' || field === 'kidCountMax') {
+                var 子号四 = parseInt(event.target.getAttribute('data-child'), 10);
+                var 子四 = Array.isArray(entry.children) ? entry.children[子号四] : null;
+                if (!子四) {
+                    return;
+                }
+                if (field === 'kidCountMin') {
+                    子四.countMin = Math.max(1, value);
+                    子四.countMax = Math.max(子四.countMin, 子四.countMax);
+                } else {
+                    子四.countMax = Math.max(子四.countMin, Math.max(1, value));
+                }
+            } else if (field === 'fnCount') {
+                var fnIndex = parseInt(event.target.getAttribute('data-fn'), 10);
+                var 宿主 = 附加宿主(event);
+                var 函数表 = 宿主 && 宿主.raw && 宿主.raw.functions;
+                var fn = Array.isArray(函数表) ? 函数表[fnIndex] : null;
+                if (fn && fn.function === 'minecraft:looting_enchant') {
+                    fn.count = { type: 'minecraft:uniform', min: 0, max: value };
+                }
+            }
+        }
+        updateJson();
+    });
+    $('jsonShow').addEventListener('click', function () {
+        var 开着 = !$('jsonCol').classList.contains('collapsed');
+        if (!开着) {
+            goEditTab();
+            开json栏(true);
+        } else {
+            开json栏(false);
+        }
+    });
+    开json栏(false);
+    var 按住Shift = false;
+    function 刷按钮字() {
+        $('saveLabel').textContent = 按住Shift ? '覆盖' : '保存';
+        $('resetLabel').textContent = 按住Shift ? '删除' : '清空';
+    }
+    document.addEventListener('keydown', function (event) {
+        if (event.key === 'Shift' && !按住Shift) {
+            按住Shift = true;
+            刷按钮字();
+        }
+    }, true);
+    document.addEventListener('keyup', function (event) {
+        if (event.key === 'Shift' && 按住Shift) {
+            按住Shift = false;
+            刷按钮字();
+        }
+    }, true);
+    window.addEventListener('blur', function () {
+        if (按住Shift) {
+            按住Shift = false;
+            刷按钮字();
+        }
+    });
+    function 按住才做(按钮, 取毫秒, 做) {
+        var 定时 = 0;
+        function 收手() {
+            clearTimeout(定时);
+            定时 = 0;
+            var fill = 按钮.querySelector('.holdfill');
+            if (fill) {
+                fill.style.transition = 'none';
+                fill.style.width = '0%';
+            }
+        }
+        function 开始(event) {
+            if (event.button !== 0) {
+                return;
+            }
+            event.preventDefault();
+            收手();
+            var 毫秒 = 取毫秒(event);
+            var fill = 按钮.querySelector('.holdfill');
+            if (fill) {
+                fill.style.transition = 'none';
+                fill.style.width = '0%';
+                void fill.offsetWidth;
+                fill.style.transition = 'width ' + 毫秒 + 'ms linear';
+                fill.style.width = '100%';
+            }
+            定时 = setTimeout(function () {
+                定时 = 0;
+                收手();
+                做(event);
+            }, 毫秒);
+        }
+        按钮.addEventListener('pointerdown', 开始);
+        按钮.addEventListener('pointerup', 收手);
+        按钮.addEventListener('pointerleave', 收手);
+        window.addEventListener('pointerup', 收手);
+        window.addEventListener('pointercancel', 收手);
+        按钮.addEventListener('click', function (event) {
+            if (event.detail === 0) {
+                做(event);
+            }
+        });
+    }
+    按住才做($('save'), function (event) { return event.shiftKey ? 1000 : 250; }, function (event) {
+        保存现在(!!event.shiftKey);
+    });
+    按住才做($('reset'), function (event) { return event.shiftKey ? 1000 : 250; }, function (event) {
+        if (event.shiftKey) {
+            删除当前文件();
+        } else {
+            清空真做();
+        }
+    });
+    function 清空真做() {
+        var mode = state.data.mode;
+        if (状态json.在编) {
+            切json编辑(false);
+        }
+        state.raw = null;
+        泛用重置();
+        $('viewEdit').classList.remove('raw-mode');
+        state.选中项 = null;
+        进度.覆盖 = false;
+        进度.已有 = false;
+        关模式();
+        if (isLootMode()) {
+            lootEdit.model = LootCore.新建(lootTypeOfMode(state.lootMode), '');
+            lootEdit.rel = '';
+            lootEdit.root = '';
+            state.lootSel = null;
+            $('name').value = '';
+            $('lootFolder').value = lootFolderOfMode(state.lootMode);
+            renderAll();
+            $('banner').textContent = '已清空这张战利品表';
+            return;
+        }
+        state.data = core.createState(mode);
+        state.source = null;
+        state.nameAuto = true;
+        renderAll();
+        $('banner').textContent = '已清空这条配方';
+    }
+    $('ver').addEventListener('click', function () {
+        if ($('ver').dataset.clickable === '1') {
+            checkUpdate(true);
+        }
+    });
+    $('updateNow').addEventListener('click', runUpdate);
+    $('checkUpdate').addEventListener('click', function () {
+        checkUpdate(true);
+    });
+    $('updateLater').addEventListener('click', function () {
+        $('updateBar').hidden = true;
+    });
+    $('uninstall').addEventListener('click', 打开卸载);
+    $('quitYes').addEventListener('click', 进入按住);
+    $('quitNo').addEventListener('click', function () {
+        停表();
+        $('quitModal').hidden = true;
+    });
+    $('holdButton').addEventListener('pointerdown', 按住开始);
+    window.addEventListener('pointerup', 按住结束);
+    window.addEventListener('pointercancel', 按住结束);
+    document.addEventListener('keydown', function (event) {
+        var 键 = String(event.key || '').toLowerCase();
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) {
+            return;
+        }
+        if (键 !== 'c' && 键 !== 'v') {
+            return;
+        }
+        var 活 = document.activeElement;
+        if (活 && 活.closest && 活.closest('input, textarea, select')) {
+            return;
+        }
+        var 选字 = window.getSelection ? String(window.getSelection()) : '';
+        if (选字) {
+            return;
+        }
+        var 预览物 = 当前预览物品();
+        if (预览物) {
+            event.preventDefault();
+            if (键 === 'c') {
+                复制预览物品(预览物);
+            } else {
+                粘贴到编辑页();
+            }
+            return;
+        }
+        var 目 = 快捷键目标();
+        if (!目) {
+            $('banner').textContent = 键 === 'c'
+                ? '先点一个格子或一条掉落，再 Ctrl+C'
+                : '先点要粘到的格子或掉落，再 Ctrl+V';
+            return;
+        }
+        event.preventDefault();
+        if (键 === 'c') {
+            复制目(目);
+        } else {
+            粘贴目(目);
+        }
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Escape') {
+            return;
+        }
+        if (!$('itemMenu').hidden) {
+            关闭菜单();
+        }
+        if (!$('libMenu').hidden) {
+            关闭预览菜单();
+        }
+        if (!$('sniffPanel').hidden) {
+            关闭嗅探();
+        }
+        if (状态json.在编) {
+            切json编辑(false);
+            updateJson();
+        }
+        if (!$('candPop').hidden) {
+            关候选();
+        }
+        if (state.选品 || state.brushMode) {
+            关模式();
+        }
+    });
+    document.addEventListener('keydown', function (event) {
+        if (event.ctrlKey || event.metaKey || event.altKey || event.isComposing) {
+            return;
+        }
+        var 方向 = 方向键表[event.key] || 方向键表[String(event.key || '').toLowerCase()];
+        if (!方向) {
+            return;
+        }
+        var 活 = document.activeElement;
+        if (活 && 活.closest && 活.closest('input, textarea, select, [contenteditable]')) {
+            return;
+        }
+        if (!$('itemMenu').hidden || !$('libMenu').hidden || !$('gMenu').hidden) {
+            return;
+        }
+        if (document.querySelector('#modal:not([hidden]), #quitModal:not([hidden]), ' +
+                '#askModal:not([hidden])')) {
+            return;
+        }
+        if (泛用.开 && state.raw) {
+            if (挪泛用(方向)) {
+                event.preventDefault();
+            }
+            return;
+        }
+        var 区 = 当前区();
+        var 管了 = false;
+        if (区 === '配方库') {
+            管了 = 挪库列表(方向, 'recipeList', '配方');
+        } else if (区 === '战利品库') {
+            管了 = 挪库列表(方向, 'lootList', '战利品');
+        } else if (区 === '掉落') {
+            管了 = 挪掉落(方向) || 挪选中框(方向);
+        } else if (区 === '候选') {
+            管了 = 挪候选(方向);
+        } else {
+            管了 = 挪选中框(方向);
+        }
+        if (管了) {
+            event.preventDefault();
+        }
+    });
+    if (window.MutationObserver) {
+        var 提示条 = $('banner');
+        new MutationObserver(function () {
+            提示条.title = 提示条.textContent;
+        }).observe(提示条, {childList: true, characterData: true, subtree: true});
+    }
+    ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
+        开拖动放置(id, 点击命中);
+    });
+    开拖动放置('lootPools', function (el) {
+        var row = el.closest('.loot-row');
+        var pool = el.closest('.loot-pool');
+        if (!row || !pool) {
+            return null;
+        }
+        var entry = parseInt(row.getAttribute('data-entry'), 10);
+        var poolIndex = parseInt(pool.getAttribute('data-pool'), 10);
+        if (isNaN(entry) || isNaN(poolIndex)) {
+            return null;
+        }
+        var 落点 = { pool: poolIndex, entry: entry };
+        var kid = el.closest('.loot-kid-line[data-child]');
+        if (kid) {
+            落点.child = parseInt(kid.getAttribute('data-child'), 10);
+        }
+        return 落点;
+    });
+    function 记下搬运(event) {
+        var 命中 = 点击命中(event.target);
+        if (!命中 || !cellFilled(命中.kind, 命中.index)) {
+            return;
+        }
+        state.搬 = { kind: 命中.kind, index: 命中.index, 区: 编辑栏框() };
+        state.拖拽 = null;
+        state.选品 = null;
+        if (event.dataTransfer) {
+            event.dataTransfer.setData('text/plain', '');
+            event.dataTransfer.effectAllowed = 'move';
+        }
+    }
+    ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
+        var node = $(id);
+        if (!node) {
+            return;
+        }
+        node.addEventListener('dragstart', 记下搬运);
+        node.addEventListener('dragend', function (event) {
+            var 源 = state.搬;
+            state.搬 = null;
+            if (!源 || !cellFilled(源.kind, 源.index)) {
+                return;
+            }
+            if (core.layoutOf(state.data.mode) === 'repair' && 源.kind === 'cell') {
+                $('banner').textContent = '修理台的目标只有一格，拖不动';
+                return;
+            }
+            if (!落在外面(event, 源.区)) {
+                $('banner').textContent = '没挪出去，东西还在';
+                return;
+            }
+            var 名 = '';
+            if (源.kind === 'out') {
+                var 出 = state.data.outputs[源.index];
+                名 = 出 && 出.id ? displayName(出.id) : '';
+            } else {
+                var 格 = cellAt(源.kind, 源.index);
+                名 = 格 && 格.items && 格.items.length ? 格.items.map(displayName).join(' / ') : '';
+            }
+            clearTarget(源.kind, 源.index);
+            renderAll();
+            updateJson();
+            $('banner').textContent = 名 ? '已丢弃：' + 名 : '已丢弃';
+        });
+    });
+}
