@@ -4609,6 +4609,7 @@
             泛用删格(号);
         });
         // 泛用格子也能拖：拖到别的格子 = 两格对调（条数不变，不算改结构）
+        // 标签格也能拖（两格类型不一样会先问一句再硬换），"看不懂"的才拖不动
         $('genericBody').addEventListener('dragstart', function (event) {
             var 格 = event.target.closest('[data-gslot]');
             if (!格 || !event.dataTransfer) {
@@ -4616,7 +4617,7 @@
             }
             var 号 = Number(格.getAttribute('data-gslot'));
             var 项 = 泛用格们()[号];
-            if (!项 || !项.可换) {
+            if (!泛用可拖(项)) {
                 event.preventDefault();
                 return;
             }
