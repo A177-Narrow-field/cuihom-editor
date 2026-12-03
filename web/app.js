@@ -8226,7 +8226,7 @@
         state.source = { src: src || 'project', id: id || '', rel: rel || '', root: root || '' };
         state.nameAuto = false;
         renderAll();
-        切json编辑(true);
+        // 不再自动展开右边 json：载入编辑器就是让人先看左边，json 想改再点「编写」
         // 左边那段说明写上真实的类型名，猜不猜得出可视化也在这里说清楚
         $('rawTitle').textContent = '这是模组自己的配方：' + ((json && json.type) || '?');
         刷新泛用入口();
@@ -8237,7 +8237,7 @@
         $('tabBrowse').classList.remove('primary');
         $('tabLoot').classList.remove('primary');
         $('banner').textContent = '这是模组自己的配方（' + ((json && json.type) || '?') +
-            '），直接改右边的 json，保存时原样存回去';
+            '）：要改 json 点顶上「JSON」展开，或者点左边「试试可视化改」';
     }
 
     // 地址栏快捷入口：#browse 打开配方库，#browse=project:xxx 直接看某条，
