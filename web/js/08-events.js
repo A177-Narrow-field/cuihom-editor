@@ -606,6 +606,32 @@ function bindEvents() {
             识别目录结果: function () { return 待选版本; }
         };
     }
+    // 拖进来的文件只有文件名、没有真实路径：浏览器里 File 对象本来就不带路径，
+    // 窗口版（WebView2）也一样。真实路径得靠 启动器.py 里那条 pywebview DOM 拖放监听
+    // （它会给每个文件塞 pywebviewFullPath）转进 __落下文件。以前这儿直接读
+    // dataTransfer.files[0].pywebviewFullPath，永远是 undefined → 拖 jar / exe 全没反应。
+    function 处理落下(路们) {
+        window.__落下回 = 1;
+        if (!路们 || !路们.length) {
+            $('banner').textContent = '没读出拖进来的文件路径，点「＋ 加文件 / jar」选一下吧';
+            return;
+        }
+        var 路 = 路们[0];
+        var 名字 = 路.split(/[\\/]/).pop();
+        if (/\.(jar|zip)$/i.test(路)) {
+            拖入jar(路);
+            return;
+        }
+        if (!/\.exe$/i.test(路)) {
+            $('banner').textContent = '拖进来的要 .jar（模组 / 客户端）或者安装包 .exe：' + 名字;
+            return;
+        }
+        按住确认('用这个安装包更新？',
+            '会静默覆盖安装到当前目录，编辑器装完自动关掉。\n' +
+            路 + '\n\n按住下面的按钮 1.5 秒才开始。',
+            1500, function () { 本地安装(路); }, '按住 1.5 秒覆盖更新');
+    }
+    window.__落下文件 = 处理落下;
     window.addEventListener('dragover', function (event) {
         var 类型 = event.dataTransfer && event.dataTransfer.types;
         if (类型 && Array.prototype.indexOf.call(类型, 'Files') >= 0) {
@@ -619,20 +645,24 @@ function bindEvents() {
             return;   // 格子之间拖着玩的，不算
         }
         event.preventDefault();
-        var 路 = 文件们[0].pywebviewFullPath || '';
-        if (/\.(jar|zip)$/i.test(路)) {
-            拖入jar(路);
+        if (window.__落下桥) {
+            // 路径在 启动器.py 那边取，取到会回调 __落下文件；这里先别插嘴，只留个兜底
+            window.__落下回 = 0;
+            setTimeout(function () {
+                if (!window.__落下回) {
+                    $('banner').textContent =
+                        '这个窗口没接到拖进来文件的路径，点「＋ 加文件 / jar」选一下吧';
+                }
+            }, 1600);
             return;
         }
-        if (!/\.exe$/i.test(路)) {
-            $('banner').textContent = '拖进来的要 .jar（模组 / 客户端）或者安装包 .exe' +
-                (路 ? '：' + 路.split(/[\\/]/).pop() : '');
-            return;
+        var 路们 = [];
+        for (var i = 0; i < 文件们.length; i++) {
+            if (文件们[i].pywebviewFullPath) {
+                路们.push(文件们[i].pywebviewFullPath);
+            }
         }
-        按住确认('用这个安装包更新？',
-            '会静默覆盖安装到当前目录，编辑器装完自动关掉。\n' +
-            路 + '\n\n按住下面的按钮 1.5 秒才开始。',
-            1500, function () { 本地安装(路); }, '按住 1.5 秒覆盖更新');
+        处理落下(路们);
     });
     $('cookXp').addEventListener('input', function () {
         state.data.cooking.experience = Number(this.value) || 0;

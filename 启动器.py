@@ -12,6 +12,7 @@
 AttributeError 把程序打死。所以这里所有输出都走 记()，同时写一份启动日志到配置目录，
 玩家那边出问题时能直接把这个文件发过来。
 """
+import json
 import os
 import sys
 import threading
@@ -105,6 +106,45 @@ def _选文件夹模式(argv):
             pass
     return 0
 _主窗口 = None
+def _接文件拖放(窗口):
+    """把「把 jar / 安装包拖进窗口」真正接上。
+
+    坑：页面 JS 里 dataTransfer.files 只有文件名，没有路径（浏览器规范如此，WebView2 也
+    一样），所以以前界面读 files[0].pywebviewFullPath 永远是 undefined，拖 jar 和 exe
+    都默默没反应。真实路径只有 pywebview 自己注册的 DOM 拖放事件里才有（它会把每个
+    文件塞一个 pywebviewFullPath），所以这里在 body 上挂一个 drop 监听，再把路径用
+    evaluate_js 回传给页面里的 window.__落下文件，后面加 jar / 覆盖更新照旧走前端那套。
+
+    挂不上也不致命：页面会提示改用「＋ 加文件 / jar」。
+    """
+    def 落下(事件):
+        try:
+            数据 = (事件 or {}).get("dataTransfer") or {}
+            文件们 = 数据.get("files") or []
+            if not 文件们:
+                return      # 页面里拖格子/拖物品也会冒到这里，只接资源管理器拖进来的文件
+            路们 = []
+            for 文件 in 文件们:
+                路 = (文件 or {}).get("pywebviewFullPath") or ""
+                if 路:
+                    路们.append(路)
+            记("拖进来：%s" % (路们 or ["没拿到真实路径"]))
+            窗口.evaluate_js("window.__落下文件 && window.__落下文件(%s)"
+                             % json.dumps(路们, ensure_ascii=False))
+        except BaseException:
+            记("处理拖放失败：\n" + traceback.format_exc())
+    def 装():
+        try:
+            from webview.dom import DOMEventHandler
+            窗口.dom.body.on("drop", DOMEventHandler(落下, prevent_default=True))
+            窗口.evaluate_js("window.__落下桥 = 1")
+            记("文件拖放已接上")
+        except BaseException:
+            记("接文件拖放失败（拖进来只会提示改用加文件）：\n" + traceback.format_exc())
+    try:
+        窗口.events.loaded += 装
+    except BaseException:
+        记("挂 loaded 事件失败：\n" + traceback.format_exc())
 def _关窗口():
     """从别的线程关掉窗口：先试手里那个对象，再退回 webview.windows。"""
     try:
@@ -159,6 +199,7 @@ def _跑():
         min_size=(最小宽, 最小高),
         text_select=True,
     )
+    _接文件拖放(_主窗口)
     记("窗口已创建，进入消息循环")
     try:
         webview.start()
