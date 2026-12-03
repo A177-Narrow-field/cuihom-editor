@@ -461,6 +461,16 @@ class Editor:
             self._原版战利品表 = None
             return self.配置["client_jar"]
 
+    def 清原版(self):
+        """不用这个游戏版本了：客户端 jar 和游戏目录一起清掉，退回"没找到 jar"。"""
+        with self.锁:
+            self.配置["client_jar"] = ""
+            self.配置["game_dir"] = ""
+            self.配置.pop("client_version", None)
+            self._重建来源()
+            配置.save(self.配置)
+            return self.状态()
+
     def 设置游戏目录(self, path, 重建=False):
         with self.锁:
             self.配置["game_dir"] = (path or "").strip()
@@ -1691,6 +1701,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._加本地jar(body)
             if route == "/api/open-version":
                 return self._打开版本(body)
+            if route == "/api/clear-version":
+                return self._清原版(body)
             if route == "/api/refresh":
                 EDITOR.刷新工作区()
                 配置.save(EDITOR.配置)
@@ -1910,6 +1922,9 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(EDITOR.打开版本(root, version))
         except 工作区模块.工作区错误 as error:
             return self.send_json({"ok": False, "error": error.message}, 400)
+
+    def _清原版(self, body):
+        return self.send_json({"ok": True, "state": EDITOR.清原版()})
 
     def _选文件夹(self, body):
         what = body.get("what") or "workspace"

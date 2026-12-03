@@ -1193,6 +1193,7 @@
         $('jarInfo').textContent = version ? ('原版 ' + version) : '未找到 jar';
         $('jarInfo').title = info.jar_path || '没找到客户端 jar，原版物品会没有贴图';
         $('jarInfo').className = version ? 'ws-path ok' : 'ws-path';
+        $('jarClear').hidden = !version;
         var parts = [];
         if (list.length) {
             parts.push('扫到 ' + (info.count || 0) + ' 条配方' +
@@ -3654,9 +3655,24 @@
         $('emptyPick').addEventListener('click', function () {
             pickFolder('auto');
         });
-        // 「＋ 加文件」：直接弹目录框，选完自己认（游戏目录 / 整合包 / 模组项目 / 数据包）
+        // 「＋ 加文件 / jar」：直接弹目录框，选完自己认（游戏目录 / 整合包 / 模组项目 / 数据包）
         $('pickWorkspace').addEventListener('click', function () {
             pickFolder('auto');
+        });
+        // 版本旁边的 ×：只是不用这一版当原版来源，不删任何文件
+        $('jarClear').addEventListener('click', function () {
+            postJson('/api/clear-version', {}).then(function (result) {
+                if (result.status !== 200) {
+                    $('banner').textContent = '清不掉：' + (result.data.error || result.status);
+                    return;
+                }
+                applyWorkspace(result.data.state);
+                return Promise.all([loadItems(true), 刷新两个库()]).then(renderPicker);
+            }).then(function () {
+                $('banner').textContent = '已经不用这一版当原版来源了（文件没动）';
+            }).catch(function (error) {
+                $('banner').textContent = '清不掉：' + error.message;
+            });
         });
         // 一个入口吃下所有 jar：客户端 jar 当原版来源，模组 jar 当只读工作区
         function 加jar结果(result) {
