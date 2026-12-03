@@ -33,11 +33,7 @@
 <div id="workspaceBar" class="workspace-bar">
     <span class="ws-title">工作区</span>
     <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
-    <button id="pickWorkspace" title="加工作区：文件夹、客户端 jar、模组 jar 都从这里进（jar 进去是只读，贴图和中文名照样能用）">＋ 加文件</button>
-    <div id="addMenu" class="add-menu" hidden>
-        <button data-add="folder" title="数据包目录、模组项目根目录，或者 src/main/resources">选文件夹…</button>
-        <button data-add="jar" title="客户端 jar 会当成原版来源；模组 jar 会挂成只读工作区">选 jar / zip 文件…</button>
-    </div>
+    <button id="pickWorkspace" title="选一个文件夹：游戏目录、整合包、模组项目、数据包都行，编辑器自己认；jar 也可以直接拖进窗口">＋ 加文件</button>
     <span class="ws-gap"></span>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
     <span class="ws-gap"></span>
@@ -439,6 +435,17 @@
         <div class="actions">
             <button id="quitYes" class="danger">继续</button>
             <button id="quitNo">取消</button>
+        </div>
+    </div>
+</div>
+
+<div id="verModal" class="modal" hidden>
+    <div class="panel modal-panel">
+        <h2>用哪一个游戏版本？</h2>
+        <p id="verHint">这个目录里装了好几个版本，选一个当原版来源。</p>
+        <div id="verList" class="ver-list"></div>
+        <div class="actions">
+            <button id="verCancel">取消</button>
         </div>
     </div>
 </div>

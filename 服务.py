@@ -468,6 +468,110 @@ class Editor:
                 self._重建来源()
             return self.配置["game_dir"]
 
+    # ---- 选目录时自己认：游戏目录 / 版本文件夹 / 模组项目 / 数据包 ----
+
+    @staticmethod
+    def _版本表(path):
+        """给一层目录，列出里面的游戏版本：[{"id","folder","jar"}]。"""
+        found = []
+        versions = os.path.join(path, "versions")
+        if os.path.isdir(versions):
+            try:
+                名字们 = sorted(os.listdir(versions))
+            except OSError:
+                名字们 = []
+            for name in 名字们:
+                folder = os.path.join(versions, name)
+                if not os.path.isdir(folder):
+                    continue
+                jars = 来源.原版jar._同目录候选(folder)
+                if jars:
+                    found.append({"id": name, "folder": folder, "jar": jars[0]})
+            return found
+        # 直接选到某个版本文件夹（HMCL 版本隔离）：里面摊着 <版本>.jar + <版本>.json
+        jars = 来源.原版jar._同目录候选(path)
+        if jars and (os.path.isfile(os.path.join(path, "version.json"))
+                     or any(os.path.isfile(os.path.join(path, name[:-4] + ".json")) for name in
+                            [os.path.basename(p) for p in jars])):
+            found.append({"id": os.path.basename(path), "folder": path, "jar": jars[0]})
+        return found
+
+    def 打开版本(self, 根, 版本, mods=True):
+        """用某一版客户端 jar 当原版来源，把它旁边的 mods/*.jar 一条条挂成工作区。"""
+        with self.锁:
+            版本表 = self._版本表(根)
+            if not 版本表:
+                raise 工作区模块.工作区错误(400, "这个文件夹里没找到游戏版本：%s" % 根)
+            选中 = None
+            for 项 in 版本表:
+                if 项["id"] == 版本 or not 版本:
+                    选中 = 项
+                    break
+            if 选中 is None:
+                raise 工作区模块.工作区错误(400, "没有这个版本：%s" % 版本)
+            self.设置客户端jar(选中["jar"])
+            self.设置游戏目录(根)
+            self.配置["client_version"] = 选中["id"]
+            已加 = 0
+            if mods:
+                可能 = [os.path.join(选中["folder"], "mods"), os.path.join(根, "mods")]
+                for 目录 in 可能:
+                    if not os.path.isdir(目录):
+                        continue
+                    for name in sorted(os.listdir(目录)):
+                        if not name.lower().endswith(".jar"):
+                            continue
+                        路 = os.path.join(目录, name)
+                        try:
+                            空间 = self.添加工作区(路)
+                        except 工作区模块.工作区错误:
+                            continue
+                        配置.remember_workspace(self.配置, 空间.root if 空间 else 路)
+                        已加 += 1
+                    break           # 只认第一处存在的 mods
+            配置.save(self.配置)
+            return {"ok": True, "kind": "game", "version": 选中["id"], "jar": 选中["jar"],
+                    "mods": 已加, "root": 根, "state": self.状态()}
+
+    def 识别目录(self, path):
+        """玩家随便选一层目录：自己判断是游戏目录、版本文件夹、模组项目还是数据包。"""
+        with self.锁:
+            path = os.path.normpath(os.path.abspath(str(path or "")))
+            if not os.path.isdir(path):
+                raise 工作区模块.工作区错误(400, "这个文件夹不存在：%s" % path)
+            版本表 = self._版本表(path)
+            if 版本表:
+                # 有 versions/ 就是游戏根；直接选到某个版本文件夹就往上找 .minecraft
+                根 = path if os.path.isdir(os.path.join(path, "versions")) else (
+                    _游戏根(path) or os.path.dirname(path))
+                if len(版本表) > 1:
+                    return {"ok": True, "kind": "choose-version", "root": 根,
+                            "path": path, "versions": [项["id"] for 项 in 版本表]}
+                return self.打开版本(根, 版本表[0]["id"])
+            # mods 堆着 jar 的整合包目录：挂上这一堆模组，游戏目录也顺手记成它
+            mods = os.path.join(path, "mods")
+            已加 = 0
+            if os.path.isdir(mods):
+                self.设置游戏目录(path)
+                for name in sorted(os.listdir(mods)):
+                    if not name.lower().endswith(".jar"):
+                        continue
+                    路 = os.path.join(mods, name)
+                    try:
+                        空间 = self.添加工作区(路)
+                    except 工作区模块.工作区错误:
+                        continue
+                    配置.remember_workspace(self.配置, 空间.root if 空间 else 路)
+                    已加 += 1
+                配置.save(self.配置)
+                return {"ok": True, "kind": "modpack", "path": path, "mods": 已加,
+                        "state": self.状态()}
+            空间 = self.添加工作区(path)
+            配置.remember_workspace(self.配置, 空间.root if 空间 else path)
+            配置.save(self.配置)
+            return {"ok": True, "kind": "workspace", "path": 空间.root if 空间 else path,
+                    "state": self.状态()}
+
     def _重建来源(self):
         """资源来源跟着工作区与游戏目录重开一次；旧的要 close，否则 jar 句柄会攒着。"""
         old = self.来源
@@ -1531,6 +1635,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_json({"ok": True})
             if route == "/api/add-jar":
                 return self._加本地jar(body)
+            if route == "/api/open-version":
+                return self._打开版本(body)
             if route == "/api/refresh":
                 EDITOR.刷新工作区()
                 配置.save(EDITOR.配置)
@@ -1740,9 +1846,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json({"ok": False, "error": "只认 .jar / .zip"}, 400)
         return self._收下jar(path)
 
+    def _打开版本(self, body):
+        """目录里有好几个游戏版本时，玩家选完这一版再打开。"""
+        root = str(body.get("root") or "").strip()
+        version = str(body.get("version") or "").strip()
+        if not root:
+            return self.send_json({"ok": False, "error": "没给游戏目录"}, 400)
+        try:
+            return self.send_json(EDITOR.打开版本(root, version))
+        except 工作区模块.工作区错误 as error:
+            return self.send_json({"ok": False, "error": error.message}, 400)
+
     def _选文件夹(self, body):
         what = body.get("what") or "workspace"
         current = (EDITOR.工作区.root if EDITOR.工作区 else "") or EDITOR.配置.get("game_dir") or ""
+        if what == "auto":
+            # 「＋ 加文件」：直接弹目录框，选完自己认是游戏目录 / 项目 / 数据包
+            chosen = _在子进程里选文件夹(
+                "选一个文件夹（游戏目录 / 整合包 / 模组项目 / 数据包都行）", current)
+            if not chosen:
+                return self.send_json({"ok": False, "canceled": True})
+            结果 = EDITOR.识别目录(chosen)
+            结果["state"] = EDITOR.状态()
+            return self.send_json(结果)
         chosen = _在子进程里选文件夹(
             "选择模组项目根目录（或 src/main/resources / 数据包根）" if what == "workspace"
             else "选择 .minecraft 文件夹",

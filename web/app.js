@@ -1223,26 +1223,71 @@
                     (result.data.error || result.status);
                 return;
             }
-            if (!result.data.ok) {
+            var 数据 = result.data || {};
+            if (!数据.ok) {
                 return;  // 玩家点了取消
             }
-            applyWorkspace(result.data.state);
-            // 只有服务端明确说“这是游戏目录”时才走游戏那套；其它情况（比如自动找到
-            // src/main/resources）照样按工作区加载
-            var asGame = result.data.kind === 'game';
-            if (result.data.message) {
-                $('banner').textContent = result.data.message;
+            if (数据.kind === 'choose-version') {
+                开版本选择(数据.root, 数据.versions || []);
+                return;
             }
-            if (asGame) {
-                return loadItems(true).then(renderPicker);
-            }
-            return Promise.all([loadItems(true), loadRecipes(false), loadLoot(false)]).then(function () {
-                renderAll();
-                renderPicker();
-                renderRecipeList();
-            });
+            return 收下目录(数据);
         }).catch(function (error) {
             $('banner').textContent = '选文件夹失败：' + error.message;
+        });
+    }
+
+    // 目录认完了：游戏目录 / 整合包 / 模组项目 / 数据包，各自把话说清楚
+    function 收下目录(数据) {
+        if (数据.state) {
+            applyWorkspace(数据.state);
+        }
+        var 话 = '';
+        if (数据.kind === 'game') {
+            话 = '原版用 ' + 数据.version + '，顺手挂上了 ' + (数据.mods || 0) + ' 个模组';
+        } else if (数据.kind === 'modpack') {
+            话 = '这是个整合包目录：挂上了 ' + (数据.mods || 0) + ' 个模组';
+        } else if (数据.kind === 'workspace') {
+            话 = '工作区加好了：' + (数据.path || '');
+        }
+        return Promise.all([loadItems(true), 刷新两个库()]).then(function () {
+            renderAll();
+            renderPicker();
+            renderRecipeList();
+            if (话) {
+                $('banner').textContent = 话;
+            }
+        });
+    }
+
+    // 目录里有好几个游戏版本：让玩家挑一个再打开
+    var 待选版本 = { root: '', versions: [] };
+
+    function 开版本选择(root, versions) {
+        待选版本 = { root: root, versions: versions };
+        $('verHint').textContent = '这个目录里装了好几个游戏版本，选一个当原版来源：';
+        $('verList').innerHTML = versions.map(function (name) {
+            return '<button data-version="' + esc(name) + '">' + esc(name) + '</button>';
+        }).join('') || '<div class="hint">没读到版本</div>';
+        $('verModal').hidden = false;
+    }
+
+    function 关版本选择() {
+        $('verModal').hidden = true;
+    }
+
+    function 选版本(version) {
+        var 根 = 待选版本.root;
+        关版本选择();
+        $('banner').textContent = '正在打开 ' + version + '…';
+        postJson('/api/open-version', { root: 根, version: version }).then(function (result) {
+            if (result.status !== 200) {
+                $('banner').textContent = '打开失败：' + (result.data.error || result.status);
+                return;
+            }
+            收下目录(result.data);
+        }).catch(function (error) {
+            $('banner').textContent = '打开失败：' + error.message;
         });
     }
 
@@ -3416,9 +3461,6 @@
             if (!event.target.closest('#libMenu')) {
                 关闭预览菜单();
             }
-            if (!event.target.closest('#addMenu, #pickWorkspace')) {
-                加文件菜单(false);
-            }
         }, true);
         window.addEventListener('resize', function () {
             关闭菜单();
@@ -3591,23 +3633,11 @@
         });
 
         $('emptyPick').addEventListener('click', function () {
-            pickFolder('workspace');
+            pickFolder('auto');
         });
-        // 「＋ 加文件」：一个按钮，点开再选文件夹还是 jar（省得顶上排一长串按钮）
-        function 加文件菜单(开) {
-            var 菜单节点 = $('addMenu');
-            if (!开) {
-                菜单节点.hidden = true;
-                return;
-            }
-            var 框 = $('pickWorkspace').getBoundingClientRect();
-            菜单节点.hidden = false;
-            菜单节点.style.left = Math.round(框.left) + 'px';
-            菜单节点.style.top = Math.round(框.bottom + 4) + 'px';
-        }
-        $('pickWorkspace').addEventListener('click', function (event) {
-            event.stopPropagation();
-            加文件菜单($('addMenu').hidden);
+        // 「＋ 加文件」：直接弹目录框，选完自己认（游戏目录 / 整合包 / 模组项目 / 数据包）
+        $('pickWorkspace').addEventListener('click', function () {
+            pickFolder('auto');
         });
         // 一个入口吃下所有 jar：客户端 jar 当原版来源，模组 jar 当只读工作区
         function 加jar结果(result) {
@@ -3639,18 +3669,21 @@
             $('banner').textContent = '正在读 ' + 路.split(/[\\/]/).pop() + '…';
             postJson('/api/add-jar', { path: 路 }).then(加jar结果);
         }
-        $('addMenu').addEventListener('click', function (event) {
-            var 项 = event.target.closest('button[data-add]');
-            if (!项) {
-                return;
+        // 版本选择弹窗：点一版就打开
+        $('verList').addEventListener('click', function (event) {
+            var 钮 = event.target.closest('button[data-version]');
+            if (钮) {
+                选版本(钮.getAttribute('data-version'));
             }
-            加文件菜单(false);
-            if (项.getAttribute('data-add') === 'folder') {
-                pickFolder('workspace');
-                return;
-            }
-            postJson('/api/pick-file', {}).then(加jar结果);
         });
+        $('verCancel').addEventListener('click', 关版本选择);
+        // 地址栏带 #debug 时把几个内部函数挂出来，方便自己验界面（正常用不到）
+        if (location.hash.indexOf('debug') >= 0) {
+            window.__调试 = {
+                开版本选择: 开版本选择, 选版本: 选版本, 收下目录: 收下目录,
+                识别目录结果: function () { return 待选版本; }
+            };
+        }
         // 手动从 GitHub 下载的安装包：直接拖进窗口就能覆盖更新（省得再找“检查更新”）
         window.addEventListener('dragover', function (event) {
             var 类型 = event.dataTransfer && event.dataTransfer.types;

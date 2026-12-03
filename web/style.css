@@ -147,11 +147,15 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 .loot-pool-head label { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 4px; }
 .loot-pool-head input { width: 58px; }
 
-/* 整栏 json 收起来：顶上那个 JSON 按钮开 / 关（淡灰，不抢眼） */
+/* 整栏 json 收起来：顶上那个 JSON 按钮开 / 关（平时就是一段灰字，悬停才出框） */
 #jsonCol.collapsed { display: none; }
-#jsonShow { color: #8b93a3; border-color: #2c3444; background: transparent; }
-#jsonShow:hover { color: #d7deea; border-color: #4a5468; }
-#jsonShow.on { border-color: #3a4458; color: #cfd6e3; }
+#jsonShow {
+    color: #79818f;
+    background: transparent;
+    border-color: transparent;
+}
+#jsonShow:hover { color: #d7deea; border-color: #3a4458; }
+#jsonShow.on { color: #aab3c3; border-color: transparent; }
 
 .jsonTitle { color: #cfd8e6; font-size: 13px; font-weight: 600; }
 
@@ -1232,6 +1236,25 @@ pre.json { min-height: 120px; flex: 1; }
 }
 
 .modal-panel { width: 380px; }
+
+/* 选游戏版本：一版一行，长名字截断 */
+.ver-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 320px;
+    overflow: auto;
+    margin-bottom: 12px;
+}
+.ver-list button {
+    text-align: left;
+    padding: 8px 10px;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ver-list button.on { border-color: var(--accent); color: #fff; }
 
 .modal-panel p {
     margin: 0 0 12px;
