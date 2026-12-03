@@ -3572,6 +3572,11 @@
             renderPicker();
         });
         $('chips').addEventListener('click', function (event) {
+            if (event.target.closest('[data-chip-more]')) {
+                模组片收起 = !模组片收起;
+                renderChips();
+                return;
+            }
             var button = event.target.closest('button[data-ns]');
             if (!button) {
                 return;
@@ -3881,6 +3886,21 @@
                 焦点.区 = '配方库';
                 openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
             }
+        });
+        // json 那一栏的三颗按钮：编写/应用、取消、复制
+        $('jsonEdit').addEventListener('click', function () {
+            if (状态json.在编) {
+                应用json();
+            } else {
+                切json编辑(true);
+            }
+        });
+        $('jsonCancel').addEventListener('click', function () {
+            切json编辑(false);
+        });
+        $('copy').addEventListener('click', function () {
+            copyText(状态json.在编 ? $('jsonEditBox').value : $('jsonOut').textContent);
+            $('banner').textContent = 'json 已复制';
         });
         $('loadRecipe').addEventListener('click', function () {
             if (!state.browse.json) {
@@ -7187,19 +7207,31 @@
         document.body.removeChild(area);
     }
 
+    // 物品栏上面的模组片：模组一多就先只放前几个，剩下的折起来
+    var 模组片收起 = true;
+
     function renderChips() {
         // 筛选片跟着实际有哪些模组走：有几个模组就几个片，名字用 mods.toml 里的显示名
-        var chips = [['all', '全部']];
-        (state.namespaces || []).forEach(function (模组) {
-            chips.push([模组.ns, 模组.label || 模组.ns]);
-        });
-        chips.push(['minecraft', '原版']);
-        chips.push(['tag', '标签']);
-        $('chips').innerHTML = chips.map(function (pair) {
+        var 模组们 = state.namespaces || [];
+        var 上限 = 8;
+        var 要折 = 模组片收起 && 模组们.length > 上限;
+        var 显示 = 要折 ? 模组们.slice(0, 上限) : 模组们;
+        function 片(pair) {
             return '<button data-ns="' + esc(pair[0]) + '"' +
                 (state.filter.ns === pair[0] ? ' class="on"' : '') + '>' +
                 esc(pair[1]) + '</button>';
+        }
+        var html = 片(['all', '全部']);
+        html += 显示.map(function (模组) {
+            return 片([模组.ns, 模组.label || 模组.ns]);
         }).join('');
+        if (模组们.length > 上限) {
+            html += '<button class="more" data-chip-more="1">' +
+                (要折 ? '还有 ' + (模组们.length - 上限) + ' 个…' : '收起') + '</button>';
+        }
+        html += 片(['minecraft', '原版']);
+        html += 片(['tag', '标签']);
+        $('chips').innerHTML = html;
     }
 
     function renderRecipeChips() {

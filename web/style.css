@@ -1163,6 +1163,13 @@ pre.json { min-height: 120px; flex: 1; }
 .picker .head input { width: 100%; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button.on { background: #2b4d7d; border-color: #3a6aa8; color: #fff; }
+/* 模组太多时那个「还有 N 个…」：虚线框，一眼看出是收/展 */
+.chips button.more {
+    color: var(--dim);
+    border-style: dashed;
+    background: transparent;
+}
+.chips button.more:hover { color: var(--text); }
 
 .item-list { flex: 1; overflow: auto; min-height: 0; }
 .item {
