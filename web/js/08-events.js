@@ -782,11 +782,6 @@ function bindEvents() {
         关泛用菜单();
         泛用加格();
     });
-    $('gMenuSub').addEventListener('click', function () {
-        var 号 = Number($('gMenu').getAttribute('data-gslot'));
-        关泛用菜单();
-        泛用加一种(号);
-    });
     $('gMenuCand').addEventListener('click', function () {
         var 号 = Number($('gMenu').getAttribute('data-gslot'));
         关泛用菜单();

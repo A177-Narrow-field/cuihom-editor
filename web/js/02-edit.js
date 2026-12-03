@@ -733,30 +733,6 @@ function 泛用加选中(号, id) {
     $('banner').textContent = '加了一种：' + displayName(id);
     return true;
 }
-function 泛用加一种(号) {
-    var 项 = 泛用格们()[号];
-    if (!项 || 项.类型 !== '多选') {
-        return;
-    }
-    问一下('再加一种？',
-        '这一组会多一件（先照最后一件复制，你再点它换掉）：结构变了，游戏认不认不敢保证。',
-        '加一种').then(function (行) {
-            if (!行) {
-                return;
-            }
-            var k = core.泛用加选(state.raw.json, 项.路);
-            if (k < 0) {
-                $('banner').textContent = '加不了：这一格不是多选组';
-                return;
-            }
-            泛用.选中 = 号;
-            泛用.子选 = k;
-            泛用.模型 = core.泛用猜(state.raw.json);
-            updateJson();
-            画泛用();
-            $('banner').textContent = '加了一种：点它再点右边物品换掉，记得另存为试一份';
-        });
-}
 function 泛用收尾(号, id, 话) {
     泛用.选中 = 号;
     泛用.模型 = core.泛用猜(state.raw.json);
@@ -933,11 +909,9 @@ function 开泛用菜单(event, 号) {
     $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
     $('gMenuAir').hidden = 项.类型 === '看不懂' || 项.id === 'minecraft:air';
     $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
-    $('gMenuSub').hidden = 项.类型 !== '多选';
     $('gMenuCand').hidden = 项.类型 !== '多选';
     $('gMenuDel').hidden = !项.可删;
-    $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden &&
-        $('gMenuSub').hidden;
+    $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden;
     $('gMenu').hidden = false;
     摆菜单($('gMenu'), event.clientX, event.clientY);
 }
