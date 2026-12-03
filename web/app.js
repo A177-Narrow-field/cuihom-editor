@@ -4916,8 +4916,15 @@
     }
 
     // 战利品库的表头默认展开：点了才收起来，点过就按玩家点的记
+    // 战利品库的分组也默认收着：搜东西时全展开，玩家点过就按点过的记
     function 库收着(店, 键) {
-        return !!店.收起[键];
+        if (loot.query.trim()) {
+            return false;
+        }
+        if (Object.prototype.hasOwnProperty.call(店.收起, 键)) {
+            return !!店.收起[键];
+        }
+        return true;
     }
 
     function renderLootList() {
