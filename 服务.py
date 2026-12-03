@@ -1199,47 +1199,57 @@ class Editor:
             return space.删除(rel)
 
     def 另存为(self, payload):
-        """弹系统「另存为」框，把当前 json 写到玩家选的位置。
+        """弹系统「另存为」框，把这段 json 写到玩家选的位置。
 
         选在工作区 data 下就当成那一条配方（存完能接着覆盖、列表里也更新）；
-        选在别处就是个普通 json 文件，工作区不动。取消返回 {"ok": False, "cancel": True}。
+        选在别处（或者还没开工作区、工作区是 jar）就是个普通 json 文件，工作区不动。
+        取消返回 {"ok": False, "cancel": True}。
         """
         raw = payload.get("json")
         if not isinstance(raw, dict):
             raise 工作区模块.工作区错误(400, "内容不是 JSON 对象")
         种类 = "loot" if payload.get("kind") == "loot" else "recipe"
+        名字 = _文件名(payload.get("name"))
+        if not 名字:
+            名字 = "new_" + 种类
+        if not 名字.lower().endswith(".json"):
+            名字 += ".json"
         with self.锁:
             space = self.找工作区(str(payload.get("root") or ""))
             if space is None and self.工作区们:
                 space = self.工作区们[0]
-            if space is None:
-                raise 工作区模块.工作区错误(400, "还没有选择工作区")
-            默认 = str(payload.get("rel") or "").replace("\\", "/").strip("/")
-            # 默认位置依次退：正在编辑的那个文件 → 按 ns/folder/名字算 → 干脆 new_recipe.json
-            # （名字里带中文之类不合法字符时，后两级保证还能打开对话框）
-            试法 = []
-            if 默认:
-                试法.append(lambda: space._检查相对路径(默认))
-            试法.append(lambda: space._新路径(payload, 种类))
-            试法.append(lambda: space._新路径(
-                dict(payload, ns="cuihom", folder="", name="new_" + 种类), 种类))
+            if space is not None and space.是jar:
+                # jar 里面写不进去：当成普通文件存到玩家挑的位置
+                space = None
             默认绝对 = ""
-            for 试 in 试法:
-                try:
-                    默认绝对 = space._路径(试())
-                    break
-                except 工作区模块.工作区错误:
-                    continue
+            # 默认位置依次退：正在编辑的那个文件 → 按 ns/folder/名字算 → new_xxx.json
+            # （名字里带中文之类不合法字符时，后两级保证还能打开对话框）
+            if space is not None:
+                默认 = str(payload.get("rel") or "").replace("\\", "/").strip("/")
+                试法 = []
+                if 默认:
+                    试法.append(lambda: space._检查相对路径(默认))
+                试法.append(lambda: space._新路径(payload, 种类))
+                试法.append(lambda: space._新路径(
+                    dict(payload, ns="cuihom", folder="", name="new_" + 种类), 种类))
+                for 试 in 试法:
+                    try:
+                        默认绝对 = space._路径(试())
+                        break
+                    except 工作区模块.工作区错误:
+                        continue
+            基准 = os.path.realpath(space._数据根()) if space is not None else ""
             if not 默认绝对:
-                raise 工作区模块.工作区错误(400, "算不出默认的保存位置")
-            基准 = os.path.realpath(space._数据根())
+                默认绝对 = os.path.join(self._存json目录(space), 名字)
         # 对话框在锁外面弹：万一玩家半天不选，别把整个编辑器卡住
         选中 = _在子进程里选文件夹("保存 json 到…", os.path.dirname(默认绝对), "save",
-                                    os.path.basename(默认绝对))
+                                    os.path.basename(默认绝对) or 名字)
         if not 选中:
             return {"ok": False, "cancel": True}
+        if not 选中.lower().endswith(".json"):
+            选中 += ".json"
         真 = os.path.realpath(选中)
-        if 真.startswith(基准 + os.sep):
+        if 基准 and 真.startswith(基准 + os.sep):
             rel = os.path.relpath(真, 基准).replace(os.sep, "/")
             try:
                 rel = space._检查相对路径(rel)
@@ -1251,15 +1261,35 @@ class Editor:
                     result["root"] = space.root
                 result["path"] = 选中
                 result["inside"] = True
+                self._记住存json目录(选中)
                 return result
         # 工作区外面（或者不在 recipes / loot_tables 目录下）：就是个普通文件
-        os.makedirs(os.path.dirname(选中), exist_ok=True)
+        os.makedirs(os.path.dirname(选中) or ".", exist_ok=True)
         temp = 选中 + ".tmp"
         with open(temp, "w", encoding="utf-8", newline="\n") as handle:
             json.dump(raw, handle, ensure_ascii=False, indent=2)
             handle.write("\n")
         os.replace(temp, 选中)
+        self._记住存json目录(选中)
         return {"ok": True, "path": 选中, "rel": "", "inside": False}
+
+    def _存json目录(self, space):
+        """另存为框从哪儿开始：上次存过的目录 → 工作区 data → 桌面。"""
+        for 候选 in (self.配置.get("json_dir"),
+                     (space._数据根() if space is not None else ""),
+                     os.path.join(os.path.expanduser("~"), "Desktop")):
+            候选 = str(候选 or "").strip()
+            if 候选 and os.path.isdir(候选):
+                return 候选
+        return os.path.expanduser("~")
+
+    def _记住存json目录(self, 选中):
+        """记下这次挑的目录，下次另存为直接从这儿开始。"""
+        try:
+            self.配置["json_dir"] = os.path.dirname(选中)
+            配置.save(self.配置)
+        except OSError:
+            pass
 
     # ---- 物品 ----
 
@@ -1467,6 +1497,13 @@ def _游戏根(path):
             break
         path = 上一级
     return ""
+
+
+def _文件名(文本):
+    """默认文件名：把 Windows 认不了的符号换成下划线，中文照留。"""
+    禁 = set('\\/:*?"<>|')
+    文本 = "".join("_" if ch in 禁 else ch for ch in str(文本 or ""))
+    return 文本.strip(" .")
 
 
 def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):

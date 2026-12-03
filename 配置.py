@@ -62,9 +62,10 @@ def default_game_dir():
 def defaults():
     # workspaces 是列表：玩家可以同时挂好几份目录（数据包 + 模组 resources），也能挂 jar
     # client_off：玩家点过版本旁边的 ×，就别再自动去找客户端 jar 了
+    # json_dir：上次「另存为」挑的目录，下次从这儿开始
     return {"workspaces": [], "game_dir": default_game_dir(),
             "client_jar": "", "recent": [], "check_update": True,
-            "client_off": False}
+            "client_off": False, "json_dir": ""}
 
 
 def _像工作区(path):
@@ -134,6 +135,10 @@ def load():
     # 版本旁边点过 ×：不再自动挑客户端 jar
     if isinstance(raw.get("client_off"), bool):
         data["client_off"] = raw["client_off"]
+    # 上次另存为挑的目录只在还存在的时才算数
+    json_dir = raw.get("json_dir")
+    if isinstance(json_dir, str) and os.path.isdir(json_dir.strip()):
+        data["json_dir"] = os.path.normpath(json_dir.strip())
     return data
 
 
@@ -148,6 +153,7 @@ def save(config):
         "recent": [str(item) for item in (config.get("recent") or []) if item][:MAX_RECENT],
         "check_update": bool(config.get("check_update", True)),
         "client_off": bool(config.get("client_off", False)),
+        "json_dir": str(config.get("json_dir") or ""),
     }
     target = config_path()
     temp = target + ".tmp"

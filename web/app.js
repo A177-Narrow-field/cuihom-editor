@@ -674,9 +674,10 @@
         renderWarnings([]);
         var 名 = (原.name || '').trim() || 'new_recipe';
         var 坏 = !/^[a-z0-9_.-]+$/.test(名);
+        var 目录 = 原.kind === 'loot' ? 'loot_tables' : 'recipes';
         $('fileHint').innerHTML = 坏
             ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
-            : '存到 data/cuihom/recipes/' + esc(名) + '.json';
+            : '存到 data/cuihom/' + 目录 + '/' + esc(名) + '.json';
         renderSaveButtons();
         return { json: 原.json || {}, warnings: [] };
     }
@@ -1045,8 +1046,9 @@
         开json栏(true);
         $('jsonOut').hidden = 状态json.在编;
         $('jsonEditBox').hidden = !状态json.在编;
-        $('jsonEdit').textContent = 状态json.在编 ? '应用' : '编写';
-        $('jsonEdit').className = 状态json.在编 ? 'mini primary' : 'mini';
+        // 「编写」和「应用」分成两颗：编写只在只读时露，应用只在改的时候露
+        $('jsonEdit').hidden = 状态json.在编;
+        $('jsonApply').hidden = !状态json.在编;
         $('jsonCancel').hidden = !状态json.在编;
         if (状态json.在编) {
             $('jsonEditBox').value = $('jsonOut').textContent;
@@ -1081,6 +1083,8 @@
                 return;
             }
             state.lootSel = null;
+            state.lootMode = 模式从类型(对象.type);
+            renderModeSelect();
             renderAll();
         } else {
             var 新;
@@ -1094,10 +1098,100 @@
             新.sel = state.data.sel;
             state.data = 新;
             state.选中项 = null;
+            // 换了类型（比如把熔炼 json 贴进来）下拉也得跟着换，不然左边还显示原来的台子
+            renderModeSelect();
             renderAll();
         }
         $('banner').textContent = '按你写的 json 重画好了（记得再点保存）';
         切json编辑(false);
+    }
+
+    // 「另存为」：弹系统框自己挑存到哪儿；存的就是面板里这段 json
+    // （在编就存文本框里改过的，没在编就存现在生成的那段），跟工作区那份互不影响
+    function json另存为() {
+        var 对象;
+        try {
+            对象 = JSON.parse(状态json.在编 ? $('jsonEditBox').value
+                : ($('jsonOut').textContent || '{}'));
+        } catch (错误) {
+            $('banner').textContent = 'json 写得不对：' + 错误.message;
+            return;
+        }
+        if (!对象 || typeof 对象 !== 'object' || Array.isArray(对象)) {
+            $('banner').textContent = '最外层得是一个 { } 对象';
+            return;
+        }
+        var payload = savePayload('');
+        payload.json = 对象;
+        postJson('/api/save-as', payload).then(function (result) {
+            var 数据 = result.data || {};
+            if (result.status === 200 && 数据.ok) {
+                $('banner').textContent = '已存到：' + (数据.path || 数据.rel);
+                if (数据.inside && 数据.rel) {
+                    // 存进工作区了：以后「覆盖」就对着这个文件
+                    if (state.raw) {
+                        state.raw.rel = 数据.rel;
+                        state.raw.root = 数据.root || state.raw.root;
+                    } else if (isLootMode()) {
+                        lootEdit.rel = 数据.rel;
+                        lootEdit.root = 数据.root || lootEdit.root;
+                        var 信息 = 拆战利品路径(数据.rel);
+                        lootEdit.name = 信息.name || lootEdit.name;
+                        $('name').value = lootEdit.name;
+                        if (信息.folder) {
+                            $('lootFolder').value = 信息.folder;
+                        }
+                        $('lootWhere').textContent = '存到 ' + 数据.rel;
+                    } else {
+                        state.source = { src: 'project', rel: 数据.rel, id: 数据.id,
+                            root: 数据.root || '' };
+                    }
+                    renderSaveButtons();
+                    刷新两个库();
+                }
+                return;
+            }
+            if (数据.cancel) {
+                $('banner').textContent = '没选位置，这次没存';
+                return;
+            }
+            $('banner').textContent = '保存失败：' + (数据.error || result.status);
+        }).catch(function (错误) {
+            $('banner').textContent = '保存失败：' + 错误.message;
+        });
+    }
+
+    // 配方库 / 战利品库预览里的「另存为」：把预览这段 json 存出去，不动编辑区
+    function 存预览json(json, id, kind, root) {
+        if (!json) {
+            $('banner').textContent = '还没有内容可存';
+            return;
+        }
+        var 号 = String(id || '');
+        var 冒 = 号.indexOf(':');
+        var ns = 冒 >= 0 ? 号.slice(0, 冒) : 'minecraft';
+        var 名 = 冒 >= 0 ? 号.slice(冒 + 1) : 号;
+        名 = 名.split('/').pop();
+        postJson('/api/save-as', {
+            root: root || '', kind: kind || 'recipe',
+            ns: ns, folder: '', name: 名, rel: '', json: json
+        }).then(function (result) {
+            var 数据 = result.data || {};
+            if (result.status === 200 && 数据.ok) {
+                $('banner').textContent = '已存到：' + (数据.path || 数据.rel);
+                if (数据.inside) {
+                    刷新两个库();
+                }
+                return;
+            }
+            if (数据.cancel) {
+                $('banner').textContent = '没选位置，这次没存';
+                return;
+            }
+            $('banner').textContent = '保存失败：' + (数据.error || result.status);
+        }).catch(function (错误) {
+            $('banner').textContent = '保存失败：' + 错误.message;
+        });
     }
 
     // 配方纸是闸口：不勾就是普通合成，勾了才写 formula 并要求配方纸 id 对得上
@@ -1370,6 +1464,7 @@
             return {
                 rel: rel || '',
                 root: state.raw.root || '',
+                kind: state.raw.kind === 'loot' ? 'loot' : 'recipe',
                 ns: 'cuihom',
                 folder: '',
                 name: (state.raw.name || '').trim(),
@@ -3076,6 +3171,8 @@
                 $('recipePreview').innerHTML = previewJson(detail.json, detail.id || id);
                 $('recipeJson').textContent = state.browse.jsonText;
                 $('copyRecipe').disabled = false;
+                $('recipeEdit').disabled = false;
+                $('recipeSaveAs').disabled = false;
                 $('recipePath').textContent = shownPath;
                 var loadable = true;
                 try {
@@ -3887,17 +3984,15 @@
                 openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
             }
         });
-        // json 那一栏的三颗按钮：编写/应用、取消、复制
+        // json 那一栏的按钮：编写 / 应用 / 取消 / 另存为 / 复制
         $('jsonEdit').addEventListener('click', function () {
-            if (状态json.在编) {
-                应用json();
-            } else {
-                切json编辑(true);
-            }
+            切json编辑(true);
         });
+        $('jsonApply').addEventListener('click', 应用json);
         $('jsonCancel').addEventListener('click', function () {
             切json编辑(false);
         });
+        $('jsonSaveAs').addEventListener('click', json另存为);
         $('copy').addEventListener('click', function () {
             copyText(状态json.在编 ? $('jsonEditBox').value : $('jsonOut').textContent);
             $('banner').textContent = 'json 已复制';
@@ -3915,6 +4010,17 @@
         });
         $('copyRecipe').addEventListener('click', function () {
             copyText(state.browse.jsonText);
+        });
+        // 预览里的「编写」：按原样 json 拿到编辑区，不进表单（模组自己的字段一个都不丢）
+        $('recipeEdit').addEventListener('click', function () {
+            if (!state.browse.json) {
+                return;
+            }
+            载入原样(state.browse.json, state.browse.id, state.browse.rel,
+                state.browse.src, state.browse.root);
+        });
+        $('recipeSaveAs').addEventListener('click', function () {
+            存预览json(state.browse.json, state.browse.id, 'recipe', state.browse.root);
         });
         // 预览里的「复制指令」小按钮（配方纸的 /cuihom formula …）
         document.addEventListener('click', function (event) {
@@ -4000,6 +4106,22 @@
         $('lootPreview').addEventListener('click', 预览点选);
         $('copyLoot').addEventListener('click', function () {
             copyText($('lootJson').textContent);
+        });
+        // 战利品预览：「编写」按原样 json 拿进编辑区（表里有什么就改什么，不强行套表单）
+        $('lootEdit').addEventListener('click', function () {
+            var 预 = state.lootPreview;
+            if (!预) {
+                return;
+            }
+            载入原样(预.detail.json, 预.row.id, 预.detail.rel || 预.row.rel,
+                预.detail.src || 预.row.src, 预.row.root, 'loot');
+        });
+        $('lootSaveAs').addEventListener('click', function () {
+            var 预 = state.lootPreview;
+            if (!预) {
+                return;
+            }
+            存预览json(预.detail.json, 预.row.id, 'loot', 预.row.root);
         });
         $('lootAddPool').addEventListener('click', function () {
             var model = 准备战利品模型(state.data.mode);
@@ -5060,6 +5182,8 @@
             $('lootPath').textContent = detail.rel || '';
             $('loadLoot').disabled = false;
             $('copyLoot').disabled = false;
+            $('lootEdit').disabled = false;
+            $('lootSaveAs').disabled = false;
         }).catch(function (error) {
             $('lootMeta').textContent = '读不出来：' + error.message;
             $('lootPreview').innerHTML = '';
@@ -7295,9 +7419,11 @@
     }
 
     // 不认识的配方类型（切石、别的模组自定义）：不进表单，右边直接给 json，原样读写
-    function 载入原样(json, id, rel, src, root) {
+    // kind 不传就是配方；战利品表那条路传 'loot'，保存时才会写进 loot_tables
+    function 载入原样(json, id, rel, src, root, kind) {
         state.raw = {
             json: JSON.parse(JSON.stringify(json || {})),
+            kind: kind === 'loot' ? 'loot' : 'recipe',
             id: id || '',
             rel: rel || '',
             src: src || 'project',
@@ -7322,8 +7448,9 @@
         $('tabEdit').classList.add('primary');
         $('tabBrowse').classList.remove('primary');
         $('tabLoot').classList.remove('primary');
-        $('banner').textContent = '这是模组自己的配方（' + ((json && json.type) || '?') +
-            '），直接改右边的 json，保存时原样存回去';
+        $('banner').textContent = (state.raw.kind === 'loot' ? '这是这张战利品表的 json' : '这是模组自己的配方') +
+            (state.raw.kind === 'loot' ? '' : '（' + ((json && json.type) || '?') + '）') +
+            '，直接改右边的 json，保存时原样存回去';
     }
 
     // 地址栏快捷入口：#browse 打开配方库，#browse=project:xxx 直接看某条，

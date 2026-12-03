@@ -161,12 +161,19 @@ header .ver[data-clickable="1"]:hover { color: var(--accent); border-color: var(
 
 .jsonTitle { color: #cfd8e6; font-size: 13px; font-weight: 600; }
 
-/* json 面板頂上那行：折叠按钮 + 编写 / 复制 */
+/* json 面板頂上那行：折叠按钮 + 编写 / 应用 / 取消 / 另存为 / 复制 */
 .jsonHead {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 6px;
     margin-bottom: 6px;
+}
+/* 这一行按钮多，压小一点，窄栏也不会挤成一团 */
+.jsonHead .mini {
+    flex: none;
+    font-size: 12px;
+    padding: 2px 8px;
 }
 .jsonHead .foldHead {
     border: none;
