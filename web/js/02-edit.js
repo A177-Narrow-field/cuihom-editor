@@ -427,6 +427,9 @@ function 泛用格子html(项, 号) {
         芯 = '<div class="slot' + (选中 ? ' sel' : '') + '" title="标签：' + esc(项.id) +
             '（放别的标签直接换；放物品会先问你，硬改会换写法）"><span class="tagcell">#</span></div>';
         说明 = 项.id;
+    } else if (项.类型 === '多选') {
+        芯 = slotNode({ items: 项.ids, count: 1 }, { selected: 选中 });
+        说明 = '任意 ' + 项.ids.length + ' 种';
     } else if (项.id === 'minecraft:air') {
         芯 = '<div class="slot' + (选中 ? ' sel' : '') + ' empty" title="空气（原版的空位）"></div>';
         说明 = '空气';
@@ -535,15 +538,19 @@ function 泛用放物品到(号, id) {
         return false;
     }
     var 是标签 = String(id || '').charAt(0) === '#';
-    var 要变写法 = (是标签 && 项.类型 !== '标签') || (!是标签 && 项.类型 === '标签');
+    var 要变写法 = (是标签 && 项.类型 !== '标签') || (!是标签 && 项.类型 === '标签') ||
+        项.类型 === '多选';
     if (要变写法) {
-        var 原名 = 项.类型 === '标签' ? '标签 #' + 项.id : '物品 ' + 项.id;
+        var 原名 = 项.类型 === '标签' ? '标签 #' + 项.id
+            : 项.类型 === '多选' ? '任意 ' + 项.ids.length + ' 种之一' : '物品 ' + 项.id;
         var 新名 = 是标签 ? '标签 #' + id.slice(1) : '物品 ' + id;
         问一下('把这一格硬改掉？',
             '这一格现在是「' + 原名 + '」，你要换成「' + 新名 + '」。\n' +
-            '这会把 json 里的写法从 ' + (项.类型 === '标签' ? 'tag' : 'item') + ' 换成 ' +
-            (是标签 ? 'tag' : 'item') + '：结构变了，游戏认不认不敢保证。\n' +
-            '只是想在这两个之间换？点「取消」，改成同类型的就行。改完记得「另存为」试一份。',
+            (项.类型 === '多选'
+                ? '这一格是“其中任意一种”，换成单件会把这一组塌成 1 种：结构变了。\n'
+                : '这会把 json 里的写法从 ' + (项.类型 === '标签' ? 'tag' : 'item') +
+                  ' 换成 ' + (是标签 ? 'tag' : 'item') + '：结构变了。\n') +
+            '游戏认不认不敢保证，改完记得「另存为」试一份。',
             '硬改').then(function (行) {
                 if (行) {
                     泛用硬写(号, id, 是标签);
@@ -631,6 +638,10 @@ function 泛用清空(号) {
     }
     if (项.类型 === '看不懂') {
         $('banner').textContent = '这一格看不懂，清不了（要清就直接改右边 json）';
+        return;
+    }
+    if (项.类型 === '多选') {
+        $('banner').textContent = '这一格是「任意 N 种」，要换就整组换成一件（会先问一句）';
         return;
     }
     if (项.类型 === '标签') {
@@ -743,7 +754,7 @@ function 开泛用菜单(event, 号) {
     var 名 = 项.类型 === '标签' ? '标签 ' : '';
     $('gMenuHead').textContent = 名 + (项.id || '这一格') +
         (项.数量 > 1 ? ' ×' + 项.数量 : '');
-    $('gMenuCopy').hidden = !项.id;
+    $('gMenuCopy').hidden = !项.id || 项.类型 === '多选';
     $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
     $('gMenuAir').hidden = 项.类型 === '看不懂' || 项.id === 'minecraft:air';
     $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);

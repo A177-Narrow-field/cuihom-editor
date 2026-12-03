@@ -934,10 +934,24 @@
         return true;
     }
     function 泛用单格(值, 路) {
+        // 数组 = “其中任意一种”，算一格（跟配方库预览里一行里叠好几个图标是一回事）
+        if (Array.isArray(值)) {
+            var ids = [];
+            for (var i = 0; i < 值.length; i++) {
+                var 单 = 泛用单格(值[i], 路.concat([i]));
+                if (单 && 单.id) {
+                    ids.push(单.类型 === '标签' ? '#' + 单.id : 单.id);
+                }
+            }
+            if (!ids.length) {
+                return null;
+            }
+            return { 路: 路, 类型: '多选', id: ids[0], ids: ids, 数量: 0, 可换: false, 多选: true };
+        }
         if (typeof 值 === 'string') {
             return { 路: 路, 类型: '文本', id: 值, 数量: 0, 可换: true };
         }
-        if (!值 || typeof 值 !== 'object' || Array.isArray(值)) {
+        if (!值 || typeof 值 !== 'object') {
             return null;
         }
         if (typeof 值.item === 'string') {
@@ -1043,7 +1057,11 @@
         if (typeof 目标 === 'string') {
             return 设位(json, 路, 类型 === '标签' ? '#' + id : id);
         }
-        if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
+        if (Array.isArray(目标)) {
+            // 多选格硬改：整组塌成一件（结构会变，界面已经问过了）
+            return 设位(json, 路, 类型 === '标签' ? { tag: id } : { item: id });
+        }
+        if (!目标 || typeof 目标 !== 'object') {
             return false;
         }
         if (typeof 目标.id === 'string' && 目标.item === undefined && 目标.tag === undefined) {
