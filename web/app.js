@@ -678,7 +678,18 @@
             ? '<span class="err">文件名只能用 小写字母、数字、下划线、点、减号</span>'
             : '存到 data/cuihom/recipes/' + esc(名) + '.json';
         renderSaveButtons();
+        同步json框();
         return { json: 原.json || {}, warnings: [] };
+    }
+
+    // 左边（可视化改、清空、加格…）动了 json：右边要是开着编辑框，内容也得跟着换，
+    // 不然显示的还是刚载入时那份。正在框里打字（有焦点）就别抢，别把人写了一半的盖掉
+    function 同步json框() {
+        var 框 = $('jsonEditBox');
+        if (!状态json.在编 || !框 || document.activeElement === 框) {
+            return;
+        }
+        框.value = $('jsonOut').textContent;
     }
 
     // ==================== 泛用可视化（模组自己的配方）====================
@@ -729,7 +740,7 @@
         var 说明 = 项.id ? 项.id.split(':').pop() : '原样';
         if (项.类型 === '标签') {
             芯 = '<div class="slot' + (选中 ? ' sel' : '') + '" title="标签：' + esc(项.id) +
-                '（换物品会改变结构，所以这格不给换）"><span class="tagcell">#</span></div>';
+                '（放别的标签直接换；放物品会先问你，硬改会换写法）"><span class="tagcell">#</span></div>';
             说明 = 项.id;
         } else if (项.id === 'minecraft:air') {
             // 原版的"空位"就是空气：画成空格子，别画个问号吓人
@@ -829,15 +840,27 @@
             $('banner').textContent = '先点左边一个格子，再点右边的物品';
             return false;
         }
-        // 物品列表「标签」页签里的是 #minecraft:planks 这种：只能进标签格
-        var 是标签 = String(id || '').charAt(0) === '#';
-        if (是标签 && 项.类型 !== '标签') {
-            $('banner').textContent = '这是标签（' + id + '），只能放到标签格里，放物品格会改坏结构';
+        if (项.类型 === '看不懂') {
+            $('banner').textContent = '这一格看不懂，原样留着（要改就直接改右边 json）';
             return false;
         }
-        if (!是标签 && !项.可换) {
-            $('banner').textContent = '这一格换不了（' + (项.类型 === '标签' ? '标签' : '看不懂') +
-                '）：换物品等于改结构，容易让游戏认不出来';
+        // 物品列表「标签」页签里的是 #minecraft:planks 这种
+        var 是标签 = String(id || '').charAt(0) === '#';
+        var 要变写法 = (是标签 && 项.类型 !== '标签') || (!是标签 && 项.类型 === '标签');
+        if (要变写法) {
+            // 硬改能给，但要先说清楚：这一格的性质变了，游戏认不认不敢保证
+            var 原名 = 项.类型 === '标签' ? '标签 #' + 项.id : '物品 ' + 项.id;
+            var 新名 = 是标签 ? '标签 #' + id.slice(1) : '物品 ' + id;
+            问一下('把这一格硬改掉？',
+                '这一格现在是「' + 原名 + '」，你要换成「' + 新名 + '」。\n' +
+                '这会把 json 里的写法从 ' + (项.类型 === '标签' ? 'tag' : 'item') + ' 换成 ' +
+                (是标签 ? 'tag' : 'item') + '：结构变了，游戏认不认不敢保证。\n' +
+                '只是想在这两个之间换？点「取消」，改成同类型的就行。改完记得「另存为」试一份。',
+                '硬改').then(function (行) {
+                    if (行) {
+                        泛用硬写(号, id, 是标签);
+                    }
+                });
             return false;
         }
         var 写入 = 是标签
@@ -847,16 +870,36 @@
             $('banner').textContent = '这一格写不进去，还是直接改右边 json 吧';
             return false;
         }
+        泛用收尾(号, id, '换成了 ' + displayName(id) + '（记得「保存」或「另存为」）');
+        return true;
+    }
+
+    // 确认之后才走的"硬改"：item ↔ tag 互换写法
+    function 泛用硬写(号, id, 是标签) {
+        var 项 = 泛用格们()[号];
+        if (!项) {
+            return false;
+        }
+        var 写入 = core.泛用强写(state.raw.json, 项.路, 是标签 ? '标签' : '物品',
+            是标签 ? id.slice(1) : id);
+        if (!写入) {
+            $('banner').textContent = '这一格硬改不进去，还是直接改右边 json 吧';
+            return false;
+        }
+        泛用收尾(号, id, '硬改成了 ' + displayName(id) + '（结构变了，记得「另存为」试一份）');
+        return true;
+    }
+
+    // 换完之后大家一起做的收尾：重算模型、刷新右边 json、重画、右边列表标选中
+    function 泛用收尾(号, id, 话) {
         泛用.选中 = 号;
         泛用.模型 = core.泛用猜(state.raw.json);
-        // 右边列表也把那件标成选中，跟正常模式一样有"选择框"，看得出刚才点的是谁
         state.选品 = id;
         renderPicker();
         renderTools();
         updateJson();
         画泛用();
-        $('banner').textContent = '换成了 ' + displayName(id) + '（记得「保存」或「另存为」）';
-        return true;
+        $('banner').textContent = 话;
     }
 
     // 两格对调：只是换位置，条数不变，所以不算改结构
@@ -871,9 +914,25 @@
             $('banner').textContent = '这一格拖不动（看不懂的那种）';
             return false;
         }
-        // 物品格和标签格混着换会把写法整个换掉，那就成改结构了，所以只让同类型对调
+        // 物品格和标签格混着换会把写法整个换掉：先问一句，玩家同意才硬换
         if (甲.类型 !== 乙.类型) {
-            $('banner').textContent = '物品格只能跟物品格对调，标签格只能跟标签格对调';
+            var 甲名 = 甲.类型 === '标签' ? '标签 #' + 甲.id : '物品 ' + 甲.id;
+            var 乙名 = 乙.类型 === '标签' ? '标签 #' + 乙.id : '物品 ' + 乙.id;
+            问一下('两格写法不一样，硬换？',
+                '第 ' + (从 + 1) + ' 格是「' + 甲名 + '」，第 ' + (到 + 1) + ' 格是「' + 乙名 + '」。\n' +
+                '对调会把两格的 item / tag 写法互换：结构变了，游戏认不认不敢保证。\n' +
+                '改完先「另存为」一份试试。', '硬换').then(function (行) {
+                    if (!行) {
+                        return;
+                    }
+                    core.泛用强写(state.raw.json, 甲.路, 乙.类型, 乙.id);
+                    core.泛用强写(state.raw.json, 乙.路, 甲.类型, 甲.id);
+                    泛用.选中 = 到;
+                    泛用.模型 = core.泛用猜(state.raw.json);
+                    updateJson();
+                    画泛用();
+                    $('banner').textContent = '两格硬换好了（结构变了，记得另存为试一份）';
+                });
             return false;
         }
         var 甲id = 甲.id;
@@ -894,8 +953,27 @@
         if (!项) {
             return;
         }
-        if (!项.可换) {
-            $('banner').textContent = '这一格是标签 / 看不懂的，清不了';
+        if (项.类型 === '看不懂') {
+            $('banner').textContent = '这一格看不懂，清不了（要清就直接改右边 json）';
+            return;
+        }
+        // 标签格清成空气也是换写法：玩家确认了才做
+        if (项.类型 === '标签') {
+            问一下('把标签格清成空气？',
+                '这一格现在是「标签 #' + 项.id + '」，清空会把 tag 换成 item: minecraft:air：' +
+                '结构变了，游戏认不认不敢保证。', '清空').then(function (行) {
+                    if (!行) {
+                        return;
+                    }
+                    if (!core.泛用强写(state.raw.json, 项.路, '物品', 'minecraft:air')) {
+                        $('banner').textContent = '这一格清不了，还是改右边 json 吧';
+                        return;
+                    }
+                    泛用.模型 = core.泛用猜(state.raw.json);
+                    updateJson();
+                    画泛用();
+                    $('banner').textContent = '清成空气了（结构变了，记得另存为试一份）';
+                });
             return;
         }
         if (!core.泛用换值(state.raw.json, 项.路, 'minecraft:air')) {
@@ -998,7 +1076,7 @@
             (项.数量 > 1 ? ' ×' + 项.数量 : '');
         $('gMenuCopy').hidden = !项.id;
         $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
-        $('gMenuAir').hidden = !项.可换 || 项.id === 'minecraft:air';
+        $('gMenuAir').hidden = 项.类型 === '看不懂' || 项.id === 'minecraft:air';
         $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
         $('gMenuDel').hidden = 项.路[0] !== 'ingredients';
         $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden;
@@ -4596,12 +4674,12 @@
             }
             泛用.选中 = 号;
             var 项 = 泛用格们()[号];
-            if (项 && !项.可换) {
-                $('banner').textContent = 项.类型 === '标签'
-                    ? '这是标签格（' + 项.id + '），换成物品会改变结构，不给换'
-                    : '这一格看不懂，原样留着';
+            if (项 && 项.类型 === '看不懂') {
+                $('banner').textContent = '这一格看不懂，原样留着';
             } else if (项) {
-                $('banner').textContent = '选中第 ' + (号 + 1) + ' 格：点右边物品就换过去';
+                $('banner').textContent = '选中第 ' + (号 + 1) + ' 格（' +
+                    (项.类型 === '标签' ? '标签 #' + 项.id : '物品 ' + 项.id) +
+                    '）：点右边物品就换过去，放不同类型的会先问你一句';
             }
             画泛用();
         });

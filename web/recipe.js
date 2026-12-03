@@ -1106,6 +1106,48 @@
         return false;
     }
 
+    // 硬改：把这一格从"物品"改成"标签"或者反过来（会换掉 item / tag 字段，结构变了）。
+    // 界面必须先警告、玩家点了确认才准走这里。
+    function 泛用强写(json, 路, 类型, id) {
+        if (!json || typeof json !== 'object' || !Array.isArray(路)) {
+            return false;
+        }
+        var 目标;
+        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
+            目标 = json.ingredients[路[1]];
+        } else if (路.length === 1) {
+            目标 = json[路[0]];
+        }
+        if (目标 === undefined) {
+            return false;
+        }
+        // 字符串写法：标签要带 #（1.21.2+ 就是这么写的）
+        if (typeof 目标 === 'string') {
+            var 值 = 类型 === '标签' ? '#' + id : id;
+            if (路[0] === 'ingredients') {
+                json.ingredients[路[1]] = 值;
+            } else {
+                json[路[0]] = 值;
+            }
+            return true;
+        }
+        if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
+            return false;
+        }
+        if (typeof 目标.id === 'string' && 目标.item === undefined && 目标.tag === undefined) {
+            目标.id = id;
+            return true;
+        }
+        if (类型 === '标签') {
+            目标.tag = id;
+            delete 目标.item;
+        } else {
+            目标.item = id;
+            delete 目标.tag;
+        }
+        return true;
+    }
+
     // 把某个格子换成 id；标签格 / 看不懂的格子不换，返回给界面提示用
     function 泛用写(json, 路, id) {
         if (!json || typeof json !== 'object' || !Array.isArray(路)) {
@@ -1202,6 +1244,7 @@
         拼物品: 拼物品,
         泛用猜: 泛用猜,
         泛用写: 泛用写,
+        泛用强写: 泛用强写,
         泛用换值: 泛用换值,
         泛用删: 泛用删,
         泛用加: 泛用加
