@@ -1537,6 +1537,34 @@ pre.json { min-height: 120px; flex: 1; }
 }
 .workspace-bar .jar-clear:hover { color: var(--bad); border-color: #5a3030; }
 
+/* 工作区 chip 太多时：收起只留一行，点「还有 N 个…」展开成限高滚动的框 */
+.ws-list { min-width: 0; }
+.ws-list:not(.expanded) {
+    max-height: 28px;
+    overflow: hidden;
+    flex: 1 1 auto;
+}
+.ws-list.expanded {
+    max-height: 132px;
+    overflow: auto;
+    flex: 1 1 100%;
+    padding-right: 2px;
+}
+.ws-more {
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--dim);
+    border-color: var(--line);
+    background: transparent;
+}
+.ws-more:hover { color: var(--text); }
+.workspace-bar .ws-switch {
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--dim);
+}
+.workspace-bar .ws-switch:hover { color: var(--text); }
+
 .workspace-bar .ws-gap {
     width: 1px;
     height: 18px;

@@ -414,6 +414,15 @@ class Editor:
             self._重建来源()
             return space
 
+    def 清工作区(self):
+        """换工作区：把挂着的全摘掉（文件一个不动），游戏版本那套设置留着。"""
+        with self.锁:
+            self.工作区们 = []
+            self.配置["workspaces"] = []
+            self._重建来源()
+            配置.save(self.配置)
+            return self.状态()
+
     def 移除工作区(self, path):
         with self.锁:
             target = os.path.normpath(path)
@@ -1729,6 +1738,8 @@ class Handler(BaseHTTPRequestHandler):
                 配置.forget_workspace(EDITOR.配置, path)
                 配置.save(EDITOR.配置)
                 return self.send_json({"ok": True, "state": EDITOR.状态()})
+            if route == "/api/workspace/clear":
+                return self.send_json({"ok": True, "state": EDITOR.清工作区()})
             if route == "/api/warm":
                 EDITOR.预热嗅探()
                 return self.send_json({"ok": True})

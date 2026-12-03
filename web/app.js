@@ -1157,27 +1157,45 @@
     // ==================== 工作区 ====================
 
     // 顶部那一条：工作区列表（可以有多份）、游戏目录、扫到几条
+    var 工作区收起 = true;          // 模组一多就先折起来，别把整页顶下去
+    var 工作区上限 = 10;
+
+    function 画工作区(list) {
+        var box = $('wsList');
+        var 更多 = $('wsMore');
+        if (!list.length) {
+            box.innerHTML = '<span class="ws-path">还没选</span>';
+            box.classList.remove('expanded');
+            更多.hidden = true;
+            return;
+        }
+        var 要折 = 工作区收起 && list.length > 工作区上限;
+        var 显示 = 要折 ? list.slice(0, 工作区上限) : list;
+        box.innerHTML = 显示.map(function (ws) {
+            var name = String(ws.root).split(/[\\/]/).filter(Boolean).pop() || ws.root;
+            var 是jar = !!ws.jar || /\.(jar|zip)$/i.test(ws.root);
+            return '<span class="ws-chip' + (是jar ? ' jar' : '') + '" title="' +
+                esc(ws.root) + (是jar ? '（只读）' : '') + '">' +
+                (是jar ? '<em>jar</em>' : '') +
+                '<b>' + esc(name) + '</b><i>' + (ws.count || 0) + '</i>' +
+                '<button data-remove="' + esc(ws.root) +
+                '" title="从列表里移除（不删文件）">×</button></span>';
+        }).join('');
+        box.classList.toggle('expanded', !要折);
+        更多.hidden = list.length <= 工作区上限;
+        更多.textContent = 要折
+            ? '还有 ' + (list.length - 工作区上限) + ' 个…'
+            : '收起';
+        更多.title = 要折 ? '展开全部工作区' : '收起来';
+    }
+
     function applyWorkspace(info) {
         if (!info) {
             return;
         }
         var list = info.workspaces || [];
         state.workspaces = list;
-        var box = $('wsList');
-        if (!list.length) {
-            box.innerHTML = '<span class="ws-path">还没选</span>';
-        } else {
-            box.innerHTML = list.map(function (ws) {
-                var name = String(ws.root).split(/[\\/]/).filter(Boolean).pop() || ws.root;
-                var 是jar = !!ws.jar || /\.(jar|zip)$/i.test(ws.root);
-                return '<span class="ws-chip' + (是jar ? ' jar' : '') + '" title="' +
-                    esc(ws.root) + (是jar ? '（只读）' : '') + '">' +
-                    (是jar ? '<em>jar</em>' : '') +
-                    '<b>' + esc(name) + '</b><i>' + (ws.count || 0) + '</i>' +
-                    '<button data-remove="' + esc(ws.root) +
-                    '" title="从列表里移除（不删文件）">×</button></span>';
-            }).join('');
-        }
+        画工作区(list);
         $('ver').textContent = info.version ? ('v' + info.version) : '';
         $('ver').title = info.version
             ? ('工匠编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
@@ -3661,6 +3679,27 @@
         // 「＋ 加文件 / jar」：直接弹目录框，选完自己认（游戏目录 / 整合包 / 模组项目 / 数据包）
         $('pickWorkspace').addEventListener('click', function () {
             pickFolder('auto');
+        });
+        // 工作区多了折起来，「还有 N 个…」放这儿展开
+        $('wsMore').addEventListener('click', function () {
+            工作区收起 = !工作区收起;
+            画工作区(state.workspaces || []);
+        });
+        // 「换工作区」：把挂着的全摘掉（文件不动），再选新的
+        $('clearWorkspaces').addEventListener('click', function () {
+            postJson('/api/workspace/clear', {}).then(function (result) {
+                if (result.status !== 200) {
+                    $('banner').textContent = '清不掉：' + (result.data.error || result.status);
+                    return;
+                }
+                工作区收起 = true;
+                applyWorkspace(result.data.state);
+                return Promise.all([loadItems(true), 刷新两个库()]).then(renderPicker);
+            }).then(function () {
+                $('banner').textContent = '工作区都摘掉了（文件没删），点「＋ 加文件 / jar」选新的';
+            }).catch(function (error) {
+                $('banner').textContent = '清不掉：' + error.message;
+            });
         });
         // 版本旁边的 ×：只是不用这一版当原版来源，不删任何文件
         $('jarClear').addEventListener('click', function () {
