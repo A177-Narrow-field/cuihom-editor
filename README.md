@@ -4,7 +4,7 @@
 
 [![下载](https://img.shields.io/badge/下载-Windows%20安装包-2ea44f?style=for-the-badge&logo=windows)](https://github.com/A177-Narrow-field/cuihom-editor/releases/latest/download/Cuihom-Editor-Setup.exe)
 
-Windows 10 / 11。点上面的按钮下载，双击安装包，一路点「下一步」就好 —— 不用装 Java
+Windows 10 / 11。点上面的按钮下载，双击安装包，直接点「下一步」就好了不用装 Java
 
 <br>
 <br>
