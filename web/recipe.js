@@ -934,19 +934,23 @@
         return true;
     }
     function 泛用单格(值, 路) {
-        // 数组 = “其中任意一种”，算一格（跟配方库预览里一行里叠好几个图标是一回事）
+        // 数组 = “其中任意一种”，算一格；里面每一件单独记一份，能单独换
         if (Array.isArray(值)) {
             var ids = [];
+            var 子们 = [];
             for (var i = 0; i < 值.length; i++) {
                 var 单 = 泛用单格(值[i], 路.concat([i]));
-                if (单 && 单.id) {
-                    ids.push(单.类型 === '标签' ? '#' + 单.id : 单.id);
+                if (!单 || !单.id) {
+                    continue;
                 }
+                ids.push(单.类型 === '标签' ? '#' + 单.id : 单.id);
+                子们.push({ 类型: 单.类型, id: 单.id, 路: 路.concat([i]) });
             }
             if (!ids.length) {
                 return null;
             }
-            return { 路: 路, 类型: '多选', id: ids[0], ids: ids, 数量: 0, 可换: false, 多选: true };
+            return { 路: 路, 类型: '多选', id: ids[0], ids: ids, 子: 子们,
+                数量: 0, 可换: false, 多选: true };
         }
         if (typeof 值 === 'string') {
             return { 路: 路, 类型: '文本', id: 值, 数量: 0, 可换: true };
@@ -1115,6 +1119,15 @@
         父.splice(路[路.length - 1], 1);
         return true;
     }
+    // 多选格里再加一种：照最后一件复制（玩家随后自己换）
+    function 泛用加选(json, 路) {
+        var 组 = 取位(json, 路);
+        if (!Array.isArray(组) || !组.length) {
+            return -1;
+        }
+        组.push(JSON.parse(JSON.stringify(组[组.length - 1])));
+        return 组.length - 1;
+    }
     function 泛用加(json) {
         if (!json || !Array.isArray(json.ingredients)) {
             return -1;
@@ -1158,7 +1171,8 @@
         泛用强写: 泛用强写,
         泛用换值: 泛用换值,
         泛用删: 泛用删,
-        泛用加: 泛用加
+        泛用加: 泛用加,
+        泛用加选: 泛用加选
     };
     root.RecipeCore = api;
     if (typeof module !== 'undefined' && module.exports) {

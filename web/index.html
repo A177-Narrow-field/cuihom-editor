@@ -124,7 +124,7 @@
                     <button id="genericOff" class="mini">关掉</button>
                 </div>
                 <div id="genericBody" class="gb-body"></div>
-                <div class="hint" id="genericTip">点一格选中（选中的格子整块套框），再点右边的物品就换过去；也能把物品拖进格子（拖到格子缝里也算最近那格）、两格互相拖 = 对调。右键格子有「复制 id / 反查 / 清空（改成空气 minecraft:air）/ 加一格 / 删这格」；Shift 点格子 = 删这一格。物品格和标签格互换写法也能做，会先弹框问一句（结构变了）。</div>
+                <div class="hint" id="genericTip">点一格选中（选中的格子整块套框），再点右边的物品就换过去；也能把物品拖进格子（拖到格子缝里也算最近那格）、两格互相拖 = 对调。一格里有好几个图标的是「任意一种」：点某个图标只换那一种，Shift 点图标 = 删这一种，右键「多选：再加一种」。右键格子还有「复制 id / 反查 / 清空（改成空气 minecraft:air）/ 加一格 / 删这格」；Shift 点格子 = 删这一格。物品格和标签格互换写法也能做，会先弹框问一句（结构变了）。</div>
             </div>
         </div>
         <div id="leftWarn" class="left-warn" hidden></div>
@@ -454,6 +454,10 @@
     <div class="menu-sep" id="gMenuSep"></div>
     <div class="menu-row" id="gMenuAdd" title="在 ingredients 后面加一条（会改结构，加完先另存为试一份）">
         <span class="menu-label">在后面加一格</span>
+        <span class="menu-kbd">会改结构</span>
+    </div>
+    <div class="menu-row" id="gMenuSub" title="这一格是「任意一种」，往里再加一件（会改结构）">
+        <span class="menu-label">多选：再加一种</span>
         <span class="menu-kbd">会改结构</span>
     </div>
     <div class="menu-row" id="gMenuDel" title="把这一条从 ingredients 里删掉（会改结构）">

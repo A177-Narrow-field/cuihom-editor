@@ -393,11 +393,12 @@ function 同步json框() {
     }
     框.value = $('jsonOut').textContent;
 }
-var 泛用 = { 开: false, 模型: null, 选中: -1 };
+var 泛用 = { 开: false, 模型: null, 选中: -1, 子选: -1 };
 function 泛用重置() {
     泛用.开 = false;
     泛用.模型 = null;
     泛用.选中 = -1;
+    泛用.子选 = -1;
     $('genericBox').hidden = true;
     $('viewEdit').classList.remove('generic-on');
 }
@@ -419,6 +420,16 @@ function 泛用格们() {
 function 泛用可拖(项) {
     return !!项 && (项.可换 || 项.类型 === '标签');
 }
+function 泛用多选html(项, 选中) {
+    var 件 = 项.子.map(function (子, k) {
+        var 标 = 子.类型 === '标签' ? 标签图标('#' + 子.id) : iconMark(子.id);
+        var 亮 = 选中 && 泛用.子选 === k;
+        return '<i data-gsub="' + k + '"' + (亮 ? ' class="on"' : '') +
+            ' title="' + esc(子.类型 === '标签' ? '标签 #' + 子.id : 子.id) + '">' + 标 + '</i>';
+    }).join('');
+    return '<div class="slot gmulti' + (选中 ? ' sel' : '') + '">' +
+        '<span class="gstrip">' + 件 + '</span></div>';
+}
 function 泛用格子html(项, 号) {
     var 选中 = 泛用.选中 === 号;
     var 芯;
@@ -428,7 +439,7 @@ function 泛用格子html(项, 号) {
             '（放别的标签直接换；放物品会先问你，硬改会换写法）"><span class="tagcell">#</span></div>';
         说明 = 项.id;
     } else if (项.类型 === '多选') {
-        芯 = slotNode({ items: 项.ids, count: 1 }, { selected: 选中 });
+        芯 = 泛用多选html(项, 选中);
         说明 = '任意 ' + 项.ids.length + ' 种';
     } else if (项.id === 'minecraft:air') {
         芯 = '<div class="slot' + (选中 ? ' sel' : '') + ' empty" title="空气（原版的空位）"></div>';
@@ -538,6 +549,36 @@ function 泛用放物品到(号, id) {
         return false;
     }
     var 是标签 = String(id || '').charAt(0) === '#';
+    // 多选格里点了某一种：只换那一种，不动整组
+    if (项.类型 === '多选' && 泛用.子选 >= 0) {
+        var 子 = 项.子[泛用.子选];
+        if (!子) {
+            $('banner').textContent = '这一种已经没了，点一下格子重新选';
+            泛用.子选 = -1;
+            画泛用();
+            return false;
+        }
+        if ((是标签 && 子.类型 !== '标签') || (!是标签 && 子.类型 === '标签')) {
+            问一下('把这一种硬改掉？',
+                '这一种现在是「' + (子.类型 === '标签' ? '标签 #' + 子.id : 子.id) +
+                '」，换成「' + (是标签 ? '标签 #' + id.slice(1) : id) + '」会换掉 item / tag 写法：结构变了。',
+                '硬改').then(function (行) {
+                    if (行) {
+                        泛用硬写(号, id, 是标签, 子.路);
+                    }
+                });
+            return false;
+        }
+        var 子写入 = 是标签
+            ? core.泛用换值(state.raw.json, 子.路, id.slice(1))
+            : core.泛用写(state.raw.json, 子.路, id);
+        if (!子写入) {
+            $('banner').textContent = '这一种写不进去，还是直接改右边 json 吧';
+            return false;
+        }
+        泛用收尾(号, id, '这一种换成了 ' + displayName(id) + '（记得「保存」或「另存为」）');
+        return true;
+    }
     var 要变写法 = (是标签 && 项.类型 !== '标签') || (!是标签 && 项.类型 === '标签') ||
         项.类型 === '多选';
     if (要变写法) {
@@ -568,12 +609,12 @@ function 泛用放物品到(号, id) {
     泛用收尾(号, id, '换成了 ' + displayName(id) + '（记得「保存」或「另存为」）');
     return true;
 }
-function 泛用硬写(号, id, 是标签) {
+function 泛用硬写(号, id, 是标签, 路) {
     var 项 = 泛用格们()[号];
     if (!项) {
         return false;
     }
-    var 写入 = core.泛用强写(state.raw.json, 项.路, 是标签 ? '标签' : '物品',
+    var 写入 = core.泛用强写(state.raw.json, 路 || 项.路, 是标签 ? '标签' : '物品',
         是标签 ? id.slice(1) : id);
     if (!写入) {
         $('banner').textContent = '这一格硬改不进去，还是直接改右边 json 吧';
@@ -581,6 +622,61 @@ function 泛用硬写(号, id, 是标签) {
     }
     泛用收尾(号, id, '硬改成了 ' + displayName(id) + '（结构变了，记得「另存为」试一份）');
     return true;
+}
+// 多选格里删掉一种 / 再加一种（都会改结构，先问）
+function 泛用删子(号, k) {
+    var 项 = 泛用格们()[号];
+    if (!项 || 项.类型 !== '多选') {
+        return;
+    }
+    var 子 = 项.子[k];
+    if (!子) {
+        return;
+    }
+    if (项.子.length <= 1) {
+        $('banner').textContent = '这一组只剩一种了：再删就成单件，想换就点右边物品';
+        return;
+    }
+    问一下('删掉这一种？',
+        '这一组里少了「' + (子.类型 === '标签' ? '标签 #' + 子.id : 子.id) +
+        '」：结构变了，游戏不一定还认。\n只想换它的话，点它、再点右边物品就行。', '删').then(function (行) {
+            if (!行) {
+                return;
+            }
+            if (!core.泛用删(state.raw.json, 子.路)) {
+                $('banner').textContent = '这一种删不掉';
+                return;
+            }
+            泛用.子选 = -1;
+            泛用.模型 = core.泛用猜(state.raw.json);
+            updateJson();
+            画泛用();
+            $('banner').textContent = '删掉了一种：结构变了，记得另存为试一份';
+        });
+}
+function 泛用加一种(号) {
+    var 项 = 泛用格们()[号];
+    if (!项 || 项.类型 !== '多选') {
+        return;
+    }
+    问一下('再加一种？',
+        '这一组会多一件（先照最后一件复制，你再点它换掉）：结构变了，游戏认不认不敢保证。',
+        '加一种').then(function (行) {
+            if (!行) {
+                return;
+            }
+            var k = core.泛用加选(state.raw.json, 项.路);
+            if (k < 0) {
+                $('banner').textContent = '加不了：这一格不是多选组';
+                return;
+            }
+            泛用.选中 = 号;
+            泛用.子选 = k;
+            泛用.模型 = core.泛用猜(state.raw.json);
+            updateJson();
+            画泛用();
+            $('banner').textContent = '加了一种：点它再点右边物品换掉，记得另存为试一份';
+        });
 }
 function 泛用收尾(号, id, 话) {
     泛用.选中 = 号;
@@ -758,8 +854,9 @@ function 开泛用菜单(event, 号) {
     $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
     $('gMenuAir').hidden = 项.类型 === '看不懂' || 项.id === 'minecraft:air';
     $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
+    $('gMenuSub').hidden = 项.类型 !== '多选';
     $('gMenuDel').hidden = !项.可删;
-    $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden;
+    $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden && $('gMenuSub').hidden;
     $('gMenu').hidden = false;
     摆菜单($('gMenu'), event.clientX, event.clientY);
 }

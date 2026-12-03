@@ -760,6 +760,11 @@ function bindEvents() {
         关泛用菜单();
         泛用加格();
     });
+    $('gMenuSub').addEventListener('click', function () {
+        var 号 = Number($('gMenu').getAttribute('data-gslot'));
+        关泛用菜单();
+        泛用加一种(号);
+    });
     $('gMenuAir').addEventListener('click', function () {
         var 号 = Number($('gMenu').getAttribute('data-gslot'));
         关泛用菜单();
@@ -835,11 +840,37 @@ function bindEvents() {
             return;
         }
         var 号 = Number(格.getAttribute('data-gslot'));
+        // 多选格里点某一种：只针对那一种
+        var 子钮 = event.target.closest('[data-gsub]');
+        if (子钮) {
+            var k = Number(子钮.getAttribute('data-gsub'));
+            if (event.shiftKey) {
+                泛用删子(号, k);
+                return;
+            }
+            泛用.选中 = 号;
+            泛用.子选 = k;
+            if (state.选品) {
+                var 放谁 = state.选品;
+                泛用放物品到(号, 放谁);
+                state.选品 = null;
+                renderPicker();
+                renderTools();
+                return;
+            }
+            var 那件 = 泛用格们()[号].子[k];
+            画泛用();
+            $('banner').textContent = '选中第 ' + (号 + 1) + ' 格的第 ' + (k + 1) + ' 种（' +
+                (那件.类型 === '标签' ? '标签 #' + 那件.id : 那件.id) +
+                '）：点右边物品换掉它，Shift 点 = 删这一种';
+            return;
+        }
         if (event.shiftKey) {
             泛用删格(号);
             return;
         }
         泛用.选中 = 号;
+        泛用.子选 = -1;
         if (state.选品) {
             var 要放 = state.选品;
             泛用放物品到(号, 要放);
@@ -851,6 +882,9 @@ function bindEvents() {
         var 项 = 泛用格们()[号];
         if (项 && 项.类型 === '看不懂') {
             $('banner').textContent = '这一格看不懂，原样留着';
+        } else if (项 && 项.类型 === '多选') {
+            $('banner').textContent = '选中第 ' + (号 + 1) + ' 格（任意 ' + 项.子.length +
+                ' 种）：点里面的某个图标 = 只换那一种；点格子外面 = 整组换';
         } else if (项) {
             $('banner').textContent = '选中第 ' + (号 + 1) + ' 格（' +
                 (项.类型 === '标签' ? '标签 #' + 项.id : '物品 ' + 项.id) +
