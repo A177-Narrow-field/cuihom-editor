@@ -731,7 +731,8 @@
         } else {
             芯 = slotNode({ items: [项.id], count: 项.数量 || 1 }, { selected: 泛用.选中 === 号 });
         }
-        return '<div class="gb-cell" data-gslot="' + 号 + '">' + 芯 +
+        return '<div class="gb-cell" data-gslot="' + 号 + '"' +
+            (项.可换 ? ' draggable="true"' : '') + '>' + 芯 +
             '<span class="cap">' + esc(说明) + '</span></div>';
     }
 
@@ -764,24 +765,156 @@
 
     // 右边物品列表点一件：换成选中的那一格（结构一个字节都不动）
     function 泛用放物品(id) {
-        var 项 = 泛用格们()[泛用.选中];
+        return 泛用放物品到(泛用.选中, id);
+    }
+
+    // 换掉第 号 格里的物品：只写那一个位置，别的原样
+    function 泛用放物品到(号, id) {
+        var 项 = 泛用格们()[号];
         if (!项) {
             $('banner').textContent = '先点左边一个格子，再点右边的物品';
-            return;
+            return false;
         }
         if (!项.可换) {
             $('banner').textContent = '这一格换不了（' + (项.类型 === '标签' ? '标签' : '看不懂') +
                 '）：换物品等于改结构，容易让游戏认不出来';
-            return;
+            return false;
         }
         if (!core.泛用写(state.raw.json, 项.路, id)) {
             $('banner').textContent = '这一格写不进去，还是直接改右边 json 吧';
-            return;
+            return false;
         }
+        泛用.选中 = 号;
         泛用.模型 = core.泛用猜(state.raw.json);
         updateJson();
         画泛用();
         $('banner').textContent = '换成了 ' + displayName(id) + '（记得「保存」或「另存为」）';
+        return true;
+    }
+
+    // 两格对调：只是换位置，条数不变，所以不算改结构
+    function 泛用换位(从, 到) {
+        var 们 = 泛用格们();
+        var 甲 = 们[从];
+        var 乙 = 们[到];
+        if (!甲 || !乙 || 从 === 到) {
+            return false;
+        }
+        if (!甲.可换 || !乙.可换) {
+            $('banner').textContent = '只有两个都能换的格子才能对调（标签格 / 看不懂的不参与）';
+            return false;
+        }
+        var 甲id = 甲.id;
+        var 乙id = 乙.id;
+        core.泛用写(state.raw.json, 甲.路, 乙id);
+        core.泛用写(state.raw.json, 乙.路, 甲id);
+        泛用.选中 = 到;
+        泛用.模型 = core.泛用猜(state.raw.json);
+        updateJson();
+        画泛用();
+        $('banner').textContent = '两格对调了（记得保存）';
+        return true;
+    }
+
+    // 删掉一格 / 加一格都要改 ingrdients 的条数，所以先问一句
+    function 泛用删格(号) {
+        var 项 = 泛用格们()[号];
+        if (!项) {
+            return;
+        }
+        if (项.路[0] !== 'ingredients') {
+            $('banner').textContent = '这一格删不了（删了就没材料 / 没产物了），要删只能改右边 json';
+            return;
+        }
+        问一下('删掉这一格？',
+            '删掉以后 ingredients 就少一条：结构变了，游戏多半会当成"少一个材料"的配方，不保证还能用。\n' +
+            '只想换物品的话，点这一格再点右边物品就行，不用删。', '删').then(function (行) {
+                if (!行) {
+                    return;
+                }
+                if (!core.泛用删(state.raw.json, 项.路)) {
+                    $('banner').textContent = '这一格删不掉';
+                    return;
+                }
+                泛用.选中 = -1;
+                泛用.模型 = core.泛用猜(state.raw.json);
+                updateJson();
+                画泛用();
+                $('banner').textContent = '删了一格：结构变了，记得另存为一份先试';
+            });
+    }
+
+    function 泛用加格() {
+        if (!state.raw || !Array.isArray(state.raw.json.ingredients)) {
+            $('banner').textContent = '这段 json 没有 ingredients 列表，加不了格（硬加会改坏别的东西）';
+            return;
+        }
+        问一下('在后面加一格？',
+            '加了以后 ingredients 会多一条：结构变了，游戏认不认不敢保证。\n' +
+            '新格先照最后一格复制一份，加完点它、再点右边物品换掉。', '加一格').then(function (行) {
+                if (!行) {
+                    return;
+                }
+                var 号 = core.泛用加(state.raw.json);
+                if (号 < 0) {
+                    $('banner').textContent = '加不了：这个 json 的 ingredients 不是列表';
+                    return;
+                }
+                泛用.选中 = 号;
+                泛用.模型 = core.泛用猜(state.raw.json);
+                updateJson();
+                画泛用();
+                $('banner').textContent = '加了一格：记得换成你要的物品，再另存为试一份';
+            });
+    }
+
+    // 方向键挪选中的那一格（跟格子 / 掉落一样，键盘也能走）
+    function 挪泛用(方向) {
+        var 们 = 泛用格们();
+        if (!们.length) {
+            return false;
+        }
+        var 号 = 泛用.选中 < 0 ? 0 : 泛用.选中;
+        if (方向 === 'left') {
+            号 = Math.max(0, 号 - 1);
+        } else if (方向 === 'right') {
+            号 = Math.min(们.length - 1, 号 + 1);
+        } else if (方向 === 'up') {
+            号 = 0;
+        } else if (方向 === 'down') {
+            号 = 们.length - 1;
+        } else {
+            return false;
+        }
+        泛用.选中 = 号;
+        画泛用();
+        $('banner').textContent = '选中第 ' + (号 + 1) + ' 格：' + (们[号].id || '原样');
+        return true;
+    }
+
+    // 右键一格：复制 id / 反查 / 加一格 / 删这一格
+    function 开泛用菜单(event, 号) {
+        var 项 = 泛用格们()[号];
+        if (!项) {
+            return;
+        }
+        泛用.选中 = 号;
+        画泛用();
+        $('gMenu').setAttribute('data-gslot', String(号));
+        var 名 = 项.类型 === '标签' ? '标签 ' : '';
+        $('gMenuHead').textContent = 名 + (项.id || '这一格') +
+            (项.数量 > 1 ? ' ×' + 项.数量 : '');
+        $('gMenuCopy').hidden = !项.id;
+        $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
+        $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
+        $('gMenuDel').hidden = 项.路[0] !== 'ingredients';
+        $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden;
+        $('gMenu').hidden = false;
+        摆菜单($('gMenu'), event.clientX, event.clientY);
+    }
+
+    function 关泛用菜单() {
+        $('gMenu').hidden = true;
     }
 
     function updateJson() {
@@ -3744,6 +3877,14 @@
         // 右键：浏览器菜单一律不弹；点在物品上就弹自己的菜单（弹在鼠标右边，不挡鼠标）
         document.addEventListener('contextmenu', function (event) {
             event.preventDefault();
+            // 泛用可视化的格子：右键给「复制 id / 反查 / 加一格 / 删这格」
+            var 泛用格 = event.target.closest('#genericBody [data-gslot]');
+            if (泛用.开 && state.raw && 泛用格) {
+                关闭菜单();
+                关闭预览菜单();
+                开泛用菜单(event, Number(泛用格.getAttribute('data-gslot')));
+                return;
+            }
             var 目 = 菜单目标(event.target);
             if (!目) {
                 关闭菜单();
@@ -3825,18 +3966,23 @@
             if (!event.target.closest('#libMenu')) {
                 关闭预览菜单();
             }
+            if (!event.target.closest('#gMenu')) {
+                关泛用菜单();
+            }
         }, true);
         window.addEventListener('resize', function () {
             关闭菜单();
             关闭预览菜单();
+            关泛用菜单();
         });
         window.addEventListener('scroll', function (event) {
             var 目标 = event.target;
-            if (目标 && 目标.closest && 目标.closest('#sniffPanel, #itemMenu, #libMenu')) {
+            if (目标 && 目标.closest && 目标.closest('#sniffPanel, #itemMenu, #libMenu, #gMenu')) {
                 return;
             }
             关闭菜单();
             关闭预览菜单();
+            关泛用菜单();
         }, true);
         // 中键点左边已经放好的物品：直接拿它当连放，省得去右边列表里翻
         document.addEventListener('auxclick', function (event) {
@@ -4257,19 +4403,93 @@
             画泛用();
             $('banner').textContent = '关掉了可视化，还是按 json 原样编辑';
         });
+        $('gMenuCopy').addEventListener('click', function () {
+            var 号 = Number($('gMenu').getAttribute('data-gslot'));
+            关泛用菜单();
+            var 项 = 泛用格们()[号];
+            if (项 && 项.id) {
+                copyText(项.类型 === '标签' ? '#' + 项.id : 项.id);
+                $('banner').textContent = 'id 已复制：' + (项.类型 === '标签' ? '#' : '') + 项.id;
+            }
+        });
+        $('gMenuSniff').addEventListener('click', function () {
+            var 号 = Number($('gMenu').getAttribute('data-gslot'));
+            关泛用菜单();
+            var 项 = 泛用格们()[号];
+            if (项 && 项.id) {
+                打开嗅探(core.拆物品(项.id).id, 'result', 菜单坐标());
+            }
+        });
+        $('gMenuAdd').addEventListener('click', function () {
+            关泛用菜单();
+            泛用加格();
+        });
+        $('gMenuDel').addEventListener('click', function () {
+            var 号 = Number($('gMenu').getAttribute('data-gslot'));
+            关泛用菜单();
+            泛用删格(号);
+        });
+        // 泛用格子也能拖：拖到别的格子 = 两格对调（条数不变，不算改结构）
+        $('genericBody').addEventListener('dragstart', function (event) {
+            var 格 = event.target.closest('[data-gslot]');
+            if (!格 || !event.dataTransfer) {
+                return;
+            }
+            var 号 = Number(格.getAttribute('data-gslot'));
+            var 项 = 泛用格们()[号];
+            if (!项 || !项.可换) {
+                event.preventDefault();
+                return;
+            }
+            event.dataTransfer.setData('application/x-gslot', String(号));
+            event.dataTransfer.effectAllowed = 'move';
+        });
+        $('genericBody').addEventListener('dragover', function (event) {
+            if (!event.target.closest('[data-gslot]')) {
+                return;
+            }
+            event.preventDefault();
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = 'move';
+            }
+        });
+        $('genericBody').addEventListener('drop', function (event) {
+            var 格 = event.target.closest('[data-gslot]');
+            if (!格) {
+                return;
+            }
+            event.preventDefault();
+            var 到 = Number(格.getAttribute('data-gslot'));
+            var 从 = event.dataTransfer ? event.dataTransfer.getData('application/x-gslot') : '';
+            var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
+            state.拖拽 = null;
+            if (从 !== '' && 从 !== null && 从 !== undefined) {
+                泛用换位(Number(从), 到);
+                return;
+            }
+            if (id) {
+                泛用放物品到(到, id);
+            }
+        });
         $('genericBody').addEventListener('click', function (event) {
             var 格 = event.target.closest('[data-gslot]');
             if (!格) {
                 return;
             }
-            泛用.选中 = Number(格.getAttribute('data-gslot'));
-            var 项 = 泛用格们()[泛用.选中];
+            var 号 = Number(格.getAttribute('data-gslot'));
+            // Shift+点 = 删掉这一格（跟别的面板一致），要改结构所以先问
+            if (event.shiftKey) {
+                泛用删格(号);
+                return;
+            }
+            泛用.选中 = 号;
+            var 项 = 泛用格们()[号];
             if (项 && !项.可换) {
                 $('banner').textContent = 项.类型 === '标签'
                     ? '这是标签格（' + 项.id + '），换成物品会改变结构，不给换'
                     : '这一格看不懂，原样留着';
             } else if (项) {
-                $('banner').textContent = '选中第 ' + (泛用.选中 + 1) + ' 格：点右边物品就换过去';
+                $('banner').textContent = '选中第 ' + (号 + 1) + ' 格：点右边物品就换过去';
             }
             画泛用();
         });
@@ -5041,11 +5261,19 @@
             if (活 && 活.closest && 活.closest('input, textarea, select, [contenteditable]')) {
                 return;
             }
-            if (!$('itemMenu').hidden || !$('libMenu').hidden) {
+            if (!$('itemMenu').hidden || !$('libMenu').hidden || !$('gMenu').hidden) {
                 return;
             }
             // 弹着「文件已存在」那种框时，方向键不该去动后面的格子
-            if (document.querySelector('#modal:not([hidden]), #quitModal:not([hidden])')) {
+            if (document.querySelector('#modal:not([hidden]), #quitModal:not([hidden]), ' +
+                    '#askModal:not([hidden])')) {
+                return;
+            }
+            // 泛用可视化开着：方向键在猜出来的那几格之间走
+            if (泛用.开 && state.raw) {
+                if (挪泛用(方向)) {
+                    event.preventDefault();
+                }
                 return;
             }
             var 区 = 当前区();

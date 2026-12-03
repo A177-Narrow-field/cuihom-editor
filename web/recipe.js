@@ -1104,6 +1104,39 @@
         return false;
     }
 
+    // 删掉 / 加一格会改 ingredients 的条数（= 结构变了），调用方必须先警告玩家
+    function 泛用删(json, 路) {
+        if (!json || !Array.isArray(路)) {
+            return false;
+        }
+        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
+            json.ingredients.splice(路[1], 1);
+            return true;
+        }
+        // 单个 ingredient / result 删了配方就没东西了，不给删
+        return false;
+    }
+
+    // 在 ingredients 尾巴上加一条，返回新格子的下标；加不了返回 -1
+    // 新格子照最后一格复制一份（物品也先抄过来），加完让玩家自己换掉
+    function 泛用加(json) {
+        if (!json || !Array.isArray(json.ingredients)) {
+            return -1;
+        }
+        var 最后 = json.ingredients[json.ingredients.length - 1];
+        var 新;
+        if (最后 && typeof 最后 === 'object' && !Array.isArray(最后)) {
+            新 = JSON.parse(JSON.stringify(最后));
+        } else if (typeof 最后 === 'string') {
+            新 = 最后;
+        } else {
+            // 空列表 / 认不出最后一条：只能给个最普通的写法，警告里已经说了不保证
+            新 = { item: 'minecraft:stick' };
+        }
+        json.ingredients.push(新);
+        return json.ingredients.length - 1;
+    }
+
     var api = {
         MODES: MODES,
         SMITHING_LABELS: SMITHING_LABELS,
@@ -1127,7 +1160,9 @@
         拆物品: 拆物品,
         拼物品: 拼物品,
         泛用猜: 泛用猜,
-        泛用写: 泛用写
+        泛用写: 泛用写,
+        泛用删: 泛用删,
+        泛用加: 泛用加
     };
 
     root.RecipeCore = api;
