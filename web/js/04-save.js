@@ -77,14 +77,26 @@ function 画工作区(list) {
     更多.title = 要折 ? '展开全部工作区' : '收起来';
 }
 var 上一轮工作区数 = -1;
+var 上一轮原版jar = null;
 function applyWorkspace(info) {
     if (!info) {
         return;
     }
     var list = info.workspaces || [];
+    // 版本（客户端 jar）换了或没了：从 jar 里看的东西都得清，不然切换版本后显示会串
+    var 原版jar = info.jar_path || '';
+    var 原版变了 = 上一轮原版jar !== null && 原版jar !== 上一轮原版jar;
+    上一轮原版jar = 原版jar;
     // 工作区从"有"变成"没有"：编辑页和两个库的预览都别再挂着旧东西
     if (!list.length && 上一轮工作区数 > 0) {
         清掉残留界面();
+    } else if (原版变了) {
+        // 版本没了 / 换了一个：从版本里来的东西都得清，工作区里的配方留着
+        if (编辑区来自版本()) {
+            清掉残留界面();
+        } else {
+            清掉预览();
+        }
     }
     上一轮工作区数 = list.length;
     state.workspaces = list;
@@ -141,7 +153,7 @@ function applyWorkspace(info) {
 function loadWorkspace() {
     return getJson('/api/state').then(applyWorkspace);
 }
-// 工作区摘光之后：编辑页回到空白、配方/战利品预览清掉，别让旧内容继续挂在那儿
+// 工作区摘光 / 版本没了之后：编辑页回到空白、配方/战利品预览清掉，别让旧内容继续挂在那儿
 function 清掉残留界面() {
     if (状态json.在编) {
         切json编辑(false);
@@ -154,6 +166,11 @@ function 清掉残留界面() {
     state.lootActive = false;
     state.lootMode = '';
     state.lootSel = null;
+    state.lootPreview = null;
+    lootEdit.model = null;
+    lootEdit.rel = '';
+    lootEdit.root = '';
+    lootEdit.src = '';
     泛用重置();
     关模式();
     $('viewEdit').classList.remove('raw-mode');
@@ -161,6 +178,23 @@ function 清掉残留界面() {
     state.nameAuto = true;
     renderModeSelect();
     renderAll();
+    清掉预览();
+}
+// 编辑区现在装的东西是不是从版本（客户端 jar）来的
+function 编辑区来自版本() {
+    if (state.lootActive && lootEdit.model) {
+        return lootEdit.src === 'vanilla' || 来自jar(lootEdit.root);
+    }
+    if (state.raw) {
+        return 来自jar(state.source && state.source.root) ||
+            (state.source && state.source.src === 'vanilla');
+    }
+    return !!(state.source && state.source.src === 'vanilla');
+}
+// 只清两个库的预览（版本换了但工作区还在时用这个，别把编辑区正在改的东西抹了）
+function 清掉预览() {
+    预览开编('recipe', false);
+    预览开编('loot', false);
     state.browse.json = null;
     state.browse.jsonText = '';
     state.browse.id = '';
