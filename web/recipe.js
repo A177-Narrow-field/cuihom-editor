@@ -912,6 +912,27 @@
         next.sel = { kind: newLayout === 'shapeless' ? 'shapeless' : 'cell', index: 0 };
         return next;
     }
+    function 取位(json, 路) {
+        var 目标 = json;
+        for (var i = 0; i < 路.length; i++) {
+            目标 = 目标[路[i]];
+            if (目标 === undefined) {
+                return undefined;
+            }
+        }
+        return 目标;
+    }
+    function 设位(json, 路, 值) {
+        var 父 = json;
+        for (var i = 0; i < 路.length - 1; i++) {
+            父 = 父[路[i]];
+            if (!父) {
+                return false;
+            }
+        }
+        父[路[路.length - 1]] = 值;
+        return true;
+    }
     function 泛用单格(值, 路) {
         if (typeof 值 === 'string') {
             return { 路: 路, 类型: '文本', id: 值, 数量: 0, 可换: true };
@@ -925,58 +946,74 @@
         if (typeof 值.tag === 'string') {
             return { 路: 路, 类型: '标签', id: 值.tag, 数量: 值.count || 0, 可换: false };
         }
+        if (typeof 值.ingredient === 'object' && 值.ingredient) {
+            return 泛用单格(值.ingredient, 路);
+        }
         if (typeof 值.id === 'string' && !值.type) {
             return { 路: 路, 类型: '物品', id: 值.id, 数量: 值.count || 0, 可换: true };
         }
         return null;
     }
     function 泛用猜(json) {
-        var 结果 = { 材料: [], 产物: null, 有东西: false };
+        var 结果 = { 材料: [], 产物: [], 有东西: false };
         if (!json || typeof json !== 'object') {
             return 结果;
         }
+        function 收(桶, 值, 路) {
+            var 格 = 泛用单格(值, 路) ||
+                { 路: 路, 类型: '看不懂', id: '', 数量: 0, 可换: false };
+            格.可删 = 路.length > 1 && Array.isArray(取位(json, 路.slice(0, -1)));
+            桶.push(格);
+        }
         if (Array.isArray(json.ingredients)) {
             json.ingredients.forEach(function (entry, i) {
-                var 格 = 泛用单格(entry, ['ingredients', i]);
-                结果.材料.push(格 || { 路: ['ingredients', i], 类型: '看不懂', id: '', 数量: 0, 可换: false });
+                收(结果.材料, entry, ['ingredients', i]);
             });
         } else if (json.ingredient !== undefined) {
-            var 单 = 泛用单格(json.ingredient, ['ingredient']);
-            结果.材料.push(单 || { 路: ['ingredient'], 类型: '看不懂', id: '', 数量: 0, 可换: false });
+            收(结果.材料, json.ingredient, ['ingredient']);
+        } else if (json.key && typeof json.key === 'object' && Array.isArray(json.pattern)) {
+            var 见过 = {};
+            json.pattern.forEach(function (行) {
+                String(行).split('').forEach(function (符) {
+                    if (符 === ' ' || 符 === '.' || 见过[符] || !json.key[符]) {
+                        return;
+                    }
+                    见过[符] = true;
+                    收(结果.材料, json.key[符], ['key', 符]);
+                });
+            });
+        } else if (json.template !== undefined || json.base !== undefined ||
+                json.addition !== undefined) {
+            [['template', '模板'], ['base', '基座'], ['addition', '附加']].forEach(function (对) {
+                if (json[对[0]] === undefined) {
+                    return;
+                }
+                收(结果.材料, json[对[0]], [对[0]]);
+                结果.材料[结果.材料.length - 1].称号 = 对[1];
+            });
+        } else if (json.center && json.center.ingredient !== undefined) {
+            收(结果.材料, json.center.ingredient, ['center', 'ingredient']);
         }
-        var 产物键 = '';
-        if (json.result !== undefined) {
-            产物键 = 'result';
-        } else if (json.output !== undefined) {
-            产物键 = 'output';
+        if (Array.isArray(json.results)) {
+            json.results.forEach(function (entry, i) {
+                收(结果.产物, entry, ['results', i]);
+            });
+        } else if (json.result !== undefined) {
+            收(结果.产物, json.result, ['result']);
         }
-        if (产物键) {
-            结果.产物 = 泛用单格(json[产物键], [产物键]) ||
-                { 路: [产物键], 类型: '看不懂', id: '', 数量: 0, 可换: false };
-        }
-        结果.有东西 = 结果.材料.length > 0 || !!结果.产物;
+        结果.有东西 = 结果.材料.length > 0 || 结果.产物.length > 0;
         return 结果;
     }
     function 泛用换值(json, 路, 值) {
         if (!json || typeof json !== 'object' || !Array.isArray(路)) {
             return false;
         }
-        var 目标;
-        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
-            目标 = json.ingredients[路[1]];
-        } else if (路.length === 1) {
-            目标 = json[路[0]];
-        }
+        var 目标 = 取位(json, 路);
         if (目标 === undefined) {
             return false;
         }
         if (typeof 目标 === 'string') {
-            if (路[0] === 'ingredients') {
-                json.ingredients[路[1]] = String(值);
-            } else {
-                json[路[0]] = String(值);
-            }
-            return true;
+            return 设位(json, 路, String(值));
         }
         if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
             return false;
@@ -999,23 +1036,12 @@
         if (!json || typeof json !== 'object' || !Array.isArray(路)) {
             return false;
         }
-        var 目标;
-        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
-            目标 = json.ingredients[路[1]];
-        } else if (路.length === 1) {
-            目标 = json[路[0]];
-        }
+        var 目标 = 取位(json, 路);
         if (目标 === undefined) {
             return false;
         }
         if (typeof 目标 === 'string') {
-            var 值 = 类型 === '标签' ? '#' + id : id;
-            if (路[0] === 'ingredients') {
-                json.ingredients[路[1]] = 值;
-            } else {
-                json[路[0]] = 值;
-            }
-            return true;
+            return 设位(json, 路, 类型 === '标签' ? '#' + id : id);
         }
         if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
             return false;
@@ -1037,22 +1063,12 @@
         if (!json || typeof json !== 'object' || !Array.isArray(路)) {
             return false;
         }
-        var 目标;
-        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
-            目标 = json.ingredients[路[1]];
-        } else if (路.length === 1) {
-            目标 = json[路[0]];
-        }
+        var 目标 = 取位(json, 路);
         if (目标 === undefined) {
             return false;
         }
         if (typeof 目标 === 'string') {
-            if (路[0] === 'ingredients') {
-                json.ingredients[路[1]] = id;
-            } else {
-                json[路[0]] = id;
-            }
-            return true;
+            return 设位(json, 路, id);
         }
         if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
             return false;
@@ -1071,14 +1087,15 @@
         return false;
     }
     function 泛用删(json, 路) {
-        if (!json || !Array.isArray(路)) {
+        if (!json || !Array.isArray(路) || 路.length < 2) {
             return false;
         }
-        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
-            json.ingredients.splice(路[1], 1);
-            return true;
+        var 父 = 取位(json, 路.slice(0, -1));
+        if (!Array.isArray(父)) {
+            return false;
         }
-        return false;
+        父.splice(路[路.length - 1], 1);
+        return true;
     }
     function 泛用加(json) {
         if (!json || !Array.isArray(json.ingredients)) {

@@ -406,7 +406,7 @@ function 刷新泛用入口() {
     $('genericStart').hidden = !猜.有东西;
     $('genericCannot').hidden = 猜.有东西;
     if (!猜.有东西) {
-        $('genericCannot').textContent = '这段 json 里没有 ingredients / result 这类字段，猜不出格子。';
+        $('genericCannot').textContent = '这段 json 里没有 ingredients / results / result 这类字段，猜不出格子。';
     }
     return 猜;
 }
@@ -414,11 +414,7 @@ function 泛用格们() {
     if (!泛用.模型) {
         return [];
     }
-    var 们 = 泛用.模型.材料.slice();
-    if (泛用.模型.产物) {
-        们.push(泛用.模型.产物);
-    }
-    return 们;
+    return 泛用.模型.材料.concat(泛用.模型.产物);
 }
 function 泛用可拖(项) {
     return !!项 && (项.可换 || 项.类型 === '标签');
@@ -426,7 +422,7 @@ function 泛用可拖(项) {
 function 泛用格子html(项, 号) {
     var 选中 = 泛用.选中 === 号;
     var 芯;
-    var 说明 = 项.id ? 项.id.split(':').pop() : '原样';
+    var 说明 = 项.称号 || (项.id ? 项.id.split(':').pop() : '原样');
     if (项.类型 === '标签') {
         芯 = '<div class="slot' + (选中 ? ' sel' : '') + '" title="标签：' + esc(项.id) +
             '（放别的标签直接换；放物品会先问你，硬改会换写法）"><span class="tagcell">#</span></div>';
@@ -495,9 +491,13 @@ function 画泛用() {
         }
         html += '</div>';
     }
-    if (模.产物) {
-        html += '<div class="gb-row"><span class="gb-label">产物</span>' +
-            泛用格子html(模.产物, 模.材料.length) + '</div>';
+    if (模.产物.length) {
+        html += '<div class="gb-row"><span class="gb-label">产物' +
+            (模.产物.length > 1 ? '（' + 模.产物.length + ' 项）' : '') + '</span>';
+        for (var j = 0; j < 模.产物.length; j++) {
+            html += 泛用格子html(模.产物[j], 模.材料.length + j);
+        }
+        html += '</div>';
     }
     $('genericBody').innerHTML = html;
     $('genericHead').textContent = '按 json 猜着改 · ' +
@@ -508,12 +508,12 @@ function 画泛用() {
     $('viewEdit').classList.add('generic-on');
 }
 function 泛用快速放入(id) {
-    var 们 = 泛用格们();
+    var 材料 = (泛用.模型 && 泛用.模型.材料) || [];
     var 号 = 泛用.选中;
-    if (号 < 0 || 号 >= 们.length) {
+    if (号 < 0 || 号 >= 材料.length) {
         号 = -1;
-        for (var i = 0; i < 们.length; i++) {
-            if (们[i].id === 'minecraft:air' || !们[i].id) {
+        for (var i = 0; i < 材料.length; i++) {
+            if (材料[i].id === 'minecraft:air' || !材料[i].id) {
                 号 = i;
                 break;
             }
@@ -665,13 +665,14 @@ function 泛用删格(号) {
     if (!项) {
         return;
     }
-    if (项.路[0] !== 'ingredients') {
+    if (!项.可删) {
         $('banner').textContent = '这一格删不了（删了就没材料 / 没产物了），要删只能改右边 json';
         return;
     }
+    var 在哪 = 项.路[0] === 'results' ? 'results' : 项.路[0];
     问一下('删掉这一格？',
-        '删掉以后 ingredients 就少一条：结构变了，游戏多半会当成"少一个材料"的配方，不保证还能用。\n' +
-        '只想换物品的话，点这一格再点右边物品就行，不用删。', '删').then(function (行) {
+        '删掉以后 ' + 在哪 + ' 就少一条：结构变了，游戏多半会把它当成"少一个材料 / 产物"的配方，' +
+        '不保证还能用。\n只想换物品的话，点这一格再点右边物品就行，不用删。', '删').then(function (行) {
             if (!行) {
                 return;
             }
@@ -746,7 +747,7 @@ function 开泛用菜单(event, 号) {
     $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
     $('gMenuAir').hidden = 项.类型 === '看不懂' || 项.id === 'minecraft:air';
     $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
-    $('gMenuDel').hidden = 项.路[0] !== 'ingredients';
+    $('gMenuDel').hidden = !项.可删;
     $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden;
     $('gMenu').hidden = false;
     摆菜单($('gMenu'), event.clientX, event.clientY);
