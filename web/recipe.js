@@ -1065,6 +1065,47 @@
         return 结果;
     }
 
+    // 直接把这个位置上的字符串换掉：item / tag / id / 整条字符串都行（对调用方不做类型检查）
+    // 对调、清空成空气都走它；普通换物品走下面的 泛用写（那个会挡标签格）
+    function 泛用换值(json, 路, 值) {
+        if (!json || typeof json !== 'object' || !Array.isArray(路)) {
+            return false;
+        }
+        var 目标;
+        if (路[0] === 'ingredients' && Array.isArray(json.ingredients)) {
+            目标 = json.ingredients[路[1]];
+        } else if (路.length === 1) {
+            目标 = json[路[0]];
+        }
+        if (目标 === undefined) {
+            return false;
+        }
+        if (typeof 目标 === 'string') {
+            if (路[0] === 'ingredients') {
+                json.ingredients[路[1]] = String(值);
+            } else {
+                json[路[0]] = String(值);
+            }
+            return true;
+        }
+        if (!目标 || typeof 目标 !== 'object' || Array.isArray(目标)) {
+            return false;
+        }
+        if (typeof 目标.item === 'string') {
+            目标.item = String(值);
+            return true;
+        }
+        if (typeof 目标.tag === 'string') {
+            目标.tag = String(值);
+            return true;
+        }
+        if (typeof 目标.id === 'string') {
+            目标.id = String(值);
+            return true;
+        }
+        return false;
+    }
+
     // 把某个格子换成 id；标签格 / 看不懂的格子不换，返回给界面提示用
     function 泛用写(json, 路, id) {
         if (!json || typeof json !== 'object' || !Array.isArray(路)) {
@@ -1161,6 +1202,7 @@
         拼物品: 拼物品,
         泛用猜: 泛用猜,
         泛用写: 泛用写,
+        泛用换值: 泛用换值,
         泛用删: 泛用删,
         泛用加: 泛用加
     };

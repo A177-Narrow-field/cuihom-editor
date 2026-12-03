@@ -746,6 +746,7 @@ class Editor:
                 "scanned_at": max([item["scanned_at"] for item in spaces] or [0]),
                 "truncated": any(item["truncated"] for item in spaces),
                 "skipped": sum(item["skipped"] for item in spaces),
+                "ui_stamp": _界面时间(),
                 "warnings": self.warnings(),
             }
 
@@ -1504,6 +1505,19 @@ def _文件名(文本):
     禁 = set('\\/:*?"<>|')
     文本 = "".join("_" if ch in 禁 else ch for ch in str(文本 or ""))
     return 文本.strip(" .")
+
+
+def _界面时间():
+    """界面文件（web/app.js）的修改时间，原样显示给玩家。
+
+    作用只有一个：改了界面之后能一眼看出自己跑的是不是新那份（装好的 exe 里
+    是打包时的文件，时间是打包那一刻）。读不到就不给，别为这个报错。
+    """
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web", "app.js")
+    try:
+        return time.strftime("%m-%d %H:%M", time.localtime(os.path.getmtime(path)))
+    except OSError:
+        return ""
 
 
 def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):

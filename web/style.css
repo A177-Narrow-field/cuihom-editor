@@ -802,6 +802,13 @@ input[type="number"] { width: 64px; }
 .gb-row { display: flex; align-items: flex-end; gap: 6px; flex-wrap: wrap; }
 .gb-label { color: var(--dim); font-size: 12px; width: 96px; flex: none; padding-bottom: 8px; }
 .gb-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+/* 选中的那一格整个套框：只给 44px 图标描边，深色底上根本看不出选了谁 */
+.gb-cell.sel { background: rgba(90, 150, 255, .10); border-radius: 6px;
+    box-shadow: 0 0 0 1px var(--accent); }
+.gb-cell.sel .cap { color: #cfe3ff; }
+/* 拖东西时落点高亮：松手会落在这一格 */
+.gb-cell.drop .slot { border-color: #6fd08c; box-shadow: 0 0 0 2px rgba(110, 208, 140, .35); }
+.gb-cell.drop .cap { color: #a9e6bb; }
 .gb-cell .cap { color: var(--dim); font-size: 10px; max-width: 56px; overflow: hidden;
     text-overflow: ellipsis; white-space: nowrap; }
 .gb-cell .slot.ready { border-color: #3f5a3f; }

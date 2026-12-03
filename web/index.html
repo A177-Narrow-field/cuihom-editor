@@ -119,7 +119,7 @@
                     <button id="genericOff" class="mini">关掉</button>
                 </div>
                 <div id="genericBody" class="gb-body"></div>
-                <div class="hint" id="genericTip">点一格选中，再点右边的物品就换过去；右键格子有「复制 id / 反查 / 加一格 / 删这格」；Shift 点格子 = 删这一格。标签格（#开头）不换。</div>
+                <div class="hint" id="genericTip">点一格选中（选中的格子整块套框），再点右边的物品就换过去；也能把物品拖进格子、两格互相拖 = 对调。右键格子有「复制 id / 反查 / 清空（改成空气 minecraft:air）/ 加一格 / 删这格」；Shift 点格子 = 删这一格。标签格（#开头）只能跟标签对调。</div>
             </div>
         </div>
 
@@ -219,6 +219,7 @@
                 <li>「配方库」「战利品库」右边预览里的物品能点选、能右键：复制物品（Ctrl+C）、粘贴到编辑页（Ctrl+V）、反查搜索（五种）；左边那个列表只用来点选，不用右键</li>
                 <li>“配方库”能看工作区里现有的配方，载进来改，改完可以“保存”</li>
                 <li>文件名默认取第一个产物，重名自动加数字；想盖掉原来的，按着 Shift 按住保存 1 秒</li>
+                <li>界面文件时间：<span id="uiStamp">－</span>（重新打包 / 重启后才能对上新改的界面；这里还是旧时间就说明跑的是旧那份）</li>
             </ul>
         </div>
     </div>
@@ -442,6 +443,10 @@
     <div class="menu-row" id="gMenuSniff" title="查哪些配方 / 战利品表用它">
         <span class="menu-label">反查搜索</span>
         <span class="menu-kbd">当结果</span>
+    </div>
+    <div class="menu-row" id="gMenuAir" title="把这一格改成 minecraft:air（原版的“空位”），条目还在，结构不变">
+        <span class="menu-label">清空这一格</span>
+        <span class="menu-kbd">改成空气</span>
     </div>
     <div class="menu-sep" id="gMenuSep"></div>
     <div class="menu-row" id="gMenuAdd" title="在 ingredients 后面加一条（会改结构，加完先另存为试一份）">

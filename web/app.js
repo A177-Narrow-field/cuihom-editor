@@ -718,22 +718,73 @@
         return 们;
     }
 
+    // 这格能不能拖（标签格也能拖，只要两格都是标签就还是对调）
+    function 泛用可拖(项) {
+        return !!项 && (项.可换 || 项.类型 === '标签');
+    }
+
     function 泛用格子html(项, 号) {
-        var 选中 = 泛用.选中 === 号 ? ' sel' : '';
+        var 选中 = 泛用.选中 === 号;
         var 芯;
         var 说明 = 项.id ? 项.id.split(':').pop() : '原样';
         if (项.类型 === '标签') {
-            芯 = '<div class="slot' + 选中 + '" title="标签：' + esc(项.id) +
+            芯 = '<div class="slot' + (选中 ? ' sel' : '') + '" title="标签：' + esc(项.id) +
                 '（换物品会改变结构，所以这格不给换）"><span class="tagcell">#</span></div>';
             说明 = 项.id;
+        } else if (项.id === 'minecraft:air') {
+            // 原版的"空位"就是空气：画成空格子，别画个问号吓人
+            芯 = '<div class="slot' + (选中 ? ' sel' : '') + ' empty" title="空气（原版的空位）"></div>';
+            说明 = '空气';
         } else if (项.类型 === '看不懂' || !项.id) {
-            芯 = '<div class="slot' + 选中 + '" title="这一格看不懂，原样留着">?</div>';
+            芯 = '<div class="slot' + (选中 ? ' sel' : '') + '" title="这一格看不懂，原样留着">?</div>';
         } else {
-            芯 = slotNode({ items: [项.id], count: 项.数量 || 1 }, { selected: 泛用.选中 === 号 });
+            芯 = slotNode({ items: [项.id], count: 项.数量 || 1 }, { selected: 选中 });
         }
-        return '<div class="gb-cell" data-gslot="' + 号 + '"' +
-            (项.可换 ? ' draggable="true"' : '') + '>' + 芯 +
+        // 选中的这一格整个套一个框：光给图标描边，深色背景上根本看不出来选中了谁
+        return '<div class="gb-cell' + (选中 ? ' sel' : '') + '" data-gslot="' + 号 + '"' +
+            (泛用可拖(项) ? ' draggable="true"' : '') + '>' + 芯 +
             '<span class="cap">' + esc(说明) + '</span></div>';
+    }
+
+    // 拖到格子缝里也算最近的那一格（跟左边格子一套做法）：不然松手偏两像素就像没反应
+    function 泛用最近格(x, y) {
+        if (!泛用.开) {
+            return -1;
+        }
+        var 们 = document.querySelectorAll('#genericBody [data-gslot]');
+        var 最近 = -1;
+        var 最短 = Infinity;
+        for (var i = 0; i < 们.length; i++) {
+            var 框 = 们[i].getBoundingClientRect();
+            if (!框.width || !框.height) {
+                continue;
+            }
+            var dx = x < 框.left ? 框.left - x : (x > 框.right ? x - 框.right : 0);
+            var dy = y < 框.top ? 框.top - y : (y > 框.bottom ? y - 框.bottom : 0);
+            var 距 = dx * dx + dy * dy;
+            if (距 < 最短) {
+                最短 = 距;
+                最近 = Number(们[i].getAttribute('data-gslot'));
+            }
+        }
+        return 最近;
+    }
+
+    function 泛用拖到哪(event) {
+        var 格 = event.target && event.target.closest ? event.target.closest('[data-gslot]') : null;
+        if (格) {
+            return Number(格.getAttribute('data-gslot'));
+        }
+        return 泛用最近格(event.clientX, event.clientY);
+    }
+
+    // 拖动时把落点那格点亮，玩家能看清松手会落哪儿
+    function 泛用亮格(号) {
+        var 们 = document.querySelectorAll('#genericBody .gb-cell');
+        for (var i = 0; i < 们.length; i++) {
+            们[i].classList.toggle('drop',
+                Number(们[i].getAttribute('data-gslot')) === 号);
+        }
     }
 
     function 画泛用() {
@@ -758,7 +809,8 @@
         }
         $('genericBody').innerHTML = html;
         $('genericHead').textContent = '按 json 猜着改 · ' +
-            ((state.raw.json && state.raw.json.type) || '?');
+            ((state.raw.json && state.raw.json.type) || '?') +
+            (泛用.选中 >= 0 ? ' · 选中第 ' + (泛用.选中 + 1) + ' 格' : '');
         // 只有 json 里真有 ingredients 列表才给「加一格」：加别的地方纯属瞎猜
         $('genericAdd').hidden = !Array.isArray(state.raw.json && state.raw.json.ingredients);
         $('genericBox').hidden = false;
@@ -777,17 +829,30 @@
             $('banner').textContent = '先点左边一个格子，再点右边的物品';
             return false;
         }
-        if (!项.可换) {
+        // 物品列表「标签」页签里的是 #minecraft:planks 这种：只能进标签格
+        var 是标签 = String(id || '').charAt(0) === '#';
+        if (是标签 && 项.类型 !== '标签') {
+            $('banner').textContent = '这是标签（' + id + '），只能放到标签格里，放物品格会改坏结构';
+            return false;
+        }
+        if (!是标签 && !项.可换) {
             $('banner').textContent = '这一格换不了（' + (项.类型 === '标签' ? '标签' : '看不懂') +
                 '）：换物品等于改结构，容易让游戏认不出来';
             return false;
         }
-        if (!core.泛用写(state.raw.json, 项.路, id)) {
+        var 写入 = 是标签
+            ? core.泛用换值(state.raw.json, 项.路, id.slice(1))
+            : core.泛用写(state.raw.json, 项.路, id);
+        if (!写入) {
             $('banner').textContent = '这一格写不进去，还是直接改右边 json 吧';
             return false;
         }
         泛用.选中 = 号;
         泛用.模型 = core.泛用猜(state.raw.json);
+        // 右边列表也把那件标成选中，跟正常模式一样有"选择框"，看得出刚才点的是谁
+        state.选品 = id;
+        renderPicker();
+        renderTools();
         updateJson();
         画泛用();
         $('banner').textContent = '换成了 ' + displayName(id) + '（记得「保存」或「另存为」）';
@@ -802,20 +867,45 @@
         if (!甲 || !乙 || 从 === 到) {
             return false;
         }
-        if (!甲.可换 || !乙.可换) {
-            $('banner').textContent = '只有两个都能换的格子才能对调（标签格 / 看不懂的不参与）';
+        if (!泛用可拖(甲) || !泛用可拖(乙)) {
+            $('banner').textContent = '这一格拖不动（看不懂的那种）';
+            return false;
+        }
+        // 物品格和标签格混着换会把写法整个换掉，那就成改结构了，所以只让同类型对调
+        if (甲.类型 !== 乙.类型) {
+            $('banner').textContent = '物品格只能跟物品格对调，标签格只能跟标签格对调';
             return false;
         }
         var 甲id = 甲.id;
         var 乙id = 乙.id;
-        core.泛用写(state.raw.json, 甲.路, 乙id);
-        core.泛用写(state.raw.json, 乙.路, 甲id);
+        core.泛用换值(state.raw.json, 甲.路, 乙id);
+        core.泛用换值(state.raw.json, 乙.路, 甲id);
         泛用.选中 = 到;
         泛用.模型 = core.泛用猜(state.raw.json);
         updateJson();
         画泛用();
         $('banner').textContent = '两格对调了（记得保存）';
         return true;
+    }
+
+    // 清空一格 = 改成空气（minecraft:air）。原版里"空位"就是空气，条目还在，结构不变
+    function 泛用清空(号) {
+        var 项 = 泛用格们()[号];
+        if (!项) {
+            return;
+        }
+        if (!项.可换) {
+            $('banner').textContent = '这一格是标签 / 看不懂的，清不了';
+            return;
+        }
+        if (!core.泛用换值(state.raw.json, 项.路, 'minecraft:air')) {
+            $('banner').textContent = '这一格清不了，还是改右边 json 吧';
+            return;
+        }
+        泛用.模型 = core.泛用猜(state.raw.json);
+        updateJson();
+        画泛用();
+        $('banner').textContent = '清成空气了（minecraft:air）：格子还在，游戏里就是个空位';
     }
 
     // 删掉一格 / 加一格都要改 ingrdients 的条数，所以先问一句
@@ -908,6 +998,7 @@
             (项.数量 > 1 ? ' ×' + 项.数量 : '');
         $('gMenuCopy').hidden = !项.id;
         $('gMenuSniff').hidden = !项.id || 项.类型 !== '物品';
+        $('gMenuAir').hidden = !项.可换 || 项.id === 'minecraft:air';
         $('gMenuAdd').hidden = !Array.isArray(state.raw.json.ingredients);
         $('gMenuDel').hidden = 项.路[0] !== 'ingredients';
         $('gMenuSep').hidden = $('gMenuAdd').hidden && $('gMenuDel').hidden;
@@ -1629,8 +1720,10 @@
         画工作区(list);
         $('ver').textContent = info.version ? ('v' + info.version) : '';
         $('ver').title = info.version
-            ? ('工匠编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）\n点一下检查更新')
+            ? ('工匠编辑器 ' + info.version + '（游戏 ' + (info.game_version || '1.20.1') + '）' +
+               (info.ui_stamp ? '\n界面文件：' + info.ui_stamp : '') + '\n点一下检查更新')
             : '';
+        $('uiStamp').textContent = info.ui_stamp || '－';
         $('ver').dataset.clickable = info.version ? '1' : '';
         $('checkUpdate').hidden = !info.version;
         state.installed = !!info.installed;
@@ -4427,6 +4520,11 @@
             关泛用菜单();
             泛用加格();
         });
+        $('gMenuAir').addEventListener('click', function () {
+            var 号 = Number($('gMenu').getAttribute('data-gslot'));
+            关泛用菜单();
+            泛用清空(号);
+        });
         $('gMenuDel').addEventListener('click', function () {
             var 号 = Number($('gMenu').getAttribute('data-gslot'));
             关泛用菜单();
@@ -4448,21 +4546,30 @@
             event.dataTransfer.effectAllowed = 'move';
         });
         $('genericBody').addEventListener('dragover', function (event) {
-            if (!event.target.closest('[data-gslot]')) {
+            var 号 = 泛用拖到哪(event);
+            if (号 < 0) {
                 return;
             }
             event.preventDefault();
+            泛用亮格(号);
             if (event.dataTransfer) {
                 event.dataTransfer.dropEffect = 'move';
             }
         });
+        $('genericBody').addEventListener('dragleave', function (event) {
+            // 离开整块才收掉高亮，格子之间挪来挪去别闪
+            if (!event.relatedTarget || !$('genericBody').contains(event.relatedTarget)) {
+                泛用亮格(-1);
+            }
+        });
         $('genericBody').addEventListener('drop', function (event) {
-            var 格 = event.target.closest('[data-gslot]');
-            if (!格) {
+            var 到 = 泛用拖到哪(event);
+            泛用亮格(-1);
+            if (到 < 0) {
+                $('banner').textContent = '松手的地方不在格子里：拖到某个格子上面再松手';
                 return;
             }
             event.preventDefault();
-            var 到 = Number(格.getAttribute('data-gslot'));
             var 从 = event.dataTransfer ? event.dataTransfer.getData('application/x-gslot') : '';
             var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
             state.拖拽 = null;
@@ -4472,7 +4579,9 @@
             }
             if (id) {
                 泛用放物品到(到, id);
+                return;
             }
+            $('banner').textContent = '没拿到拖的东西：从右边物品列表按住往格子上拖';
         });
         $('genericBody').addEventListener('click', function (event) {
             var 格 = event.target.closest('[data-gslot]');
