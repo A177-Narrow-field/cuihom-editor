@@ -544,6 +544,7 @@ function bindEvents() {
             } else if (result.data && !result.data.canceled) {
                 $('banner').textContent = '加 jar 失败：' + result.status;
             }
+            正在扫描(false);
             return;
         }
         applyWorkspace(result.data.state);
@@ -555,6 +556,7 @@ function bindEvents() {
             if (话) {
                 $('banner').textContent = 话;
             }
+            正在扫描(false);
         });
     }
     function 拖入jar(路) {
@@ -563,7 +565,11 @@ function bindEvents() {
             return;
         }
         $('banner').textContent = '正在读 ' + 路.split(/[\\/]/).pop() + '…';
-        postJson('/api/add-jar', { path: 路 }).then(加jar结果);
+        正在扫描(true, '正在读取 jar…', '读完会直接刷新配方库，不用再点「重新扫描」');
+        postJson('/api/add-jar', { path: 路 }).then(加jar结果).catch(function (错误) {
+            正在扫描(false);
+            $('banner').textContent = '加 jar 失败：' + 错误.message;
+        });
     }
     $('verList').addEventListener('click', function (event) {
         var 钮 = event.target.closest('button[data-version]');

@@ -187,8 +187,20 @@ function 清掉残留界面() {
     $('lootEdit').disabled = true;
     $('lootSaveAs').disabled = true;
 }
+var 扫描中 = false;
+// 扫描期间盖一层提示：不然空面板还挂着，玩家会以为没扫成功又去点选工作区
+function 正在扫描(开, 话, 小字) {
+    扫描中 = !!开;
+    $('scanMask').hidden = !扫描中;
+    if (话) {
+        $('scanText').textContent = 话;
+    }
+    if (小字) {
+        $('scanHint').textContent = 小字;
+    }
+}
 function pickFolder(what) {
-    $('banner').textContent = '选完文件夹会自动扫描，稍等…';
+    正在扫描(true, '选完文件夹会自动扫描…', '扫完会自动刷新配方库，不用再点「重新扫描」');
     return postJson('/api/pick-folder', { what: what }).then(function (result) {
         if (result.status !== 200) {
             $('banner').textContent = '选文件夹失败：' +
@@ -197,7 +209,7 @@ function pickFolder(what) {
         }
         var 数据 = result.data || {};
         if (!数据.ok) {
-            return;  // 玩家点了取消
+            return;
         }
         if (数据.kind === 'choose-version') {
             开版本选择(数据.root, 数据.versions || [], 数据.state);
@@ -206,12 +218,15 @@ function pickFolder(what) {
         return 收下目录(数据);
     }).catch(function (error) {
         $('banner').textContent = '选文件夹失败：' + error.message;
+    }).then(function () {
+        正在扫描(false);
     });
 }
 function 收下目录(数据) {
     if (数据.state) {
         applyWorkspace(数据.state);
     }
+    正在扫描(true, '正在读取配方库…', '扫到的东西会直接进配方库 / 战利品库');
     var 话 = '';
     if (数据.kind === 'game') {
         话 = '原版用 ' + 数据.version +
@@ -234,6 +249,9 @@ function 收下目录(数据) {
         renderPicker();
         renderRecipeList();
         $('banner').textContent = (话 + 扫到) || '工作区已更新';
+        正在扫描(false);
+    }).catch(function () {
+        正在扫描(false);
     });
 }
 var 问的回调 = null;
@@ -273,14 +291,17 @@ function 选版本(version) {
     var 根 = 待选版本.root;
     关版本选择();
     $('banner').textContent = '正在打开 ' + version + '…';
+    正在扫描(true, '正在打开 ' + version + '…', '打开后会自动扫描里面的配方');
     postJson('/api/open-version', { root: 根, version: version }).then(function (result) {
         if (result.status !== 200) {
             $('banner').textContent = '打开失败：' + (result.data.error || result.status);
+            正在扫描(false);
             return;
         }
         收下目录(result.data);
     }).catch(function (error) {
         $('banner').textContent = '打开失败：' + error.message;
+        正在扫描(false);
     });
 }
 function rescan() {
@@ -291,10 +312,12 @@ function rescan() {
     $('wsProgress').hidden = false;
     $('wsStats').textContent = '正在扫描…';
     $('banner').textContent = '正在扫描…';
+    正在扫描(true, '正在重新扫描工作区…');
     function 收工() {
         按钮.disabled = false;
         按钮.textContent = 原文 || '重新扫描';
         $('wsProgress').hidden = true;
+        正在扫描(false);
     }
     return postJson('/api/refresh', {}).then(function (result) {
         if (result.status !== 200) {

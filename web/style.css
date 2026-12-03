@@ -1870,3 +1870,38 @@ pre.json { min-height: 120px; flex: 1; }
     white-space: pre;
     tab-size: 2;
 }
+
+/* 正在扫描：盖住整屏，别让人以为没扫成功又去点「选工作区」 */
+.scan-mask {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(8, 10, 14, .72);
+}
+.scan-box {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 24px 32px;
+    background: #12161f;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, .55);
+    text-align: center;
+}
+.scan-spin {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 3px solid #2b3446;
+    border-top-color: var(--accent);
+    animation: scan-turn .8s linear infinite;
+}
+@keyframes scan-turn {
+    to { transform: rotate(360deg); }
+}
+.scan-text { color: #dfe6ee; font-size: 14px; }
