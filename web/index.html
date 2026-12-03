@@ -32,7 +32,10 @@
     <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
     <button id="wsMore" class="ws-more" hidden></button>
     <button id="pickWorkspace" title="选一个文件夹：游戏目录、整合包、模组项目、数据包都行，编辑器自己认；jar 也可以直接拖进窗口">＋ 加文件 / jar</button>
-    <button id="clearWorkspaces" class="ws-switch" title="把现在挂着的工作区全摘掉（不删任何文件），再选一份新的">换工作区</button>
+    <button id="clearWorkspaces" class="ws-switch holdreset" title="按住 1 秒：把挂着的工作区全摘掉（文件不删）">
+        <span id="wsClearFill" class="holdfill"></span>
+        <span id="wsClearLabel" class="holdlabel">移除工作区</span>
+    </button>
     <span class="ws-gap"></span>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
     <button id="jarClear" class="jar-clear" hidden title="不用这个版本当原版来源（只清设置，不删文件）">×</button>

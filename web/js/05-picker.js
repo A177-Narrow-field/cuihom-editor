@@ -577,3 +577,51 @@ function 第一个空格子() {
     }
     return null;
 }
+
+// 通用「按住才做」：按钮上按住够久才执行，.holdfill 会跟着涨。
+// 保存 / 清空 / 移除工作区都用它，别再各写一套定时器。
+function 按住才做(按钮, 取毫秒, 做) {
+    var 定时 = 0;
+    function 收手() {
+        clearTimeout(定时);
+        定时 = 0;
+        var fill = 按钮.querySelector('.holdfill');
+        if (fill) {
+            fill.style.transition = 'none';
+            fill.style.width = '0%';
+        }
+    }
+    function 开始(event) {
+        if (event.button !== 0) {
+            return;
+        }
+        event.preventDefault();
+        收手();
+        var 毫秒 = 取毫秒(event);
+        var fill = 按钮.querySelector('.holdfill');
+        if (fill) {
+            fill.style.transition = 'none';
+            fill.style.width = '0%';
+            void fill.offsetWidth;
+            fill.style.transition = 'width ' + 毫秒 + 'ms linear';
+            fill.style.width = '100%';
+        }
+        定时 = setTimeout(function () {
+            定时 = 0;
+            收手();
+            做(event);
+        }, 毫秒);
+    }
+    按钮.addEventListener('pointerdown', 开始);
+    按钮.addEventListener('pointerup', 收手);
+    按钮.addEventListener('pointerleave', 收手);
+    window.addEventListener('pointerup', 收手);
+    window.addEventListener('pointercancel', 收手);
+    按钮.addEventListener('click', function (event) {
+        if (event.detail === 0) {
+            做(event);
+        }
+    });
+    return 按钮;
+}
+

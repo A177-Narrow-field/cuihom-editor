@@ -508,7 +508,7 @@ function bindEvents() {
         工作区收起 = !工作区收起;
         画工作区(state.workspaces || []);
     });
-    $('clearWorkspaces').addEventListener('click', function () {
+    按住才做($('clearWorkspaces'), function () { return 1000; }, function () {
         postJson('/api/workspace/clear', {}).then(function (result) {
             if (result.status !== 200) {
                 $('banner').textContent = '清不掉：' + (result.data.error || result.status);
@@ -1398,49 +1398,6 @@ function bindEvents() {
             刷按钮字();
         }
     });
-    function 按住才做(按钮, 取毫秒, 做) {
-        var 定时 = 0;
-        function 收手() {
-            clearTimeout(定时);
-            定时 = 0;
-            var fill = 按钮.querySelector('.holdfill');
-            if (fill) {
-                fill.style.transition = 'none';
-                fill.style.width = '0%';
-            }
-        }
-        function 开始(event) {
-            if (event.button !== 0) {
-                return;
-            }
-            event.preventDefault();
-            收手();
-            var 毫秒 = 取毫秒(event);
-            var fill = 按钮.querySelector('.holdfill');
-            if (fill) {
-                fill.style.transition = 'none';
-                fill.style.width = '0%';
-                void fill.offsetWidth;
-                fill.style.transition = 'width ' + 毫秒 + 'ms linear';
-                fill.style.width = '100%';
-            }
-            定时 = setTimeout(function () {
-                定时 = 0;
-                收手();
-                做(event);
-            }, 毫秒);
-        }
-        按钮.addEventListener('pointerdown', 开始);
-        按钮.addEventListener('pointerup', 收手);
-        按钮.addEventListener('pointerleave', 收手);
-        window.addEventListener('pointerup', 收手);
-        window.addEventListener('pointercancel', 收手);
-        按钮.addEventListener('click', function (event) {
-            if (event.detail === 0) {
-                做(event);
-            }
-        });
-    }
     按住才做($('save'), function (event) { return event.shiftKey ? 1000 : 250; }, function (event) {
         保存现在(!!event.shiftKey);
     });

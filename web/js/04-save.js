@@ -76,11 +76,17 @@ function 画工作区(list) {
         : '收起';
     更多.title = 要折 ? '展开全部工作区' : '收起来';
 }
+var 上一轮工作区数 = -1;
 function applyWorkspace(info) {
     if (!info) {
         return;
     }
     var list = info.workspaces || [];
+    // 工作区从"有"变成"没有"：编辑页和两个库的预览都别再挂着旧东西
+    if (!list.length && 上一轮工作区数 > 0) {
+        清掉残留界面();
+    }
+    上一轮工作区数 = list.length;
     state.workspaces = list;
     画工作区(list);
     $('ver').textContent = info.version ? ('v' + info.version) : '';
@@ -135,7 +141,54 @@ function applyWorkspace(info) {
 function loadWorkspace() {
     return getJson('/api/state').then(applyWorkspace);
 }
+// 工作区摘光之后：编辑页回到空白、配方/战利品预览清掉，别让旧内容继续挂在那儿
+function 清掉残留界面() {
+    if (状态json.在编) {
+        切json编辑(false);
+    }
+    预览开编('recipe', false);
+    预览开编('loot', false);
+    state.raw = null;
+    state.source = null;
+    state.选中项 = null;
+    state.lootActive = false;
+    state.lootMode = '';
+    state.lootSel = null;
+    泛用重置();
+    关模式();
+    $('viewEdit').classList.remove('raw-mode');
+    state.data = core.createState(state.data.mode || 'workbench-shaped');
+    state.nameAuto = true;
+    renderModeSelect();
+    renderAll();
+    state.browse.json = null;
+    state.browse.jsonText = '';
+    state.browse.id = '';
+    state.browse.src = '';
+    state.browse.rel = '';
+    state.browse.root = '';
+    state.browse.path = '';
+    $('recipeTitle').textContent = '选一条配方看内容';
+    $('recipePreview').innerHTML = '';
+    $('recipeJson').textContent = '';
+    $('recipePath').textContent = '';
+    $('loadRecipe').disabled = true;
+    $('copyRecipe').disabled = true;
+    $('recipeEdit').disabled = true;
+    $('recipeSaveAs').disabled = true;
+    state.lootPreview = null;
+    $('lootTitle').textContent = '选一张战利品表看内容';
+    $('lootMeta').textContent = '';
+    $('lootPreview').innerHTML = '';
+    $('lootJson').textContent = '';
+    $('lootPath').textContent = '';
+    $('loadLoot').disabled = true;
+    $('copyLoot').disabled = true;
+    $('lootEdit').disabled = true;
+    $('lootSaveAs').disabled = true;
+}
 function pickFolder(what) {
+    $('banner').textContent = '选完文件夹会自动扫描，稍等…';
     return postJson('/api/pick-folder', { what: what }).then(function (result) {
         if (result.status !== 200) {
             $('banner').textContent = '选文件夹失败：' +
@@ -171,13 +224,16 @@ function 收下目录(数据) {
             话 += ' · 原版 ' + 数据.vanilla;
         }
     }
+    var 扫到 = '';
+    if (数据.state) {
+        扫到 = ' · 扫到 ' + (数据.state.count || 0) + ' 条配方' +
+            (数据.state.loot_count ? '、' + 数据.state.loot_count + ' 张战利品表' : '');
+    }
     return Promise.all([loadItems(true), 刷新两个库()]).then(function () {
         renderAll();
         renderPicker();
         renderRecipeList();
-        if (话) {
-            $('banner').textContent = 话;
-        }
+        $('banner').textContent = (话 + 扫到) || '工作区已更新';
     });
 }
 var 问的回调 = null;
