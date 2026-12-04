@@ -663,7 +663,7 @@ function 关闭嗅探() {
 function 嗅探行(row, 类型) {
     var 物 = 行物品(row);
     var 图 = 物 && iconUrl(lookup(物))
-        ? '<img class="rico" src="' + esc(iconUrl(lookup(物))) + '" alt="">'
+        ? '<img class="rico" loading="lazy" src="' + esc(iconUrl(lookup(物))) + '" alt="">'
         : '<span class="rico"></span>';
     var 结果 = String(row.result || '');
     if (row.result_item && 结果.indexOf(row.result_item) === 0) {

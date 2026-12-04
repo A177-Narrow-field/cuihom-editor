@@ -109,7 +109,7 @@ function 行物品(行) {
 function 行html(row) {
     var 图标物 = 行物品(row);
     var icon = 图标物 && iconUrl(lookup(图标物))
-        ? '<img class="rico" src="' + esc(iconUrl(lookup(图标物))) + '" alt="">'
+        ? '<img class="rico" loading="lazy" src="' + esc(iconUrl(lookup(图标物))) + '" alt="">'
         : '<span class="rico tagmark">◇</span>';
     var 交易 = 是交易表(row);
     return '<div class="recipe-row' + (交易 ? ' trade' : '') +

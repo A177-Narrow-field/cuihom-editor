@@ -155,7 +155,7 @@ function 选物品(id) {
         state.brushMode = false;
         $('banner').textContent = '已选：' + displayName(id) + '，点左边的格子放进去';
     }
-    renderPicker();
+    // 选中只是换个高亮：重画整份列表（几百行 + 每行一张图）会明显卡一下
     renderTools();
 }
 function 放物品(kind, index, id, 追加) {
@@ -201,7 +201,6 @@ function 放置选品(kind, index, event) {
     if (kind === 'g') {
         泛用放物品到(index, id);
         state.选品 = null;
-        renderPicker();
         renderTools();
         return true;
     }

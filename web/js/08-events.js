@@ -452,7 +452,6 @@ function bindEvents() {
         if (state.brushMode) {
             state.brush = id;
             state.选品 = null;
-            renderPicker();
             renderTools();
             $('banner').textContent = '连放：' + displayName(id) + '，点格子 / 产物 / 材料行就填它';
             return;

@@ -121,6 +121,9 @@ class 工作区:
         self.目录名 = dict(目录种类)
         self._边界缓存 = None
         self._数据根缓存 = None
+        self._jar句柄 = None       # jar 工作区：一直开着一个句柄，别每读一条都重解一遍中央目录
+        self._jar名单 = None
+        self._jar锁 = threading.Lock()
     def _认目录(self, rel):
         """看这条 rel 用的是单数还是复数目录，记下来给保存用。"""
         parts = rel.split("/")
@@ -348,14 +351,41 @@ class 工作区:
             "kind": ids[2] if ids else "recipe",
             "json": data,
         }
+    def _打开jar(self):
+        """拿到这个 jar 的句柄（开一次记住）。
+
+        以前每读一条都 `zipfile.ZipFile(root)`：开一次要把中央目录整个解析一遍，
+        上百兆的模组 jar 一次两三百毫秒，点一条配方看预览就明显卡。
+        """
+        with self._jar锁:
+            if self._jar句柄 is None:
+                try:
+                    self._jar句柄 = zipfile.ZipFile(self.root)
+                    self._jar名单 = set(self._jar句柄.namelist())
+                except (OSError, zipfile.BadZipFile) as error:
+                    self._jar句柄 = None
+                    self._jar名单 = None
+                    raise 工作区错误(500, "读不动这个 jar：%s" % error)
+            return self._jar句柄, (self._jar名单 or set())
+    def 关闭(self):
+        """放掉 jar 句柄（换工作区 / 退出时调）：不然玩家在资源管理器里删不掉这个 jar。"""
+        with getattr(self, "_jar锁", threading.Lock()):
+            句柄 = getattr(self, "_jar句柄", None)
+            self._jar句柄 = None
+            self._jar名单 = None
+        if 句柄 is not None:
+            try:
+                句柄.close()
+            except OSError:
+                pass
     def _读jar(self, rel):
         if not self.是jar:
             return {}
         try:
-            with zipfile.ZipFile(self.root) as archive:
-                if rel not in archive.namelist():
-                    raise 工作区错误(404, "这个配方文件不在了：%s" % rel)
-                raw = archive.read(rel)
+            archive, 名单 = self._打开jar()
+            if rel not in 名单:
+                raise 工作区错误(404, "这个配方文件不在了：%s" % rel)
+            raw = archive.read(rel)
         except (OSError, zipfile.BadZipFile) as error:
             raise 工作区错误(500, "读不动这个 jar：%s" % error)
         try:

@@ -346,6 +346,8 @@ class Editor:
                 except 工作区模块.工作区错误:
                     continue
                 spaces.append(space)
+            for 旧 in self.工作区们:
+                旧.关闭()
             self.工作区们 = spaces
             self._重建来源()
             return spaces
@@ -357,6 +359,7 @@ class Editor:
             for index, existing in enumerate(self.工作区们):
                 if existing.root == space.root:
                     self.工作区们[index] = space
+                    existing.关闭()
                     self._重建来源()
                     self.数据换过()
                     return space
@@ -367,6 +370,8 @@ class Editor:
     def 清工作区(self):
         """换工作区：把挂着的全摘掉（文件一个不动），游戏版本那套设置留着。"""
         with self.锁:
+            for 旧 in self.工作区们:
+                旧.关闭()
             self.工作区们 = []
             self.配置["workspaces"] = []
             self._重建来源()
@@ -376,6 +381,9 @@ class Editor:
     def 移除工作区(self, path):
         with self.锁:
             target = os.path.normpath(path)
+            for 旧 in self.工作区们:
+                if 旧.root == target:
+                    旧.关闭()
             self.工作区们 = [space for space in self.工作区们 if space.root != target]
             self._重建来源()
             self.数据换过()
@@ -394,6 +402,7 @@ class Editor:
             for space in self.工作区们:
                 还在 = os.path.isfile(space.root) if space.是jar else os.path.isdir(space.root)
                 if not 还在:
+                    space.关闭()
                     continue        # 目录/jar 被删了：直接从列表里摘掉，别留个空壳
                 space.扫描()
                 留下.append(space)
@@ -1310,6 +1319,8 @@ class Editor:
     def 关闭(self):
         with self.锁:
             结束选文件夹()
+            for space in self.工作区们:
+                space.关闭()
             if self.来源 is not None:
                 self.来源.close()
 EDITOR = None

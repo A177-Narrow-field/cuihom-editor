@@ -28,7 +28,7 @@ function 配方行(recipe, 显示类型) {
     var chosen = state.browse.id === recipe.id && state.browse.src === recipe.src;
     var icon = recipe.result_item ? lookup(recipe.result_item) : null;
     var iconHtml = icon && iconUrl(icon)
-        ? '<img class="rico" src="' + esc(iconUrl(icon)) + '" alt="">'
+        ? '<img class="rico" loading="lazy" src="' + esc(iconUrl(icon)) + '" alt="">'
         : '<span class="rico"></span>';
     var 中文 = recipe.result_item ? displayName(recipe.result_item) : '';
     var id = String(recipe.id || '');
@@ -210,6 +210,29 @@ function 最多命名空间(rows) {
     });
     return 最 || 'cuihom';
 }
+var 配方选中行 = null;
+function 刷配方选中() {
+    // 只挪选中框：重画整份列表（几千行、每行一张贴图）光这一步就一两百毫秒。
+    // 也不能挨个 getAttribute 比对——一千多行也要几十毫秒，直接一次性查出来。
+    if (配方选中行) {
+        配方选中行.classList.remove('sel');
+        配方选中行 = null;
+    }
+    var id = String(state.browse.id || '');
+    var src = String(state.browse.src || '');
+    var 行 = id && id.indexOf('"') < 0 && src.indexOf('"') < 0
+        ? document.querySelector('#recipeList .recipe-row[data-id="' + id +
+            '"][data-src="' + src + '"]')
+        : null;
+    if (!行) {
+        return;
+    }
+    配方选中行 = 行;
+    行.classList.add('sel');
+    if (行.scrollIntoView) {
+        行.scrollIntoView({ block: 'nearest' });
+    }
+}
 function openRecipe(src, id, rel, root, 不重画) {
     预览开编('recipe', false);
     if ($('viewBrowse').hidden) {
@@ -219,7 +242,7 @@ function openRecipe(src, id, rel, root, 不重画) {
     state.browse.src = src;
     state.browse.id = id;
     if (!不重画) {
-        renderRecipeList();
+        刷配方选中();
     }
     getJson('/api/recipe?src=' + encodeURIComponent(src) + '&id=' + encodeURIComponent(id) +
             (rel ? '&rel=' + encodeURIComponent(rel) : '') +
