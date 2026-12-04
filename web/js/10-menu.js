@@ -630,8 +630,17 @@ function 打开嗅探(物品, 模式, 点) {
     摆嗅探(点);
     var 这次 = 反查.物品;
     var 模式名 = 反查.模式;
+    // 物品多的时候第一次搜要在后台建索引：等超过 0.7 秒就把话说明白，
+    // 不然看着像卡死了（建好之后后面的搜索都是几十毫秒）
+    var 慢提示 = setTimeout(function () {
+        if (反查.物品 === 这次 && !面板.hidden) {
+            $('sniffBody').innerHTML =
+                '<div class="more">正在建反查索引…物品多的时候第一次要几秒，之后就好了</div>';
+        }
+    }, 700);
     getJson('/api/sniff?item=' + encodeURIComponent(物品) + '&mode=' + 模式名)
         .then(function (数据) {
+            clearTimeout(慢提示);
             if (反查.物品 !== 这次 || 反查.模式 !== 模式名 || 面板.hidden) {
                 return;
             }
@@ -639,6 +648,7 @@ function 打开嗅探(物品, 模式, 点) {
             摆嗅探(点);
         })
         .catch(function (错误) {
+            clearTimeout(慢提示);
             if (反查.物品 !== 这次 || 面板.hidden) {
                 return;
             }

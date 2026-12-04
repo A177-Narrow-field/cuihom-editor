@@ -324,6 +324,9 @@ class Editor:
         self._嗅探旧了 = set()      # 数据改过、后台正在重建的种类
         self._嗅探建造中 = set()
         self._嗅探代 = 0            # 来源换过就 +1，旧的建造结果直接丢掉
+        self._嗅探锁 = {}           # 种类 -> Lock：同一份索引只建一次，别两个请求各建一遍
+        self._预热延迟 = None       # 合并短时间内的多次"数据换过"，省得加 17 个模组建 17 遍
+        self._预热种类 = set()
         self.打开工作区们(config.get("workspaces") or [])
         self.设置游戏目录(config.get("game_dir") or "", 重建=True)
     @property
@@ -355,9 +358,11 @@ class Editor:
                 if existing.root == space.root:
                     self.工作区们[index] = space
                     self._重建来源()
+                    self.数据换过()
                     return space
             self.工作区们.append(space)
             self._重建来源()
+            self.数据换过()
             return space
     def 清工作区(self):
         """换工作区：把挂着的全摘掉（文件一个不动），游戏版本那套设置留着。"""
@@ -365,6 +370,7 @@ class Editor:
             self.工作区们 = []
             self.配置["workspaces"] = []
             self._重建来源()
+            self.数据换过()
             配置.save(self.配置)
             return self.状态()
     def 移除工作区(self, path):
@@ -372,6 +378,7 @@ class Editor:
             target = os.path.normpath(path)
             self.工作区们 = [space for space in self.工作区们 if space.root != target]
             self._重建来源()
+            self.数据换过()
     def 找工作区(self, root=""):
         """按根路径找；没给就返回第一份。"""
         if root:
@@ -394,12 +401,7 @@ class Editor:
                 self.工作区们 = 留下
                 self.配置["workspaces"] = [space.root for space in 留下]
                 self._重建来源()
-            self._原版配方 = None
-            self._原版战利品表 = None
-            self._嗅探缓存 = {}
-            self._嗅探旧了.clear()
-            self._嗅探代 += 1
-            self.预热嗅探()
+            self.数据换过()
             return self.状态()
     def 设置客户端jar(self, path):
         """指定客户端 jar（空串 = 退回自动挑选）；换完要把原版缓存一起丢掉。"""
@@ -408,8 +410,7 @@ class Editor:
             if self.配置["client_jar"]:
                 self.配置["client_off"] = False
             self._重建来源()
-            self._原版配方 = None
-            self._原版战利品表 = None
+            self.数据换过()
             return self.配置["client_jar"]
     def 清原版(self):
         """不用这个游戏版本了：客户端 jar 和游戏目录一起清掉，也不再自动去找。"""
@@ -419,6 +420,7 @@ class Editor:
             self.配置["client_off"] = True
             self.配置.pop("client_version", None)
             self._重建来源()
+            self.数据换过()
             配置.save(self.配置)
             return self.状态()
     def 设置游戏目录(self, path, 重建=False):
@@ -426,6 +428,7 @@ class Editor:
             self.配置["game_dir"] = (path or "").strip()
             if 重建 or self.来源 is not None:
                 self._重建来源()
+                self.数据换过()
             return self.配置["game_dir"]
     @staticmethod
     def _版本表(path):
@@ -740,7 +743,9 @@ class Editor:
         except ValueError:
             return {}
         return data if isinstance(data, dict) else {}
-    def 配方表(self, 刷新=False, 种类="recipe"):
+    def 配方表(self, 刷新=False, 种类="recipe", 查文件=True):
+        """查文件=False：不逐条 os.path.isfile 确认（建反查索引时用，反正马上要读，
+        读不到自然就没有；几千条 stat 在 Windows 上要半秒多）。"""
         with self.锁:
             if 刷新:
                 for space in self.工作区们:
@@ -752,7 +757,7 @@ class Editor:
                 for entry in space.清单:
                     if entry.get("kind", "recipe") != 种类:
                         continue
-                    if not space.是jar:
+                    if 查文件 and not space.是jar:
                         try:
                             if not os.path.isfile(space._路径(entry["rel"])):
                                 continue
@@ -834,7 +839,7 @@ class Editor:
         """
         索引 = {"result": {}, "ingredient": {}, "item": {},
                 "repair_target": {}, "repair_material": {}}
-        rows = self.配方表(False, 种类)
+        rows = self.配方表(False, 种类, 查文件=False)
         原版行 = []
         分堆 = {}
         for row in rows:
@@ -889,18 +894,30 @@ class Editor:
                 桶[名字] = _去重(桶[名字])
         return 索引
     def _嗅探索引(self, 种类):
-        """拿现成的索引；没有就现建一份（建的时候不占着大锁）。"""
+        """拿现成的索引；没有就现建一份（建的时候不占着大锁）。
+
+        同一份索引可能被"后台预热"和"玩家点了反查"同时要求：这里按种类加锁，
+        谁先到谁建，后来的等它建完直接拿结果，别两个线程各读一遍几万个文件。
+        """
         with self.锁:
             已有 = self._嗅探缓存.get(种类)
-        if 已有 is not None:
-            return 已有
-        代 = self._嗅探代
-        索引 = self._建嗅探索引(种类)
-        with self.锁:
-            if 代 == self._嗅探代:
-                self._嗅探缓存.setdefault(种类, 索引)
-                self._嗅探旧了.discard(种类)
-            return self._嗅探缓存.get(种类) or 索引
+            if 已有 is not None and 种类 not in self._嗅探旧了:
+                return 已有
+            锁 = self._嗅探锁.get(种类)
+            if 锁 is None:
+                锁 = self._嗅探锁[种类] = threading.Lock()
+        with 锁:
+            with self.锁:
+                已有 = self._嗅探缓存.get(种类)
+                if 已有 is not None and 种类 not in self._嗅探旧了:
+                    return 已有
+            代 = self._嗅探代
+            索引 = self._建嗅探索引(种类)
+            with self.锁:
+                if 代 == self._嗅探代:
+                    self._嗅探缓存[种类] = 索引
+                    self._嗅探旧了.discard(种类)
+                return self._嗅探缓存.get(种类) or 索引
     def 嗅探过时(self, 种类=None):
         """数据改过了：旧索引先留着照常秒回，后台重建成新的再换上去。"""
         with self.锁:
@@ -908,6 +925,33 @@ class Editor:
                 if 名 in self._嗅探缓存:
                     self._嗅探旧了.add(名)
         self.预热嗅探((种类,) if 种类 else None)
+    def 数据换过(self, 种类们=None):
+        """工作区 / 原版换了：反查索引整份作废，过一会儿在后台重建。
+
+        加模组、切版本这类操作会连着改好几次，所以不立刻建——1.5 秒内还有改动就
+        重新计时，等稳定下来建一次。这样玩家一点反查就是现成的（不用等好几秒），
+        也不会为一次加 17 个模组建 17 遍索引。
+        """
+        种类们 = tuple(种类们 or ("recipe", "loot"))
+        with self.锁:
+            self._原版配方 = None
+            self._原版战利品表 = None
+            self._嗅探缓存 = {}
+            self._嗅探旧了.clear()
+            self._嗅探代 += 1
+            self._预热种类.update(种类们)
+            if self._预热延迟 is not None:
+                self._预热延迟.cancel()
+            延迟 = threading.Timer(1.5, self._预热到点)
+            延迟.daemon = True
+            self._预热延迟 = 延迟
+            延迟.start()
+    def _预热到点(self):
+        with self.锁:
+            种类们 = tuple(self._预热种类)
+            self._预热种类.clear()
+            self._预热延迟 = None
+        self.预热嗅探(种类们)
     def 预热嗅探(self, 种类们=None):
         """后台建索引：只建缺的 / 过时的那些，建完换上去。"""
         要建 = []
@@ -921,19 +965,14 @@ class Editor:
                 要建.append(名)
         if not 要建:
             return
-        代 = self._嗅探代
         def 跑():
             for 名 in 要建:
-                索引 = None
                 try:
-                    索引 = self._建嗅探索引(名)
+                    self._嗅探索引(名)     # 里面带种类锁：和请求线程撞上时只建一次
                 except Exception:
-                    索引 = None
+                    pass
                 with self.锁:
                     self._嗅探建造中.discard(名)
-                    if 索引 is not None and 代 == self._嗅探代:
-                        self._嗅探缓存[名] = 索引
-                        self._嗅探旧了.discard(名)
         threading.Thread(target=跑, daemon=True).start()
     def 嗅探(self, 物品, 模式="result"):
         """这个物品在哪当结果 / 当材料、哪张战利品表会掉它、哪个修理台配方修它 / 拿它修。"""

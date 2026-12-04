@@ -119,6 +119,8 @@ class 工作区:
         self.扫描时刻 = 0.0
         self.扫描用时 = 0.0
         self.目录名 = dict(目录种类)
+        self._边界缓存 = None
+        self._数据根缓存 = None
     def _认目录(self, rel):
         """看这条 rel 用的是单数还是复数目录，记下来给保存用。"""
         parts = rel.split("/")
@@ -132,15 +134,20 @@ class 工作区:
         if parts[1] in ("recipe", "loot_table"):
             self.目录名[种类] = parts[1]
     def _数据根(self):
-        if self.是jar:
-            return self.root
-        data = os.path.join(self.root, "data")
-        if os.path.isdir(data):
-            return data
-        return self.root
+        """data 目录（没有 data 就用 root 自己）。算一次记住：反查建索引时每条都要用，
+        每次都去 isdir 一下，几千条下来光 stat 就要一两秒。"""
+        if self._数据根缓存 is None:
+            if self.是jar:
+                self._数据根缓存 = self.root
+            else:
+                data = os.path.join(self.root, "data")
+                self._数据根缓存 = data if os.path.isdir(data) else self.root
+        return self._数据根缓存
     def 扫描(self):
         """遍历一次，重建清单；重复调用等于玩家点了刷新。"""
         start = time.time()
+        self._数据根缓存 = None     # data/ 可能是刚建出来的（第一次保存之后），别用旧的
+        self._边界缓存 = None
         if self.是jar:
             self._扫jar()
         else:
@@ -436,11 +443,11 @@ class 工作区:
             rel = self._检查相对路径(rel)
         else:
             rel = self._新路径(payload, 种类)
-        full = self._路径(rel)
+        full = self._路径(rel, 严格=True)
         if os.path.exists(full) and not overwrite:
             if auto_suffix:
                 rel = self._往后编号(rel)
-                full = self._路径(rel)
+                full = self._路径(rel, 严格=True)
             else:
                 raise 工作区错误(409, "文件已存在：%s" % rel,
                                  exists=True, rel=rel, kind=种类)
@@ -506,7 +513,7 @@ class 工作区:
         if not isinstance(data, dict):
             raise 工作区错误(400, "内容不是 JSON 对象")
         rel = self._检查进度路径(self._归一到数据根(rel))
-        full = self._路径(rel)
+        full = self._路径(rel, 严格=True)
         if os.path.exists(full) and not overwrite:
             raise 工作区错误(409, "解锁进度文件已存在：%s" % rel, exists=True, rel=rel)
         os.makedirs(os.path.dirname(full), exist_ok=True)
@@ -521,7 +528,7 @@ class 工作区:
         if self.是jar:
             raise 工作区错误(400, "jar 里的东西是只读的，删不了")
         rel = self._检查相对路径(str(rel or "").replace("\\", "/").strip("/"))
-        full = self._路径(rel)
+        full = self._路径(rel, 严格=True)
         if not os.path.isfile(full):
             raise 工作区错误(404, "这个文件不在了：%s" % rel)
         try:
@@ -551,17 +558,32 @@ class 工作区:
         self.清单.append(summary)
         self.清单.sort(key=lambda entry: (entry["ns"] != "cuihom", entry["id"]))
         self.文件数 = len(self.清单)
-    def _路径(self, rel):
-        """相对路径 -> 绝对路径，并保证没跑出工作区（挡 ../ 和符号链接）。
+    def _边界(self):
+        """数据根 / 工作区根的 realpath，算一次记住。
+
+        Windows 上 realpath -> GetFinalPathNameByHandle 很贵（一次几百微秒），
+        反查建索引时每条配方都要查一次路径，不缓存的话光这个就两秒多。
+        """
+        if self._边界缓存 is None:
+            self._边界缓存 = (os.path.realpath(self._数据根()), os.path.realpath(self.root))
+        return self._边界缓存
+    def _路径(self, rel, 严格=None):
+        """相对路径 -> 绝对路径，并在需要时保证没跑出工作区。
 
         相对路径一律按"数据根"算：清单里的 rel 就是这么来的，读写必须同一套基准。
+        只有 rel 里带 ".."（或者调用方要求 严格=True，比如写盘、删除）才跑 realpath 比对；
+        扫描出来的 rel 都是自己拼的、拼不出越界，没必要每条都去解一次真实路径。
         """
+        rel = str(rel or "").replace("\\", "/")
         base = self._数据根()
         full = os.path.normpath(os.path.join(base, rel.replace("/", os.sep)))
-        real_full = os.path.realpath(full)
-        for boundary in (os.path.realpath(base), os.path.realpath(self.root)):
-            if real_full != boundary and not real_full.startswith(boundary + os.sep):
-                raise 工作区错误(400, "路径跑到工作区外面了：%s" % rel)
+        if 严格 is None:
+            严格 = ".." in rel.split("/")
+        if 严格:
+            real_full = os.path.realpath(full)
+            for boundary in self._边界():
+                if real_full != boundary and not real_full.startswith(boundary + os.sep):
+                    raise 工作区错误(400, "路径跑到工作区外面了：%s" % rel)
         return full
     def _检查相对路径(self, rel):
         if not rel.endswith(".json"):
@@ -570,7 +592,7 @@ class 工作区:
             raise 工作区错误(400, "只能写 data/<命名空间>/recipes 或 loot_tables 目录下面的文件")
         if self._拆分(rel) is None:
             raise 工作区错误(400, "路径不像配方或战利品表：%s" % rel)
-        self._路径(rel)  # 顺便做越界检查
+        self._路径(rel, 严格=True)  # 顺便做越界检查
         return rel
     def _新路径(self, payload, 种类="recipe"):
         ns = str(payload.get("ns") or "cuihom").strip()
