@@ -455,6 +455,28 @@ function previewJson(json, recipeId) {
             }
         }
         html += '</div>';
+        // 图样上只有图标，名字得写出来（不然从反查跳过来根本对不上是哪件东西）
+        var 用过的符号 = {};
+        var 材料名字 = [];
+        rows.forEach(function (row) {
+            String(row).split('').forEach(function (ch) {
+                if (!ch || ch === ' ' || ch === '.') {
+                    return;
+                }
+                if (!key[ch] || 用过的符号[ch]) {
+                    return;
+                }
+                用过的符号[ch] = true;
+                var 种 = core.ingredientIds(key[ch].ingredient || key[ch]);
+                var 名 = 种.map(displayName).join(' / ');
+                if (名) {
+                    材料名字.push(名 + ((key[ch].count || 1) > 1 ? ' ×' + key[ch].count : ''));
+                }
+            });
+        });
+        if (材料名字.length) {
+            html += '<div class="pv-mats">材料：' + esc(材料名字.join('、')) + '</div>';
+        }
     } else if (Array.isArray(json.ingredients)) {
         html += '<div class="shapeless-list">';
         json.ingredients.forEach(function (entry) {
@@ -469,7 +491,9 @@ function previewJson(json, recipeId) {
     if (json.ingredient && !Array.isArray(json.ingredients)) {
         var cookIds = core.ingredientIds(json.ingredient);
         html += '<div class="hint" style="margin:6px 0 4px">原料</div>' +
-            slotNode({ items: cookIds, count: 1 }, {}) + cookMeta(json);
+            '<div class="pv-item">' + slotNode({ items: cookIds, count: 1 }, {}) +
+            '<div class="pv-name">' + esc(cookIds.map(displayName).join(' / ') || '?') +
+            '</div></div>' + cookMeta(json);
     }
     if (json.template || json.base || json.addition) {
         var smithSlots = [
@@ -480,7 +504,8 @@ function previewJson(json, recipeId) {
             var ids = core.ingredientIds(pair[1]);
             html += '<div class="slot-box"><div class="slot-label">' + pair[0] +
                 '</div>' + (ids.length ? slotNode({ items: ids, count: 1 }, {}) : '') +
-                '</div>';
+                '<div class="pv-name">' + esc(ids.map(displayName).join(' / ')) +
+                '</div></div>';
         });
         html += '</div>';
     }
@@ -500,8 +525,11 @@ function previewJson(json, recipeId) {
             html += '<div class="hint" style="margin:6px 0 4px">中心格' +
                 (centerBits.length ? '：' + esc(centerBits.join(' · ')) : '') + '</div>';
             if (!centerInGrid) {
-                html += slotNode({ items: centerIds, count: json.center.count || 1 },
-                    { cls: 'center' });
+                html += '<div class="pv-item">' +
+                    slotNode({ items: centerIds, count: json.center.count || 1 },
+                        { cls: 'center' }) +
+                    '<div class="pv-name">' + esc(centerIds.map(displayName).join(' / ')) +
+                    '</div></div>';
             }
         }
     }
@@ -543,7 +571,10 @@ function previewJson(json, recipeId) {
     if (outputs.length) {
         html += '<div class="hint" style="margin:8px 0 4px">产物</div><div class="outputs">';
         outputs.forEach(function (out) {
-            html += slotNode({ items: [out.id], count: out.count }, { cls: 'out' });
+            html += '<div class="pv-item">' +
+                slotNode({ items: [out.id], count: out.count }, { cls: 'out' }) +
+                '<div class="pv-name">' + esc(displayName(out.id)) +
+                ((out.count || 1) > 1 ? ' ×' + out.count : '') + '</div></div>';
         });
         html += '</div>';
     }

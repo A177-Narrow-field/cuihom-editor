@@ -1936,3 +1936,25 @@ pre.json { min-height: 120px; flex: 1; }
     background: #d64545;
     opacity: .9;
 }
+
+/* 预览里的格子下面写名字：只靠 title 悬停看不出「这到底是哪件东西」 */
+.pv-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+}
+.pv-name {
+    font-size: 11px;
+    line-height: 1.25;
+    color: var(--dim);
+    max-width: 110px;
+    text-align: center;
+    word-break: break-word;
+}
+.pv-mats {
+    margin: 6px 0 2px;
+    font-size: 12px;
+    line-height: 1.6;
+    color: var(--dim);
+}

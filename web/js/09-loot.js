@@ -275,6 +275,8 @@ function openLootPreview(row) {
                 if (!名 || !state.lootPreview || state.lootPreview.row !== row) {
                     return;
                 }
+                // 标题上直接带中文名：从反查跳过来时一眼能对上"这是哪个方块/实体的表"
+                $('lootTitle').textContent = row.id + ' · ' + 名;
                 $('lootPreview').insertAdjacentHTML('afterbegin',
                     '<div class="loot-src">这是' + (是方块 ? '方块「' : '实体「') + esc(名) + '」' +
                     (是方块 ? '被打掉时' : '被击杀时') + '的掉落表，下面写的是它会掉什么</div>');

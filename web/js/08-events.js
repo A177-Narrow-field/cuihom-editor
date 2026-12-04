@@ -311,15 +311,17 @@ function bindEvents() {
     window.addEventListener('pointermove', 反查拖动);
     window.addEventListener('pointerup', 反查松开);
     window.addEventListener('pointercancel', 反查松开);
-    // 反查面板是浮在上面的，以前点一行只是把配方库在底下换掉，面板还挡着，看着像没反应；
-    // 现在点一行 = 关面板 + 配方库切过去 + 选中并读出来 + 滚到它那一行。
+    // 点反查的一行 = 在库里打开它，面板留着（玩家常要连着看好几条）；
+    // 只有按住 Shift 点才顺手把面板关掉。
     $('sniffBody').addEventListener('click', function (event) {
         var row = event.target.closest('.sniff-row');
         if (!row) {
             return;
         }
         打开嗅探结果(row);
-        关闭嗅探();
+        if (event.shiftKey) {
+            关闭嗅探();
+        }
     });
     $('menuCount').addEventListener('input', function () {
         var 目 = 菜单.目标;

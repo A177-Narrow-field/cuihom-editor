@@ -709,7 +709,6 @@ function 打开嗅探结果(row) {
         rel: row.getAttribute('data-rel'),
         root: row.getAttribute('data-root')
     };
-    关闭嗅探();
     if (类型 === '配方') {
         openRecipe(行.src || 'project', 行.id, 行.rel, 行.root);
     } else {
