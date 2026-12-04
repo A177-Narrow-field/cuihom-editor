@@ -188,6 +188,11 @@ function renderRecipeList() {
         html = 组们(kind, 分模组堆(list));
     }
     $('recipeList').innerHTML = html;
+    var 选中 = $('recipeList').querySelector('.recipe-row.sel');
+    if (选中 && 选中.scrollIntoView) {
+        // 从反查点过来时，这条配方可能在列表很下面，不滚过去就像"没切过来"
+        选中.scrollIntoView({ block: 'nearest' });
+    }
 }
 function 最多命名空间(rows) {
     var 计数 = {};
@@ -207,6 +212,10 @@ function 最多命名空间(rows) {
 }
 function openRecipe(src, id, rel, root, 不重画) {
     预览开编('recipe', false);
+    if ($('viewBrowse').hidden) {
+        // 从反查/其它页点过来：列表在底下，不切过去玩家看不到选中了哪一条
+        $('tabBrowse').click();
+    }
     state.browse.src = src;
     state.browse.id = id;
     if (!不重画) {
