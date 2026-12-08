@@ -137,7 +137,7 @@ function applyWorkspace(info) {
         $('wsEmptyTitle').textContent = '原版已经就绪（' + 原版 + '）';
         $('wsEmptyText').textContent = '原版配方和战利品表现在就能看：直接去「配方库」「战利品库」翻。';
         $('wsEmptyHint').textContent = '要改自己的配方，再选一个数据包 / 模组文件夹（也可以把文件夹或 jar 拖进来）；不选也能先浏览。';
-        $('emptyPick').textContent = '选要编辑的文件夹';
+        $('emptyPick').textContent = '选工作区文件夹';
     } else {
         $('wsEmptyTitle').textContent = '先选一个文件夹';
         $('wsEmptyText').textContent = '选你要编辑的数据包目录（里面应该有 data/<命名空间>/recipes/）。'
