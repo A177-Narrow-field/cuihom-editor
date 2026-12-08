@@ -136,15 +136,14 @@ function applyWorkspace(info) {
     if (!list.length && 原版) {
         $('wsEmptyTitle').textContent = '原版已经就绪（' + 原版 + '）';
         $('wsEmptyText').textContent = '原版配方和战利品表现在就能看：直接去「配方库」「战利品库」翻。';
-        $('wsEmptyHint').textContent = '要改自己的配方，再选一个数据包 / 模组文件夹（也可以把文件夹或 jar 拖进来）；不选也能先浏览。';
-        $('emptyPick').textContent = '选工作区文件夹';
+        $('wsEmptyHint').textContent = '要改自己的配方就选一个工作区：数据包 / 模组文件夹 / 模组 jar 都行。'
+            + '也可以把文件夹、jar 直接拖进这个窗口，编辑器自己认。';
     } else {
-        $('wsEmptyTitle').textContent = '先选一个文件夹';
-        $('wsEmptyText').textContent = '选你要编辑的数据包目录（里面应该有 data/<命名空间>/recipes/）。'
-            + '编辑器只扫这一次，之后点哪条读哪条，不会在后台反复扫盘。';
+        $('wsEmptyTitle').textContent = '先选一个工作区';
+        $('wsEmptyText').textContent = '工作区就是你要改的东西：数据包目录（里面应该有 data/<命名空间>/recipes/）'
+            + '或者一个模组 jar。编辑器只扫这一次，之后点哪条读哪条，不会在后台反复扫盘。';
         $('wsEmptyHint').textContent = '原版物品的中文名和贴图不用你管：把客户端 jar（或者整个 .minecraft / 整合包文件夹）'
             + '拖进来，编辑器自己认；认出来会把游戏目录一起记好。';
-        $('emptyPick').textContent = '选工作区文件夹';
     }
     if (info.warnings && info.warnings.length) {
         $('banner').textContent = info.warnings.join(' · ');
@@ -257,6 +256,12 @@ function pickFolder(what) {
     }).then(function () {
         正在扫描(false);
     });
+}
+function 开加文件() {
+    $('addModal').hidden = false;
+}
+function 关加文件() {
+    $('addModal').hidden = true;
 }
 function 收下目录(数据) {
     if (数据.state) {

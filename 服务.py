@@ -686,9 +686,9 @@ class Editor:
         if not self.工作区们:
             有原版 = bool(self.来源 is not None and self.来源.原版jar.路径)
             out.append("原版已经就绪：原版配方和战利品表可以直接看；要改自己的配方，"
-                       "点「＋ 加文件夹」或「＋ 加 jar」再选一个数据包 / 模组文件夹。"
+                       "点「＋ 加文件 / jar」再选一个数据包 / 模组文件夹。"
                        if 有原版 else
-                       "还没选文件夹：点「＋ 加文件夹」（数据包 / 模组项目 / 游戏目录）或「＋ 加 jar」。")
+                       "还没选文件夹：点「＋ 加文件 / jar」，选数据包、模组项目或游戏目录。")
         else:
             empty = [space for space in self.工作区们 if space.文件数 == 0]
             if empty and len(empty) == len(self.工作区们):
@@ -1874,7 +1874,7 @@ class Handler(BaseHTTPRequestHandler):
         what = body.get("what") or "workspace"
         current = (EDITOR.工作区.root if EDITOR.工作区 else "") or EDITOR.配置.get("game_dir") or ""
         if what == "jar":
-            # 「＋ 加 jar」：弹的是文件对话框，选 .jar / .zip
+            # 「＋ 加文件 / jar」里选了 jar：弹的是文件对话框，选 .jar / .zip
             return self._选客户端jar(body)
         if what == "auto":
             chosen = _在子进程里选文件夹(

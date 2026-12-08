@@ -522,17 +522,21 @@ function bindEvents() {
             });
         });
     });
-    $('emptyPick').addEventListener('click', function () {
-        pickFolder('auto');
-    });
-    $('emptyPickJar').addEventListener('click', function () {
+    $('emptyPick').addEventListener('click', 开加文件);
+    $('pickWorkspace').addEventListener('click', 开加文件);
+    $('addCancel').addEventListener('click', 关加文件);
+    $('addFileBtn').addEventListener('click', function () {
+        关加文件();
         pickFolder('jar');
     });
-    $('pickWorkspace').addEventListener('click', function () {
+    $('addFolderBtn').addEventListener('click', function () {
+        关加文件();
         pickFolder('auto');
     });
-    $('pickJar').addEventListener('click', function () {
-        pickFolder('jar');
+    $('addModal').addEventListener('click', function (event) {
+        if (event.target === this) {
+            关加文件();
+        }
     });
     $('wsMore').addEventListener('click', function () {
         工作区收起 = !工作区收起;
