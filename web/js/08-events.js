@@ -525,8 +525,14 @@ function bindEvents() {
     $('emptyPick').addEventListener('click', function () {
         pickFolder('auto');
     });
+    $('emptyPickJar').addEventListener('click', function () {
+        pickFolder('jar');
+    });
     $('pickWorkspace').addEventListener('click', function () {
         pickFolder('auto');
+    });
+    $('pickJar').addEventListener('click', function () {
+        pickFolder('jar');
     });
     $('wsMore').addEventListener('click', function () {
         工作区收起 = !工作区收起;

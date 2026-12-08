@@ -234,10 +234,12 @@ function 正在扫描(开, 话, 小字) {
     }
 }
 function pickFolder(what) {
-    正在扫描(true, '选完文件夹会自动扫描…', '扫完会自动刷新配方库，不用再点「重新扫描」');
+    var 选文件 = what === 'jar';
+    正在扫描(true, 选文件 ? '选完会自动读这个 jar…' : '选完文件夹会自动扫描…',
+        '扫完会自动刷新配方库，不用再点「重新扫描」');
     return postJson('/api/pick-folder', { what: what }).then(function (result) {
         if (result.status !== 200) {
-            $('banner').textContent = '选文件夹失败：' +
+            $('banner').textContent = (选文件 ? '选文件失败：' : '选文件夹失败：') +
                 (result.data.error || result.status);
             return;
         }
@@ -251,7 +253,7 @@ function pickFolder(what) {
         }
         return 收下目录(数据);
     }).catch(function (error) {
-        $('banner').textContent = '选文件夹失败：' + error.message;
+        $('banner').textContent = (选文件 ? '选文件失败：' : '选文件夹失败：') + error.message;
     }).then(function () {
         正在扫描(false);
     });

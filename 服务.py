@@ -1873,6 +1873,9 @@ class Handler(BaseHTTPRequestHandler):
     def _选文件夹(self, body):
         what = body.get("what") or "workspace"
         current = (EDITOR.工作区.root if EDITOR.工作区 else "") or EDITOR.配置.get("game_dir") or ""
+        if what == "jar":
+            # 「＋ 加文件 / jar」里选了"文件"：弹的是文件对话框，选 .jar / .zip
+            return self._选客户端jar(body)
         if what == "auto":
             chosen = _在子进程里选文件夹(
                 "选一个文件夹（游戏目录 / 整合包 / 模组项目 / 数据包都行）", current)

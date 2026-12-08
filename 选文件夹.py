@@ -84,7 +84,9 @@ def _新对话框(标题, 初始目录, 父窗口, 选文件夹=True, 扩展名=
         _com(dialog, 9, ctypes.c_long, wintypes.DWORD)(dialog, flags)
         _com(dialog, 17, ctypes.c_long, wintypes.LPCWSTR)(dialog, 标题)
         if not 选文件夹:
-            spec = FILTERSPEC("Minecraft jar", "*" + 扩展名)
+            # 模组和客户端 jar 都认，.zip 也一起列出来（有些整合包/资源包是 zip）
+            spec = FILTERSPEC("Minecraft jar / zip", "*.jar;*.zip") if 扩展名.startswith(".") \
+                else FILTERSPEC("Minecraft jar / zip", 扩展名)
             _com(dialog, 4, ctypes.c_long, ctypes.c_uint, ctypes.POINTER(FILTERSPEC))(
                 dialog, 1, ctypes.byref(spec))
         if 初始目录 and os.path.isdir(初始目录):

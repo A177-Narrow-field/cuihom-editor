@@ -31,7 +31,8 @@
     <span class="ws-title">工作区</span>
     <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
     <button id="wsMore" class="ws-more" hidden></button>
-    <button id="pickWorkspace" title="选一个文件夹：游戏目录、整合包、模组项目、数据包都行，编辑器自己认；jar 也可以直接拖进窗口">＋ 加文件 / jar</button>
+    <button id="pickWorkspace" title="选一个文件夹：游戏目录、整合包、模组项目、数据包都行，编辑器自己认；文件夹也可以直接拖进窗口">＋ 加文件夹</button>
+    <button id="pickJar" title="选一个 jar / zip：模组 jar 当只读工作区，客户端 jar 当原版来源（编辑器按内容自己认）；jar 也可以直接拖进窗口">＋ 加 jar</button>
     <button id="clearWorkspaces" class="ws-switch holdreset" title="按住 1 秒：把挂着的工作区全摘掉（文件不删）">
         <span id="wsClearFill" class="holdfill"></span>
         <span id="wsClearLabel" class="holdlabel">移除工作区</span>
@@ -51,6 +52,7 @@
     <p id="wsEmptyHint">原版物品的中文名和贴图不用你管：把客户端 jar（或者整个 .minecraft / 整合包文件夹）
         拖进来，编辑器自己认；认出来会把游戏目录一起记好。</p>
     <button id="emptyPick" class="primary">选工作区文件夹</button>
+    <button id="emptyPickJar">选 jar 文件</button>
 </div>
 <div id="scanMask" class="scan-mask" hidden>
     <div class="scan-box">
@@ -190,7 +192,7 @@
                 <li>右边点物品只是“选中”，再点左边的空位才放进去；也可以直接把物品拖到格子上。选中后按 Esc 放弃</li>
                 <li>右键点一件物品（格子里的、材料行的、战利品条目的、右边列表的）会弹出菜单：删除、复制、粘贴、连放、候选、数量、反查搜索</li>
                 <li>顶上两个按钮都是「按住才做」：<b>保存</b> 按住 0.25 秒 = 自己挑位置另存；<b>清空</b> 按住 0.25 秒 = 把这一条清空。按着 Shift 时它们会变成 <b>覆盖</b> / <b>删除</b>，要按住 1 秒——覆盖 = 直接写回原来那个文件，删除 = 连工作区里的文件一起删</li>
-                <li>顶部「＋ 加文件 / jar」一个按钮管全部：选文件夹是加数据包/项目目录，选 jar 是加客户端 jar（原版来源）或模组 jar（只读工作区）；也可以直接把 jar 拖进窗口，编辑器自己认是哪种。模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就按「保存」另存到文件夹</li>
+                <li>顶部两个按钮：「＋ 加文件夹」选数据包 / 模组项目 / 游戏目录 / 整合包；「＋ 加 jar」选一个 jar / zip（客户端 jar 当原版来源，模组 jar 当只读工作区，编辑器按内容自己认）。也可以直接把 jar 或文件夹拖进窗口，效果一样。（Windows 的打开对话框不能同一次既选文件又选文件夹，所以分成了两个按钮）模组 jar 里的配方、战利品表、贴图和中文名都能用，想改就按「保存」另存到文件夹</li>
                 <li>工作区挂多了会折成一行（旁边写「还有 N 个…」，点开是限高可滚的列表）；想全部换掉点「换工作区」，只摘列表、不删任何文件。版本右边的小 × 只是不用这一版当原版来源</li>
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>「候选」（一格放好几种“任意一种”）：右键那一格 →「候选…」，会弹出这一格的候选小窗；窗里点一行 = 选中它，× 单独删，nbt 写在行里，右上「＋ 加一种」把右边选中的物品加进来。小窗开着时把物品往里拖、或者按 Shift 点右边物品，都是往里再加一种，不会把原来的换掉；每行的 nbt 框填了就按 <code>forge:nbt</code> 写，留空就是普通物品</li>
