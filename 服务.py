@@ -1656,10 +1656,6 @@ class Handler(BaseHTTPRequestHandler):
                 return self._卸载()
             if route == "/api/pick-folder":
                 return self._选文件夹(body)
-            if route == "/api/pick-file":
-                return self._选客户端jar(body)
-            if route == "/api/pick-workspace-jar":
-                return self._选工作区jar(body)
             if route == "/api/workspace/remove":
                 path = str(body.get("path") or "").strip()
                 if not path:
@@ -1673,8 +1669,6 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/api/warm":
                 EDITOR.预热嗅探()
                 return self.send_json({"ok": True})
-            if route == "/api/add-jar":
-                return self._加本地路径(body)
             if route == "/api/add-path":
                 return self._加本地路径(body)
             if route == "/api/open-version":
@@ -1791,27 +1785,6 @@ class Handler(BaseHTTPRequestHandler):
             EDITOR.设置客户端jar(jar)
         配置.save(EDITOR.配置)
         return self.send_json({"ok": True, "state": EDITOR.状态()})
-    def _选工作区jar(self, body):
-        """挑一个 jar 当工作区挂进来（只读）：里面的配方/战利品表能看能载入，贴图名字也能用。"""
-        current = (EDITOR.配置.get("game_dir") or "")
-        初始 = os.path.join(current, "mods") if os.path.isdir(os.path.join(current, "mods")) else current
-        chosen = _在子进程里选文件夹("选模组 jar（里面的配方只读）", 初始, "file")
-        if not chosen:
-            return self.send_json({"ok": False, "canceled": True})
-        if not chosen.lower().endswith((".jar", ".zip")):
-            return self.send_json({"ok": False, "error": "选的不是 .jar 文件"}, 400)
-        数过 = 来源.模组资源._数命名空间(chosen)
-        if not 数过 or not (数过[0] or 数过[1]):
-            return self.send_json(
-                {"ok": False, "error": "这个 jar 里没有 assets/ 或 data/，不像是模组 jar"}, 400)
-        try:
-            space = EDITOR.添加工作区(chosen)
-        except 工作区模块.工作区错误 as error:
-            return self.send_json({"ok": False, "error": error.message}, 400)
-        配置.remember_workspace(EDITOR.配置, space.root if space else chosen)
-        配置.save(EDITOR.配置)
-        return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
-                               "message": "已经把 %s 当工作区挂上（只读）" % os.path.basename(chosen)})
 # ==== 区块：POST 的实现：挑 jar / 文件夹 / 版本 / 设置 ====
     def _选客户端jar(self, body):
         current = (EDITOR.配置.get("client_jar") or EDITOR.配置.get("game_dir") or "")

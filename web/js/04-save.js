@@ -257,11 +257,21 @@ function pickFolder(what) {
         正在扫描(false);
     });
 }
-function 开加文件() {
-    $('addModal').hidden = false;
+function 开加文件(锚) {
+    // 挂在按钮下面的一小块，不再弹整屏：位置按按钮量，贴边时回头往上翻
+    var menu = $('addMenu');
+    menu.hidden = false;
+    var 框 = (锚 || $('pickWorkspace')).getBoundingClientRect();
+    var 左 = Math.max(8, Math.min(框.left, window.innerWidth - menu.offsetWidth - 8));
+    var 上 = 框.bottom + 6;
+    if (上 + menu.offsetHeight > window.innerHeight - 8) {
+        上 = Math.max(8, 框.top - menu.offsetHeight - 6);
+    }
+    menu.style.left = 左 + 'px';
+    menu.style.top = 上 + 'px';
 }
 function 关加文件() {
-    $('addModal').hidden = true;
+    $('addMenu').hidden = true;
 }
 function 收下目录(数据) {
     if (数据.state) {

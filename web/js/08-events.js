@@ -54,6 +54,10 @@ function bindEvents() {
     $('viewEdit').addEventListener('click', function (event) {
         var 命中 = 点击命中(event.target);
         if (!命中) {
+            // 点编辑区的空白 = 收手：连放开着就先关掉，免得手一滑又刷一片
+            if (state.brushMode) {
+                关连放();
+            }
             return;
         }
         var kind = 命中.kind;
@@ -62,18 +66,12 @@ function bindEvents() {
         var 小框 = event.target.closest('.strip i[data-alt]');
         if (小框 && 小框.getAttribute('data-alt') !== 'add') {
             var 号 = parseInt(小框.getAttribute('data-alt'), 10);
-            var 格 = cellAt(kind, index);
             if (要删点击(event)) {
-                if (格 && 格.items && 格.items[号]) {
-                    var 删掉的 = 格.items[号];
-                    格.items.splice(号, 1);
-                    if (!格.items.length) {
-                        clearTarget(kind, index);
-                    }
-                    state.选中项 = null;
+                // 只删按到的这一种，别把整格端了（Shift 按住时的 mousedown 也走这儿）
+                if (连清子项(event.target, { kind: kind, index: index }, true)) {
+                    state.刷脏 = false;     // 单击不是扫，当场就画
                     renderAll();
                     updateJson();
-                    $('banner').textContent = '已删除：' + displayName(删掉的);
                 }
                 return;
             }
@@ -221,38 +219,6 @@ function bindEvents() {
         关模式();
         $('banner').textContent = '已取消';
     });
-    var 候区 = $('candPop');
-    function 加进候选(id) {
-        var sel = 候选目标();
-        if (!sel || !id) {
-            return;
-        }
-        var cell = cellAt(sel.kind, sel.index);
-        if (!cell || !cell.items) {
-            cell = { items: [], count: 1 };
-            setCellAt(sel.kind, sel.index, cell);
-        }
-        if (cell.items.indexOf(id) < 0) {
-            cell.items.push(id);
-        }
-        renderAll();
-        $('banner').textContent = '已加进候选：' + displayName(id);
-    }
-    候区.addEventListener('dragover', function (event) {
-        if (!候选目标()) {
-            return;
-        }
-        event.preventDefault();
-        if (event.dataTransfer) {
-            event.dataTransfer.dropEffect = 'copy';
-        }
-    });
-    候区.addEventListener('drop', function (event) {
-        event.preventDefault();
-        var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
-        state.拖拽 = null;
-        加进候选(id);
-    });
     $('helpToggle').addEventListener('click', function () {
         var list = $('helpList');
         list.hidden = !list.hidden;
@@ -261,6 +227,11 @@ function bindEvents() {
     // ==== 区块：右键菜单 / 库菜单 / 反查窗口 ====
     document.addEventListener('contextmenu', function (event) {
         event.preventDefault();
+        var 反查行 = event.target.closest('#sniffBody .sniff-row');
+        if (反查行) {
+            开嗅探菜单(event, 反查行);
+            return;
+        }
         var 泛用格 = event.target.closest('#genericBody [data-gslot]');
         if (泛用.开 && state.raw && 泛用格) {
             关闭菜单();
@@ -329,6 +300,37 @@ function bindEvents() {
             关闭嗅探();
         }
     });
+    按住才做($('sniffLoad'), function () { return 500; }, function () {
+        嗅探载入编辑();
+        关闭嗅探菜单();
+    });
+    $('sniffCopy').addEventListener('click', function () {
+        关闭嗅探菜单();
+        // 复制的是「正在查的那件物品」，不是这条配方 / 战利品表的 id：
+        // 复制完回编辑页 Ctrl+V 就能贴进格子，跟库里右键「复制物品」一个用法。
+        复制预览物品({ id: 反查.物品 });
+    });
+    $('sniffMenuExtra').addEventListener('click', function (event) {
+        var 格 = event.target.closest('[data-sniffmenu]');
+        var 行 = 嗅探菜单.行;
+        if (!格 || !行) {
+            return;
+        }
+        var 项 = 嗅探菜单项[Number(格.getAttribute('data-sniffmenu'))];
+        关闭嗅探菜单();
+        if (项) {
+            项.做(行);
+        }
+    });
+    document.addEventListener('pointerdown', function (event) {
+        if ($('sniffMenu').hidden || !event.target || !event.target.closest) {
+            return;
+        }
+        if (event.target.closest('#sniffMenu')) {
+            return;
+        }
+        关闭嗅探菜单();
+    });
     $('menuCount').addEventListener('input', function () {
         var 目 = 菜单.目标;
         var 数 = 当前数量(目);
@@ -373,6 +375,11 @@ function bindEvents() {
             return;
         }
         event.preventDefault();
+        // 中键只有一个意思：开着连放就关掉，没开才拿点到的物品开；点哪儿、点的是不是同一件都一样
+        if (state.brushMode) {
+            关连放();
+            return;
+        }
         var 掉落行 = event.target.closest('.loot-row[data-entry]');
         if (掉落行 && isLootMode() && lootEdit.model) {
             var 池节点 = 掉落行.closest('.loot-pool');
@@ -391,13 +398,138 @@ function bindEvents() {
         var 列表物 = event.target.closest('#itemList .item');
         if (列表物) {
             中键取名字(列表物.getAttribute('data-id'));
-            return;
-        }
-        if (state.brushMode && event.target.closest(
-            '#grid, #lootPools, #centerBox, #outputs, #viewEdit, #viewLoot, #itemList')) {
-            关连放();
         }
     });
+    // 连放拖动：按住左键从一格滑到另一格，滑过的格子/掉落一路填上；
+    // 按着 Shift 滑就是连着清——清不要求先开连放，随时都能按住 Shift 扫。
+    // 连放 / 连清的落手：按到哪儿算哪儿。按在摊开的那一排小图标上（修理台目标那种
+    // 一格好几种候选）只管那一种，别连带整格清；按在格子里还是整格。
+    function 刷过(节点, 清) {
+        var 落点 = 连放落点(节点);
+        if (!落点) {
+            return false;
+        }
+        if (清 && 节点 && 节点.closest) {
+            var 格框 = 节点.closest('.slot, .flat-sec');
+            // 摊开成一排的格子（修理台目标那种一格好几种候选）：Shift 只删刷到的那一种。
+            // 起手就在这种格子里时，这一格整趟都不整格清——不然删掉一种、剩下的越刷越少，
+            // 一下就整格端了。
+            if ((格框 && 格框.querySelector('.strip i[data-alt]')) ||
+                    state.刷起格 === 落点键(落点, true)) {
+                连清子项(节点, 落点, true);
+                return true;
+            }
+        }
+        return 连放涂一处(落点, 清);
+    }
+    document.addEventListener('mousedown', function (event) {
+        state.刷点过 = false;
+        if (event.button !== 0) {
+            return;
+        }
+        if (!event.shiftKey && (!state.brushMode || !state.brush)) {
+            return;
+        }
+        var 落点 = 连放落点(event.target);
+        if (!落点) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        state.刷按住 = true;
+        state.刷上一格 = null;
+        state.刷起格 = null;
+        if (event.shiftKey) {
+            var 起格框 = event.target.closest('.slot, .flat-sec');
+            if (起格框 && 起格框.querySelector('.strip i[data-alt]')) {
+                state.刷起格 = 落点键(落点, true);
+            }
+        }
+        state.刷点过 = 刷过(event.target, event.shiftKey);
+    }, true);
+    document.addEventListener('mousemove', function (event) {
+        if (!state.刷按住) {
+            return;
+        }
+        if (event.buttons !== undefined && (event.buttons & 1) === 0) {
+            刷收尾();
+            return;
+        }
+        event.preventDefault();
+        刷过(document.elementFromPoint(event.clientX, event.clientY), event.shiftKey);
+    }, true);
+    document.addEventListener('mouseup', 刷收尾, true);
+    // 拖到窗口外面松手时 mouseup 收不到，失焦就把刷子收起来
+    window.addEventListener('blur', 刷收尾);
+    // 按住那一下的 click 已经由拖动处理过了，吞掉，免得再放一次
+    document.addEventListener('click', function (event) {
+        if (!state.刷点过) {
+            return;
+        }
+        state.刷点过 = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
+    // 拖动：按下认来源（右边列表的物品 / 槽 / 泛用格 / 战利品条目），移过 5px 才算开始拖，
+    // 松手落到指到的地方。全走 pointer 事件，绝不起原生 HTML5 拖放（认来源在 06-dnd.js 的 拖搬起）。
+    document.addEventListener('pointerdown', function (event) {
+        拖搬吞点击 = false;
+        var 记 = 拖搬起(event);
+        if (!记) {
+            return;
+        }
+        event.preventDefault();     // 别让浏览器起原生拖放 / 选字
+        记.起x = event.clientX;
+        记.起y = event.clientY;
+        记.动 = false;
+        拖搬 = 记;
+    }, true);
+    document.addEventListener('pointermove', function (event) {
+        if (!拖搬) {
+            return;
+        }
+        if (!拖搬.动) {
+            if (Math.abs(event.clientX - 拖搬.起x) + Math.abs(event.clientY - 拖搬.起y) < 5) {
+                return;
+            }
+            拖搬.动 = true;
+            开搬影(拖搬);
+            document.body.classList.add('moving-item');
+        }
+        event.preventDefault();
+        移搬影(event.clientX, event.clientY);
+        换拖搬亮(高亮落点(document.elementFromPoint(event.clientX, event.clientY)));
+    }, true);
+    document.addEventListener('pointerup', function (event) {
+        if (!拖搬) {
+            return;
+        }
+        // 从右边列表拖到候选小窗 = 往里再加一种
+        if (拖搬.物品 && 拖搬.动) {
+            var 落点 = document.elementFromPoint(event.clientX, event.clientY);
+            if (落点 && 落点.closest && 落点.closest('#candPop') && 候选目标()) {
+                加进候选(拖搬.物品);
+                结束搬(null, true);
+                return;
+            }
+        }
+        结束搬(event, false);
+    }, true);
+    document.addEventListener('pointercancel', function () {
+        结束搬(null, true);
+    }, true);
+    window.addEventListener('blur', function () {
+        结束搬(null, true);
+    });
+    // 拖着的那一下的 click 吞掉，免得松手后又按点选处理一次
+    document.addEventListener('click', function (event) {
+        if (!拖搬吞点击) {
+            return;
+        }
+        拖搬吞点击 = false;
+        event.preventDefault();
+        event.stopPropagation();
+    }, true);
     document.addEventListener('mousedown', function (event) {
         if (event.button === 1) {
             event.preventDefault();
@@ -465,16 +597,12 @@ function bindEvents() {
         }
         选物品(id);
     });
-    $('itemList').addEventListener('dragstart', function (event) {
-        var row = event.target.closest('.item');
-        if (!row || !event.dataTransfer) {
-            return;
-        }
-        var id = row.getAttribute('data-id');
-        state.拖拽 = id;
-        event.dataTransfer.setData('text/plain', id);
-        event.dataTransfer.effectAllowed = 'copy';
-    });
+    // 页面里任何地方都不许起原生 HTML5 拖放：WebView2 一起拖放就要开系统拖放会话，
+    // 松手后整页要等它收尾（能愣好几秒）。拖动全走 06-dnd.js 那套指针事件；
+    // 资源管理器往里拖文件不受影响——那是外部拖入，根本没有 dragstart。
+    document.addEventListener('dragstart', function (event) {
+        event.preventDefault();
+    }, true);
     $('candClose').addEventListener('click', function () {
         关候选();
     });
@@ -491,6 +619,18 @@ function bindEvents() {
         if (state.brushMode && !state.brush) {
             $('banner').textContent = '连放：开着呢，点一件物品当刷子（中键点物品也行）';
         }
+    });
+    // 按 Shift 也退出连放（在输入框里按 Shift 是打字，不算）。
+    // 连清不依赖连放，所以退出来之后 Shift 拖动照样能扫着清。
+    document.addEventListener('keydown', function (event) {
+        if (event.key !== 'Shift' || !state.brushMode) {
+            return;
+        }
+        var 当前 = document.activeElement;
+        if (当前 && 当前.closest && 当前.closest('input, textarea, select, [contenteditable="true"]')) {
+            return;
+        }
+        关连放();
     });
     // ==== 区块：页签 + 工作区（加文件 / 移除 / 重新扫描） ====
     $('tabEdit').addEventListener('click', goEditTab);
@@ -530,9 +670,14 @@ function bindEvents() {
             });
         });
     });
-    $('emptyPick').addEventListener('click', 开加文件);
-    $('pickWorkspace').addEventListener('click', 开加文件);
-    $('addCancel').addEventListener('click', 关加文件);
+    $('emptyPick').addEventListener('click', function () { 开加文件(this); });
+    $('pickWorkspace').addEventListener('click', function () {
+        if ($('addMenu').hidden) {
+            开加文件(this);
+        } else {
+            关加文件();
+        }
+    });
     $('addFileBtn').addEventListener('click', function () {
         关加文件();
         pickFolder('jar');
@@ -541,10 +686,16 @@ function bindEvents() {
         关加文件();
         pickFolder('auto');
     });
-    $('addModal').addEventListener('click', function (event) {
-        if (event.target === this) {
-            关加文件();
+    document.addEventListener('pointerdown', function (event) {
+        // 点浮层和触发它的按钮之外就收起来
+        if ($('addMenu').hidden || !event.target || !event.target.closest) {
+            return;
         }
+        if (event.target.closest('#addMenu') || event.target.closest('#pickWorkspace') ||
+                event.target.closest('#emptyPick')) {
+            return;
+        }
+        关加文件();
     });
     $('wsMore').addEventListener('click', function () {
         工作区收起 = !工作区收起;
@@ -745,13 +896,29 @@ function bindEvents() {
         renderRecipeList();
     });
     $('rchips').addEventListener('click', function (event) {
+        var 折 = event.target.closest('button[data-fold]');
+        if (折) {
+            state.browse.fold = !state.browse.fold;
+            renderRecipeChips();
+            return;
+        }
         var button = event.target.closest('button[data-kind]');
         if (!button) {
             return;
         }
         state.browse.kind = button.getAttribute('data-kind');
+        state.browse.fold = !!粹纮种(state.browse.kind);
         renderRecipeChips();
         renderRecipeList();
+    });
+    document.addEventListener('pointerdown', function (event) {
+        // 点折外面就收起来；点折里面（包括上面那排别的片）交给 rchips 自己的 click
+        if (!state.browse.fold || !event.target || !event.target.closest ||
+                event.target.closest('#rchips')) {
+            return;
+        }
+        state.browse.fold = false;
+        renderRecipeChips();
     });
     $('recipeList').addEventListener('click', function (event) {
         var 组 = event.target.closest('.loot-group');
@@ -845,65 +1012,6 @@ function bindEvents() {
         var 号 = Number($('gMenu').getAttribute('data-gslot'));
         关泛用菜单();
         泛用删格(号);
-    });
-    $('genericBody').addEventListener('dragstart', function (event) {
-        var 格 = event.target.closest('[data-gslot]');
-        if (!格 || !event.dataTransfer) {
-            return;
-        }
-        var 号 = Number(格.getAttribute('data-gslot'));
-        var 项 = 泛用格们()[号];
-        if (!泛用可拖(项)) {
-            event.preventDefault();
-            return;
-        }
-        event.dataTransfer.setData('application/x-gslot', String(号));
-        event.dataTransfer.effectAllowed = 'move';
-    });
-    $('genericBody').addEventListener('dragover', function (event) {
-        var 号 = 泛用拖到哪(event);
-        if (号 < 0) {
-            return;
-        }
-        event.preventDefault();
-        泛用亮格(号);
-        if (event.dataTransfer) {
-            var 拖的是格子 = false;
-            try {
-                拖的是格子 = Array.prototype.indexOf.call(event.dataTransfer.types || [],
-                    'application/x-gslot') >= 0;
-            } catch (e) {
-                拖的是格子 = false;
-            }
-            // dropEffect 必须跟来源的 effectAllowed 对上，否则浏览器直接不给 drop
-            event.dataTransfer.dropEffect = 拖的是格子 ? 'move' : 'copy';
-        }
-    });
-    $('genericBody').addEventListener('dragleave', function (event) {
-        if (!event.relatedTarget || !$('genericBody').contains(event.relatedTarget)) {
-            泛用亮格(-1);
-        }
-    });
-    $('genericBody').addEventListener('drop', function (event) {
-        var 到 = 泛用拖到哪(event);
-        泛用亮格(-1);
-        if (到 < 0) {
-            $('banner').textContent = '松手的地方不在格子里：拖到某个格子上面再松手';
-            return;
-        }
-        event.preventDefault();
-        var 从 = event.dataTransfer ? event.dataTransfer.getData('application/x-gslot') : '';
-        var id = (event.dataTransfer && event.dataTransfer.getData('text/plain')) || state.拖拽;
-        state.拖拽 = null;
-        if (从 !== '' && 从 !== null && 从 !== undefined) {
-            泛用换位(Number(从), 到);
-            return;
-        }
-        if (id) {
-            泛用放物品到(到, id);
-            return;
-        }
-        $('banner').textContent = '没拿到拖的东西：从右边物品列表按住往格子上拖';
     });
     $('genericBody').addEventListener('click', function (event) {
         var 格 = event.target.closest('[data-gslot]');
@@ -1346,61 +1454,6 @@ function bindEvents() {
               'minecraft:alternatives': '其中一种', 'minecraft:group': '全都给',
               'minecraft:sequence': '按顺序给', 'minecraft:empty': '空' }[新类型] || 新类型) + '」了';
     });
-    $('lootPools').addEventListener('dragstart', function (event) {
-        var 行 = event.target.closest('.loot-row[data-entry]');
-        if (!行) {
-            return;
-        }
-        if (event.target.closest('input, select, button:not(.loot-item)')) {
-            event.preventDefault();
-            return;
-        }
-        var 池节点 = 行.closest('.loot-pool');
-        var pool = 池节点 ? parseInt(池节点.getAttribute('data-pool'), 10) : NaN;
-        var entry = parseInt(行.getAttribute('data-entry'), 10);
-        if (isNaN(pool) || isNaN(entry)) {
-            return;
-        }
-        state.搬掉落 = { pool: pool, entry: entry };
-        var 子行 = event.target.closest('.loot-kid-line[data-child]');
-        if (子行) {
-            state.搬掉落.child = parseInt(子行.getAttribute('data-child'), 10);
-        }
-        state.搬 = null;
-        state.拖拽 = null;
-        state.选品 = null;
-        if (event.dataTransfer) {
-            event.dataTransfer.setData('text/plain', '');
-            event.dataTransfer.effectAllowed = 'move';
-        }
-    });
-    $('lootPools').addEventListener('dragend', function () {
-        var 源 = state.搬掉落;
-        state.搬掉落 = null;
-        if (!源) {
-            return;
-        }
-        var pools = lootEdit.model && lootEdit.model.pools;
-        var 池 = pools && pools[源.pool];
-        var 条 = 池 && 池.entries[源.entry];
-        if (!条) {
-            return;
-        }
-        if (源.child !== undefined && 源.child !== null) {
-            if (Array.isArray(条.children) && 条.children[源.child]) {
-                条.children.splice(源.child, 1);
-                renderLootEdit();
-                updateJson();
-                $('banner').textContent = '已丢掉这条子条目';
-            }
-            return;
-        }
-        if (清空物品(条)) {
-            renderLootEdit();
-            updateJson();
-            $('banner').textContent = '已丢弃这一条的物品（条目还在）';
-        }
-    });
     $('lootPools').addEventListener('input', function (event) {
         var field = event.target.getAttribute('data-field');
         if (!field || !isLootMode() || !lootEdit.model) {
@@ -1620,6 +1673,15 @@ function bindEvents() {
         if (!$('itemMenu').hidden) {
             关闭菜单();
         }
+        if (!$('addMenu').hidden) {
+            关加文件();
+        }
+        if (!$('sniffMenu').hidden) {
+            关闭嗅探菜单();
+        }
+        if (拖搬) {
+            结束搬(null, true);
+        }
         if (!$('libMenu').hidden) {
             关闭预览菜单();
         }
@@ -1685,72 +1747,4 @@ function bindEvents() {
             提示条.title = 提示条.textContent;
         }).observe(提示条, {childList: true, characterData: true, subtree: true});
     }
-    ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
-        开拖动放置(id, 点击命中);
-    });
-    开拖动放置('lootPools', function (el) {
-        var row = el.closest('.loot-row');
-        var pool = el.closest('.loot-pool');
-        if (!row || !pool) {
-            return null;
-        }
-        var entry = parseInt(row.getAttribute('data-entry'), 10);
-        var poolIndex = parseInt(pool.getAttribute('data-pool'), 10);
-        if (isNaN(entry) || isNaN(poolIndex)) {
-            return null;
-        }
-        var 落点 = { pool: poolIndex, entry: entry };
-        var kid = el.closest('.loot-kid-line[data-child]');
-        if (kid) {
-            落点.child = parseInt(kid.getAttribute('data-child'), 10);
-        }
-        return 落点;
-    });
-    function 记下搬运(event) {
-        var 命中 = 点击命中(event.target);
-        if (!命中 || !cellFilled(命中.kind, 命中.index)) {
-            return;
-        }
-        state.搬 = { kind: 命中.kind, index: 命中.index, 区: 编辑栏框() };
-        state.拖拽 = null;
-        state.选品 = null;
-        if (event.dataTransfer) {
-            event.dataTransfer.setData('text/plain', '');
-            event.dataTransfer.effectAllowed = 'move';
-        }
-    }
-    ['grid', 'outputs', 'centerSlot'].forEach(function (id) {
-        var node = $(id);
-        if (!node) {
-            return;
-        }
-        node.addEventListener('dragstart', 记下搬运);
-        node.addEventListener('dragend', function (event) {
-            var 源 = state.搬;
-            state.搬 = null;
-            if (!源 || !cellFilled(源.kind, 源.index)) {
-                return;
-            }
-            if (core.layoutOf(state.data.mode) === 'repair' && 源.kind === 'cell') {
-                $('banner').textContent = '修理台的目标只有一格，拖不动';
-                return;
-            }
-            if (!落在外面(event, 源.区)) {
-                $('banner').textContent = '没挪出去，东西还在';
-                return;
-            }
-            var 名 = '';
-            if (源.kind === 'out') {
-                var 出 = state.data.outputs[源.index];
-                名 = 出 && 出.id ? displayName(出.id) : '';
-            } else {
-                var 格 = cellAt(源.kind, 源.index);
-                名 = 格 && 格.items && 格.items.length ? 格.items.map(displayName).join(' / ') : '';
-            }
-            clearTarget(源.kind, 源.index);
-            renderAll();
-            updateJson();
-            $('banner').textContent = 名 ? '已丢弃：' + 名 : '已丢弃';
-        });
-    });
 }

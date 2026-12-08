@@ -1,5 +1,23 @@
 'use strict';
 var 配方库 = { 收起: { '工作区': false, '萃纮': false } };
+// 「粹纮」那一折里列的种类：以后加新种类只往这张表加一行，
+// 折里的按钮、筛选逻辑（认）和折叠起来时按钮上的小字都会跟着走。
+var 粹纮种类 = [
+    { kind: 'workbench', label: '工匠台', tip: '工匠台 · 5×5，有形状 / 无形状',
+        认: function (recipe) { return recipe.type === 'cuihom:workbench'; } },
+    { kind: 'repair', label: '修理台', tip: '修理台 · 修复规则',
+        认: function (recipe) { return recipe.type === 'cuihom:repair'; } },
+    { kind: 'gated', label: '配方纸', tip: '要配方纸的特殊合成',
+        认: function (recipe) { return !!recipe.formula; } }
+];
+function 粹纮种(kind) {
+    for (var i = 0; i < 粹纮种类.length; i++) {
+        if (粹纮种类[i].kind === kind) {
+            return 粹纮种类[i];
+        }
+    }
+    return null;
+}
 function 配方类型组(recipe) {
     var type = String(recipe.type || '');
     var 短 = type.indexOf(':') >= 0 ? type.slice(type.indexOf(':') + 1) : type;
@@ -113,14 +131,9 @@ function 配方收着(键) {
 function renderRecipeList() {
     var text = state.browse.query.trim().toLowerCase();
     var kind = state.browse.kind;
+    var 种 = 粹纮种(kind);
     var list = state.recipes.filter(function (recipe) {
-        if (kind === 'workbench' && recipe.type !== 'cuihom:workbench') {
-            return false;
-        }
-        if (kind === 'repair' && recipe.type !== 'cuihom:repair') {
-            return false;
-        }
-        if (kind === 'gated' && !recipe.formula) {
+        if (种 && !种.认(recipe)) {
             return false;
         }
         if (kind === 'vanilla' && recipe.src !== 'vanilla') {

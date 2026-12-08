@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<!-- 本文件按「<!-- ==== 区块：名字 ==== -->」分段：先 grep "区块：" 再只读那一段。 -->
+<!-- 本文件按「区块：」注释分段：先 grep "区块：" 再只读那一段。 -->
 <html lang="zh-CN">
 <head>
     <meta charset="utf-8">
@@ -29,14 +29,14 @@
     <button id="updateLater">稍后</button>
 </div>
 <!-- ==== 区块：顶部工作区栏（工作区 / 加文件 / 移除 / 版本） ==== -->
-<div id="workspaceBar" class="workspace-bar">
+<div class="workspace-bar">
     <span class="ws-title">工作区</span>
     <div id="wsList" class="ws-list"><span class="ws-path">还没选</span></div>
     <button id="wsMore" class="ws-more" hidden></button>
-    <button id="pickWorkspace" title="点开会问你是加文件夹还是加 jar；也可以直接把 jar / 文件夹拖进窗口">＋ 加文件 / jar</button>
+    <button id="pickWorkspace" title="加文件夹或 jar；也能直接把 jar / 文件夹拖进窗口">＋ 加文件 / jar</button>
     <button id="clearWorkspaces" class="ws-switch holdreset" title="按住 1 秒：把挂着的工作区全摘掉（文件不删）">
-        <span id="wsClearFill" class="holdfill"></span>
-        <span id="wsClearLabel" class="holdlabel">移除工作区</span>
+        <span class="holdfill"></span>
+        <span class="holdlabel">移除工作区</span>
     </button>
     <span class="ws-gap"></span>
     <span id="jarInfo" class="ws-path">未找到 jar</span>
@@ -80,12 +80,12 @@
                 <span class="toolbar-end">
                     <button id="save" class="primary holdreset"
                             title="按住 0.25 秒保存（重名自动加数字）；按着 Shift 按住 1 秒 = 覆盖原文件">
-                        <span id="saveFill" class="holdfill"></span>
+                        <span class="holdfill"></span>
                         <span class="holdlabel" id="saveLabel">保存</span>
                     </button>
                     <button id="reset" class="danger holdreset"
                             title="按住 0.25 秒清空这条配方 / 这张表；按着 Shift 按住 1 秒 = 连工作区里的文件一起删掉">
-                        <span id="resetFill" class="holdfill"></span>
+                        <span class="holdfill"></span>
                         <span class="holdlabel" id="resetLabel">清空</span>
                     </button>
                 </span>
@@ -113,7 +113,7 @@
                     </div>
                 </div>
             </div>
-            <div id="rawNote" class="raw-note">
+            <div class="raw-note">
                 <div class="rn-title" id="rawTitle">这是模组自己的配方</div>
                 <div class="rn-body">编辑器只认得原版那几种台子，这个格式没见过，所以左边没有格子。<br>
                     要改 json 就点顶上「JSON」展开右边那栏，或者点下面「试试可视化改」。<br>
@@ -123,12 +123,12 @@
             <div id="genericBox" class="generic-box" hidden>
                 <div class="gb-head">
                     <span class="gb-title" id="genericHead">按 json 猜着改 · 只换物品</span>
-                    <span class="gb-warn" id="genericWarn">格子数是照原文件来的，不会变；这个格式游戏认不认不敢保证，改完先「另存为」一份试试</span>
+                    <span class="gb-warn">格子数是照原文件来的，不会变；这个格式游戏认不认不敢保证，改完先「另存为」一份试试</span>
                     <button id="genericAdd" class="mini" title="在 ingredients 后面加一条；会先警告，加完记得换成你要的物品">＋ 加一格</button>
                     <button id="genericOff" class="mini">关掉</button>
                 </div>
                 <div id="genericBody" class="gb-body"></div>
-                <div class="hint" id="genericTip">点一格选中（选中的格子整块套框），再点右边的物品就换过去；也能把物品拖进格子（拖到格子缝里也算最近那格）、两格互相拖 = 对调。一格里有好几个图标的是「任意一种」：点某个图标只换那一种，Shift 点图标 = 删这一种；右键「候选…」能像正常格子那样一行行改（点一行选中、× 删、点右边物品再加一种）。右键格子还有「复制 id / 反查 / 清空（改成空气 minecraft:air）/ 加一格 / 删这格」；Shift 点格子 = 删这一格。物品格和标签格互换写法也能做，会先弹框问一句（结构变了）。</div>
+                <div class="hint">点一格选中（选中的格子整块套框），再点右边的物品就换过去；也能把物品拖进格子（拖到格子缝里也算最近那格）、两格互相拖 = 对调。一格里有好几个图标的是「任意一种」：点某个图标只换那一种，Shift 点图标 = 删这一种；右键「候选…」能像正常格子那样一行行改（点一行选中、× 删、点右边物品再加一种）。右键格子还有「复制 id / 反查 / 清空（改成空气 minecraft:air）/ 加一格 / 删这格」；Shift 点格子 = 删这一格。物品格和标签格互换写法也能做，会先弹框问一句（结构变了）。</div>
             </div>
         </div>
         <div id="leftWarn" class="left-warn" hidden></div>
@@ -200,8 +200,8 @@
                 <li>「复制」会连数量一起记住（一格里有多种候选就整格一起复制），右键别的格子（空格子也行）再「粘贴」就放过去了；Ctrl+C / Ctrl+V 也能复制粘贴选中的格子或掉落</li>
                 <li>「候选」（一格放好几种“任意一种”）：右键那一格 →「候选…」，会弹出这一格的候选小窗；窗里点一行 = 选中它，× 单独删，nbt 写在行里，右上「＋ 加一种」把右边选中的物品加进来。小窗开着时把物品往里拖、或者按 Shift 点右边物品，都是往里再加一种，不会把原来的换掉；每行的 nbt 框填了就按 <code>forge:nbt</code> 写，留空就是普通物品</li>
                 <li>「反查搜索」在右键菜单里只有一项：鼠标停在「反查搜索」上，右边会弹出五种——当结果、当材料、战利品、修理结果、修理材料。修理台分两种算：被修的那件看「修理结果」，拿来修别的东西的看「修理材料」，都不会混进「当结果 / 当材料」（不然查一种材料的用处会冒出一堆修理模板）。索引用的是启动时就在后台建好的那一份（按工作区分线程读，物品再多也是秒级），右键基本是秒开；改完保存会在后台重建成新的，不用手动刷。反查窗口能拖到一边，点里面的记录跳过去它也不关（按住 Shift 点 = 跳过去顺便把面板关掉，标题右边那句小字就是这么提醒的），要关点它右上角的 ×</li>
-                <li>「连放」开着时，点格子 / 中心格 / 材料行 / 产物 / 掉落就连续填同一个物品，放完手上还举着那件；换成别的物品点一下就换刷子，顶上那条小条会跟着换成新刷的那件。连放菜单和右边按钮都能开关</li>
-                <li>中键点左边已经有的物品 = 直接开连放（中键连放），不用去右边列表翻；中键点右边列表里的物品也是同一个意思；中键点空白处取消</li>
+                <li>「连放」开着时，点格子 / 中心格 / 材料行 / 产物 / 掉落就连续填同一个物品，放完手上还举着那件；<b>按住左键滑过去</b>，路径上经过的格子 / 掉落会一路填上（像刷子），松手就停；<b>按着 Shift 滑</b>就是反过来连着清，滑过哪儿清哪儿（掉落表只清物品、不删条目）；换成别的物品点一下就换刷子，顶上那条小条会跟着换成新刷的那件。想退出连放：按一下 Shift、点一下编辑区空白处，或者再按一次「连放」（中键也行）</li>
+                <li>中键就是连放的开关：没开时点一件物品（格子里的、战利品条目、右边列表都行）就开连放；开着时随便按一下中键就关掉，点哪儿、点的是不是同一件都一样</li>
                 <li>方向键（WASD 也行）挪选中的东西，管的是最后一次点过的那一块，按屏幕上谁挨着谁走：左边格子、中心格、材料行、产物能一路挪过去（格子最右边再按右就到产物，产物按左回格子）、战利品表的掉落（这一池到头会跳到上一池/下一池）、候选小窗里的行、配方库和战利品库的列表（右边预览跟着换）；右边物品列表不用键盘挪，光标在输入框里时按键还是打字的</li>
                 <li>格子里有东西时可以直接拖着换位置：拖到空格就挪过去，拖到有东西的格子就对调；拖进产物框只是把产物设成这件（格子里的材料不动），从产物框拖出来 = 把产物放进那格、产物框空出来（一格有好几种候选时挪不进产物，先删到只剩一种）；松手落在格子缝里也算最近的那一格，不会丢东西；只有真拖出左边这块编辑区才当“丢掉这一格”</li>
                 <li>按住 Shift 点右边的物品 = 不用先选中，直接放进左边选中的那一格（没选格子就找第一个空位）；Shift+点已经放好的物品/掉落 = 直接删掉它，不用先右键再按住删</li>
@@ -283,7 +283,7 @@
             <div id="recipeList" class="recipe-list"></div>
         </div>
     </div>
-    <div class="col" id="detailCol">
+    <div class="col detail-col">
         <div class="panel jsonPanel">
             <h2 id="recipeTitle">选一条配方看内容</h2>
             <div id="recipePreview"></div>
@@ -315,7 +315,7 @@
             <div id="lootList" class="recipe-list"></div>
         </div>
     </div>
-    <div class="col" id="detailCol">
+    <div class="col detail-col">
         <div class="panel jsonPanel">
             <h2 id="lootTitle">选一张战利品表看内容</h2>
             <div class="hint" id="lootMeta"></div>
@@ -359,10 +359,6 @@
 <script src="/js/09-loot.js"></script>
 <script src="/js/10-menu.js"></script>
 <script src="/js/11-boot.js"></script>
-<div id="pickPop" class="pick-pop" hidden>
-    <input id="pickSearch" placeholder="搜物品名或 id">
-    <div id="pickList" class="pick-list"></div>
-</div>
 <!-- ==== 区块：右键菜单（物品 / 库 / 泛用） ==== -->
 <div id="itemMenu" class="item-menu" hidden>
     <div class="menu-head" id="menuHead"></div>
@@ -446,6 +442,18 @@
         <div class="menu-row" data-libsniff="repair_material"><span class="menu-label">修理材料</span><span class="menu-kbd">拿它修</span></div>
     </div>
 </div>
+<div id="sniffMenu" class="item-menu" hidden>
+    <div class="menu-head" id="sniffMenuHead"></div>
+    <div class="menu-row" id="sniffLoad" title="按住 0.5 秒：把这一条载入编辑页，会替换现在正在编辑的东西">
+        <span class="holdfill"></span>
+        <span class="menu-label">载入编辑</span><span class="menu-kbd">会覆盖现有配方</span>
+    </div>
+    <div class="menu-row" id="sniffCopy" title="复制正在查的这件物品，回编辑页 Ctrl+V 贴进格子">
+        <span class="menu-label">复制物品</span><span class="menu-kbd">Ctrl+V</span>
+    </div>
+    <div class="menu-sep" id="sniffMenuSep" hidden></div>
+    <div id="sniffMenuExtra"></div>
+</div>
 <div id="gMenu" class="item-menu" hidden>
     <div class="menu-head" id="gMenuHead"></div>
     <div class="menu-row" id="gMenuCopy" title="把这件的 id 复制下来">
@@ -520,18 +528,15 @@
         </div>
     </div>
 </div>
-<div id="addModal" class="modal" hidden>
-    <div class="panel modal-panel">
-        <h2>加什么？</h2>
-        <p><b>文件夹</b>：数据包 / 模组项目 / 游戏目录 / 整合包。
-           <b>jar</b>：客户端 jar（当原版来源）或模组 jar（当只读工作区），编辑器按内容自己认。
-           不想点也行——把 jar 或文件夹直接拖进窗口，效果一样。</p>
-        <div class="actions">
-            <button id="addFileBtn" class="primary">选 jar 文件</button>
-            <button id="addFolderBtn">选文件夹</button>
-            <button id="addCancel">取消</button>
-        </div>
+<div id="addMenu" class="item-menu add-menu" hidden>
+    <div class="menu-row" id="addFolderBtn" title="数据包 / 模组项目 / 游戏目录 / 整合包都行">
+        <span class="menu-label">选文件夹…</span><span class="menu-kbd">数据包 / 项目 / 游戏</span>
     </div>
+    <div class="menu-row" id="addFileBtn" title="客户端 jar 当原版来源；模组 jar 当只读工作区，编辑器按内容自己认">
+        <span class="menu-label">选 jar 文件…</span><span class="menu-kbd">客户端 / 模组</span>
+    </div>
+    <div class="menu-sep"></div>
+    <div class="add-hint">也能把 jar / 文件夹拖进窗口</div>
 </div>
 <div id="askModal" class="modal" hidden>
     <div class="panel modal-panel">

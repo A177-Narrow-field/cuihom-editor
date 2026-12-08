@@ -1105,7 +1105,7 @@ function 子条目行(子, 父号, 子号, 池号) {
         徽章 = '<span class="kid-cond fallback" title="前面几条的条件都不满足时用它；没有条件就是必定">兜底</span>';
     }
     var 行 = '<div class="loot-kid-line' + (选中 ? ' sel' : '') + '" data-child="' + 子号 +
-        '" draggable="' + (子.name ? 'true' : 'false') + '">' +
+        '">' +
         '<span class="kid-dash">└</span>' +
         '<button class="loot-item" data-action="pick-child" data-entry="' + 父号 +
         '" data-child="' + 子号 + '" title="' + esc(提示) + '">' + 图标 +
@@ -1204,7 +1204,7 @@ function 战利品行(entry, poolIndex, rowIndex, 总权重) {
         }
     }
     return '<div class="loot-row' + (sel ? ' sel' : '') + '" data-entry="' + rowIndex +
-        '" data-pool="' + poolIndex + '" draggable="true">' +
+        '" data-pool="' + poolIndex + '">' +
         条目类型下拉(entry, rowIndex) + head +
         (分组 ? '<span class="loot-pct-edit dim" title="这一条不是按权重抽的">' + 组说明 + '</span>'
             : '<label class="x" title="这一条在池子里的权重；单次被抽中的机会约 ' +

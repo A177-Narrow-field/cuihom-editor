@@ -295,14 +295,24 @@ function renderChips() {
     $('chips').innerHTML = html;
 }
 function renderRecipeChips() {
-    var chips = [
-        ['all', '全部'], ['workbench', '工匠台'], ['repair', '修理台'], ['gated', '要配方纸'],
-        ['project', '工作区'], ['vanilla', '原版工作台']
-    ];
-    $('rchips').innerHTML = chips.map(function (pair) {
-        return '<button data-kind="' + pair[0] + '"' +
-            (state.browse.kind === pair[0] ? ' class="on"' : '') + '>' + pair[1] + '</button>';
-    }).join('');
+    var kind = state.browse.kind;
+    var 种 = 粹纮种(kind);
+    var html = '<button data-kind="all"' + (kind === 'all' ? ' class="on"' : '') + '>全部</button>';
+    html += '<span class="chip-fold' + (state.browse.fold ? ' open' : '') + '">' +
+        '<button class="fold' + (种 ? ' on' : '') + '" data-fold="1" title="粹纮自己的配方种类">' +
+        '粹纮' + (种 && !state.browse.fold ? ' · ' + 种.label : '') +
+        '<span class="fold-mark">' + (state.browse.fold ? '▾' : '▸') + '</span></button>';
+    if (state.browse.fold) {
+        html += '<span class="fold-body">' + 粹纮种类.map(function (item) {
+            return '<button data-kind="' + item.kind + '"' +
+                (item.tip ? ' title="' + item.tip + '"' : '') +
+                (kind === item.kind ? ' class="on"' : '') + '>' + item.label + '</button>';
+        }).join('') + '</span>';
+    }
+    html += '</span>';
+    html += '<button data-kind="project"' + (kind === 'project' ? ' class="on"' : '') + '>工作区</button>';
+    html += '<button data-kind="vanilla"' + (kind === 'vanilla' ? ' class="on"' : '') + '>原版工作台</button>';
+    $('rchips').innerHTML = html;
 }
 function loadIntoEditor(json, id, rel, src, root) {
     var parsed;

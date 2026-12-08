@@ -13,13 +13,16 @@ var state = {
     预览物品: null,
     workspaces: [],
     filter: { text: '', ns: 'all' },
-        browse: { query: '', kind: 'all', json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
+        browse: { query: '', kind: 'all', fold: false, json: null, id: '', src: '', jsonText: '', path: '', rel: '', root: '' },
     brush: null,
     cand: null,
     brushMode: false,
+    刷按住: false,
+    刷上一格: null,
+    刷起格: null,
+    刷脏: false,
+    刷点过: false,
     选品: null,
-    拖拽: null,
-    搬掉落: null,
     选中项: null,
     剪贴: null,
     source: null,
@@ -159,9 +162,6 @@ function slotNode(cell, opts) {
     var title = first ? displayName(first) + ' ×' + (cell.count || 1) : '';
     if (items.length > 1) {
         title = items.map(displayName).join(' / ');
-    }
-    if (first && opts.kind) {
-        attrs.push('draggable="true"');
     }
     return '<div ' + attrs.join(' ') + ' class="' + classes.join(' ') +
         '" title="' + esc(title) + '">' + inner + '</div>';

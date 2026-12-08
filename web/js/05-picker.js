@@ -81,13 +81,13 @@ function renderPicker() {
                 : '<span class="tagmark">?</span>');
         var 选中 = state.选品 === item.id ? ' on' : '';
         if (isTag) {
-            return '<div class="item' + 选中 + '" draggable="true" data-id="' +
+            return '<div class="item' + 选中 + '" data-id="' +
                 esc(item.id) + '">' + icon +
                 '<span class="nm">' + esc(item.label || item.id) + '</span>' +
                 (item.hint ? '<span class="taghint">' + esc(item.hint) + '</span>' : '') +
                 '<span class="id">' + esc(item.id) + '</span></div>';
         }
-        return '<div class="item' + 选中 + '" draggable="true" data-id="' +
+        return '<div class="item' + 选中 + '" data-id="' +
             esc(item.id) + '">' + icon +
             '<span class="nm">' + esc(item.name) + '</span>' +
             '<span class="id">' + esc(item.id) + '</span></div>';

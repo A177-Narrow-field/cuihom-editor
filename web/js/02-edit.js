@@ -78,7 +78,6 @@ function renderCenter() {
     }
     slot.className = classes.join(' ');
     slot.setAttribute('data-kind', 'center');
-    slot.draggable = !!(cell && cell.items.length);
     slot.innerHTML = inner;
     slot.title = cell && cell.items.length
         ? cell.items.map(displayName).join(' / ') + ' ×' + (cell.count || 1)
@@ -505,44 +504,8 @@ function 泛用格子html(项, 号) {
         芯 = slotNode({ items: [项.id], count: 项.数量 || 1 }, { selected: 选中 });
     }
     return '<div class="gb-cell' + (选中 ? ' sel' : '') + '" data-gslot="' + 号 + '"' +
-        (泛用可拖(项) ? ' draggable="true"' : '') + '>' + 芯 +
+        '>' + 芯 +
         '<span class="cap">' + esc(说明) + '</span></div>';
-}
-function 泛用最近格(x, y) {
-    if (!泛用.开) {
-        return -1;
-    }
-    var 们 = document.querySelectorAll('#genericBody [data-gslot]');
-    var 最近 = -1;
-    var 最短 = Infinity;
-    for (var i = 0; i < 们.length; i++) {
-        var 框 = 们[i].getBoundingClientRect();
-        if (!框.width || !框.height) {
-            continue;
-        }
-        var dx = x < 框.left ? 框.left - x : (x > 框.right ? x - 框.right : 0);
-        var dy = y < 框.top ? 框.top - y : (y > 框.bottom ? y - 框.bottom : 0);
-        var 距 = dx * dx + dy * dy;
-        if (距 < 最短) {
-            最短 = 距;
-            最近 = Number(们[i].getAttribute('data-gslot'));
-        }
-    }
-    return 最近;
-}
-function 泛用拖到哪(event) {
-    var 格 = event.target && event.target.closest ? event.target.closest('[data-gslot]') : null;
-    if (格) {
-        return Number(格.getAttribute('data-gslot'));
-    }
-    return 泛用最近格(event.clientX, event.clientY);
-}
-function 泛用亮格(号) {
-    var 们 = document.querySelectorAll('#genericBody .gb-cell');
-    for (var i = 0; i < 们.length; i++) {
-        们[i].classList.toggle('drop',
-            Number(们[i].getAttribute('data-gslot')) === 号);
-    }
 }
 function 画泛用() {
     if (!泛用.开 || !state.raw) {

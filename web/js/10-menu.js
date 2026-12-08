@@ -410,19 +410,18 @@ function 菜单开连放() {
     if (!目) {
         return;
     }
-    if (state.brushMode && state.brush === 目.id) {
-        state.brush = null;
-        state.brushMode = false;
-        $('banner').textContent = '连放关掉了';
+    // 跟中键一个口径：开着就关，不看点的是不是同一件
+    if (state.brushMode) {
+        关连放();
     } else {
         state.brush = 目.id;
         state.brushMode = true;
         state.选品 = null;
         $('banner').textContent = '连放：' + displayName(目.id) +
-            '，点格子/掉落就填它；再右键能关掉';
+            '，点格子/掉落就填它；再右键或中键能关掉';
+        renderPicker();
+        renderTools();
     }
-    renderPicker();
-    renderTools();
     关闭菜单();
 }
 function 菜单开候选() {
@@ -658,6 +657,7 @@ function 打开嗅探(物品, 模式, 点) {
 }
 function 关闭嗅探() {
     $('sniffPanel').hidden = true;
+    关闭嗅探菜单();
     反查.手动 = false;
 }
 function 嗅探行(row, 类型) {
@@ -725,4 +725,71 @@ function 打开嗅探结果(row) {
         $('tabLoot').click();
         openLootPreview(行);
     }
+}
+// 反查结果里右键一行：就地办事，不用先跳到库里再找。
+// 以后要加菜单项别改这里，注册嗅探菜单项({ label, 显示(行), 做(行) }) 就行。
+var 嗅探菜单 = { 行: null };
+var 嗅探菜单项 = [];
+function 注册嗅探菜单项(项) {
+    嗅探菜单项.push(项);
+}
+function 关闭嗅探菜单() {
+    $('sniffMenu').hidden = true;
+    嗅探菜单.行 = null;
+}
+function 开嗅探菜单(事件, 行元素) {
+    关闭菜单();
+    关闭预览菜单();
+    关闭嗅探菜单();
+    var 行 = {
+        kind: 行元素.getAttribute('data-kind'),
+        id: 行元素.getAttribute('data-id'),
+        src: 行元素.getAttribute('data-src'),
+        rel: 行元素.getAttribute('data-rel'),
+        root: 行元素.getAttribute('data-root')
+    };
+    嗅探菜单.行 = 行;
+    $('sniffMenuHead').textContent = 行.id;
+    $('sniffMenuHead').title = 行.id;
+    var 多余 = [];
+    嗅探菜单项.forEach(function (项, 号) {
+        if (!项.显示 || 项.显示(行)) {
+            多余.push({ 项: 项, 号: 号 });
+        }
+    });
+    $('sniffMenuExtra').innerHTML = 多余.map(function (一条) {
+        return '<div class="menu-row" data-sniffmenu="' + 一条.号 + '">' +
+            '<span class="menu-label">' + esc(一条.项.label) + '</span></div>';
+    }).join('');
+    $('sniffMenuSep').hidden = !多余.length;
+    $('sniffMenu').hidden = false;
+    摆菜单($('sniffMenu'), 事件.clientX, 事件.clientY);
+}
+function 嗅探载入编辑() {
+    var 行 = 嗅探菜单.行;
+    if (!行) {
+        return;
+    }
+    var 是战利品 = 行.kind === '战利品';
+    var url;
+    if (是战利品) {
+        url = '/api/recipe?kind=loot&src=' + encodeURIComponent(行.src) +
+            '&rel=' + encodeURIComponent(行.rel) + '&root=' + encodeURIComponent(行.root);
+    } else {
+        url = '/api/recipe?src=' + encodeURIComponent(行.src) + '&id=' + encodeURIComponent(行.id) +
+            (行.rel ? '&rel=' + encodeURIComponent(行.rel) : '') +
+            (行.root ? '&root=' + encodeURIComponent(行.root) : '');
+    }
+    getJson(url).then(function (detail) {
+        if (是战利品) {
+            $('tabLoot').click();
+            装入战利品(LootCore.解析(detail.json || {}), detail, 行);
+        } else {
+            loadIntoEditor(detail.json, detail.id || 行.id, detail.rel || 行.rel,
+                detail.src || 行.src, detail.root || 行.root);
+        }
+        $('banner').textContent = '载入编辑：' + 行.id;
+    }).catch(function (错误) {
+        $('banner').textContent = '载不进来：' + 错误.message;
+    });
 }
