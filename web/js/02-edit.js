@@ -1,4 +1,6 @@
 'use strict';
+// 本文件按「// ==== 区块：名字 ====」分段：先 grep "区块：" 再只读那一段。
+// ==== 区块：编辑页渲染（模式 / 格子 / 产物） ====
 function renderModeSelect() {
     var select = $('mode');
     var 原版 = [];
@@ -100,6 +102,7 @@ function renderOutputs() {
     }
     $('outputs').innerHTML = html;
 }
+// ==== 区块：扁平槽（烹饪 / 锻造 / 切石 / 修理台） ====
 function renderFlat() {
     var mode = state.data.mode;
     var layout = core.layoutOf(mode);
@@ -253,6 +256,7 @@ function renderWarnings(list) {
         return '<li>' + esc(text) + '</li>';
     }).join('') + '</ul>';
 }
+// ==== 区块：候选小窗 ====
 function 候选目标() {
     if (isLootMode() || !state.cand) {
         return null;
@@ -443,6 +447,7 @@ function 同步json框() {
     框.value = $('jsonOut').textContent;
 }
 var 泛用 = { 开: false, 模型: null, 选中: -1, 子选: -1 };
+// ==== 区块：泛用可视化（界面侧） ====
 function 泛用重置() {
     泛用.开 = false;
     泛用.模型 = null;
@@ -918,6 +923,7 @@ function 开泛用菜单(event, 号) {
 function 关泛用菜单() {
     $('gMenu').hidden = true;
 }
+// ==== 区块：生成 json + 警告 ====
 function updateJson() {
     if (state.raw) {
         return 原样json();

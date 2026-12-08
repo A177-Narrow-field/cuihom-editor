@@ -1,3 +1,5 @@
+/* 本文件一个区块一类样式，找哪个界面就搜那个区域的 id/class（如 #itemList / #recipeList /
+   .loot-pool / .modal / .scan-mask）。样式改动通常追加在文件末尾，不用通读。 */
 :root {
     --bg: #14161a;
     --panel: #1c1f26;

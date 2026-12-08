@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
+# 本文件按「# ==== 区块：名字 ====」分段：先 grep "区块：" 拿到目录，再只读那一段。
+# 别通读整份（1900 多行，读一遍两万多 token）。
 """工匠编辑器：本地服务，只用 Python 标准库。
 
 两种跑法：
@@ -107,6 +109,7 @@ def split_id(text, default_ns="minecraft"):
         ns, path = text.split(":", 1)
         return ns, path
     return default_ns, text
+# ==== 区块：物品与图标（Assets：模型链 / 贴图 / 中文名） ====
 class Assets:
     """物品表与贴图的解析层：来源交给 来源.资源来源，这里只管模型链和图标。
 
@@ -307,6 +310,7 @@ def _去重(行们):
         见过.add(键)
         出.append(row)
     return 出
+# ==== 区块：Editor：全部业务状态都在这个对象里 ====
 class Editor:
     """一份配置 + 若干工作区 + 一层资源来源：全部状态都在这里。"""
     def __init__(self, config):
@@ -333,6 +337,7 @@ class Editor:
     def 工作区(self):
         """第一份工作区：资源来源与老接口都看它。"""
         return self.工作区们[0] if self.工作区们 else None
+# ==== 区块：工作区管理（打开 / 加 / 清 / 移除 / 刷新） ====
     def 打开工作区们(self, paths):
         """整批换掉工作区；目录被删/挪走的直接跳过，不让启动报错。"""
         with self.锁:
@@ -412,6 +417,7 @@ class Editor:
                 self._重建来源()
             self.数据换过()
             return self.状态()
+# ==== 区块：原版来源（客户端 jar / 游戏目录 / 版本表 / 打开版本） ====
     def 设置客户端jar(self, path):
         """指定客户端 jar（空串 = 退回自动挑选）；换完要把原版缓存一起丢掉。"""
         with self.锁:
@@ -563,6 +569,7 @@ class Editor:
                 break
             base = parent
         return "", []
+# ==== 区块：识别玩家选的目录（游戏目录 / 整合包 / 项目 / 数据包） ====
     def 识别目录(self, path):
         """玩家随便选一层目录：自己判断是游戏目录、版本文件夹、模组项目还是数据包。"""
         with self.锁:
@@ -639,6 +646,7 @@ class Editor:
         self._嗅探代 += 1
         if old is not None:
             old.close()
+# ==== 区块：状态快照 / 警告（/api/state 的字段就在这儿） ====
     def 状态(self):
         with self.锁:
             spaces = []
@@ -700,6 +708,7 @@ class Editor:
         if self.来源 is not None:
             out.extend(self.来源.警告())
         return out
+# ==== 区块：原版配方 + 配方表（列表用的摘要） ====
     def 原版配方(self, 种类="recipe"):
         """客户端 jar 里 data/minecraft 的配方或战利品表：只读参考，能载入编辑器再另存。"""
         with self.锁:
@@ -812,6 +821,7 @@ class Editor:
             if entry["id"] == rid and (not root or entry["root"] == root):
                 return entry
         return None
+# ==== 区块：读一条配方 / 战利品表 ====
     def 配方(self, rel, root="", src="project", 种类="recipe"):
         with self.锁:
             if src == "vanilla":
@@ -840,6 +850,7 @@ class Editor:
             detail["root"] = space.root
             detail["readonly"] = bool(space.是jar)
             return detail
+# ==== 区块：反查索引（建 / 取 / 预热 / 作废） ====
     def _建嗅探索引(self, 种类):
         """真去读一遍建索引。不长时间拿锁：后台重建时不能把界面卡住。
 
@@ -983,6 +994,7 @@ class Editor:
                 with self.锁:
                     self._嗅探建造中.discard(名)
         threading.Thread(target=跑, daemon=True).start()
+# ==== 区块：反查查询（/api/sniff） ====
     def 嗅探(self, 物品, 模式="result"):
         """这个物品在哪当结果 / 当材料、哪张战利品表会掉它、哪个修理台配方修它 / 拿它修。"""
         物品 = (物品 or "").strip()
@@ -1004,6 +1016,7 @@ class Editor:
         else:
             return {"配方": list(配方索引.get(模式, {}).get(物品, [])), "战利品": []}
         return {"配方": _去重(行们), "战利品": []}
+# ==== 区块：保存 / 删除 / 另存为 ====
     def 保存(self, payload, overwrite=False, auto_suffix=False):
         with self.锁:
             root = str(payload.get("root") or "")
@@ -1210,6 +1223,7 @@ class Editor:
             配置.save(self.配置)
         except OSError:
             pass
+# ==== 区块：物品表与标签（/api/items） ====
     def items(self, refresh=False):
         with self.锁:
             if self._items is None or refresh:
@@ -1316,6 +1330,7 @@ class Editor:
             if label:
                 return label + " 等"
         return ""
+# ==== 区块：退出清理 ====
     def 关闭(self):
         with self.锁:
             结束选文件夹()
@@ -1406,6 +1421,7 @@ def _界面时间():
     except (OSError, ValueError):
         return ""
     return time.strftime("%m-%d %H:%M", time.localtime(最新))
+# ==== 区块：选文件子进程（原生对话框在子进程里跑） ====
 def _在子进程里选文件夹(标题, 初始目录, 模式="folder", 默认名=""):
     """在子进程里弹原生对话框，父进程只读结果。
 
@@ -1459,6 +1475,7 @@ class 服务(ThreadingHTTPServer):
     """
     daemon_threads = True
     allow_reuse_address = os.name != "nt"
+# ==== 区块：HTTP 服务：路由 / 静态文件 / 响应工具 ====
 class Handler(BaseHTTPRequestHandler):
     server_version = "CuihomRecipeEditor"
     protocol_version = "HTTP/1.1"
@@ -1521,6 +1538,7 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         data = json.loads(raw.decode("utf-8"))
         return data if isinstance(data, dict) else {}
+# ==== 区块：GET 路由 ====
     def do_GET(self):
         parsed = urlparse(self.path)
         route = parsed.path
@@ -1615,6 +1633,7 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:  # 兜底：别让一个意外把服务打死
             traceback.print_exc()
             return self.send_json({"error": "服务端出错，看控制台"}, 500)
+# ==== 区块：POST 路由 ====
     def do_POST(self):
         parsed = urlparse(self.path)
         route = parsed.path
@@ -1793,6 +1812,7 @@ class Handler(BaseHTTPRequestHandler):
         配置.save(EDITOR.配置)
         return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
                                "message": "已经把 %s 当工作区挂上（只读）" % os.path.basename(chosen)})
+# ==== 区块：POST 的实现：挑 jar / 文件夹 / 版本 / 设置 ====
     def _选客户端jar(self, body):
         current = (EDITOR.配置.get("client_jar") or EDITOR.配置.get("game_dir") or "")
         初始 = current if os.path.isdir(current) else os.path.dirname(current)
@@ -1908,6 +1928,7 @@ class Handler(BaseHTTPRequestHandler):
                 message = "选的是项目根目录，已经自动用里面的 %s 当工作区。" % space.root
         return self.send_json({"ok": True, "path": chosen, "state": EDITOR.状态(),
                                "message": message, "kind": kind})
+# ==== 区块：启动（构建编辑器 / 起服务 / 命令行） ====
 def 构建编辑器(workspace="", game_dir=""):
     """按配置建一份编辑器状态；启动器和命令行都走这里，避免两套逻辑。"""
     global EDITOR

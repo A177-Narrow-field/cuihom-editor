@@ -1,4 +1,5 @@
 'use strict';
+// 本文件按「// ==== 区块：名字 ====」分段：先 grep "区块：" 再只读那一段。
 var LOOT_TYPES = {
     'loot:archaeology': { label: '战利品 · 考古',
         type: 'minecraft:archaeology', folder: 'archaeology' },
@@ -13,6 +14,7 @@ var LOOT_TYPES = {
         folder: 'gameplay' },
     'loot:generic': { label: '战利品 · 通用', type: 'minecraft:generic', folder: '' }
 };
+// ==== 区块：类型判断 + 载入库 ====
 function isLootMode(mode) {
     if (mode) {
         return String(mode).indexOf('loot:') === 0;
@@ -106,6 +108,7 @@ function 行物品(行) {
     }
     return 行.result_item || 行.icon_item || '';
 }
+// ==== 区块：战利品库：一行怎么画 ====
 function 行html(row) {
     var 图标物 = 行物品(row);
     var icon = 图标物 && iconUrl(lookup(图标物))
@@ -161,6 +164,7 @@ function 库收着(店, 键) {
     }
     return true;
 }
+// ==== 区块：战利品库：列表 / 筛选 / 分组 ====
 function renderLootList() {
     renderLootChips();
     var text = loot.query.trim().toLowerCase();
@@ -245,6 +249,7 @@ function lootFolderOfMode(mode) {
     var def = LOOT_TYPES[mode];
     return def ? def.folder : '';
 }
+// ==== 区块：读一张表 + 打开预览 ====
 function openLootPreview(row) {
     预览开编('loot', false);
     var url = '/api/recipe?kind=loot&src=' + encodeURIComponent(row.src) +
@@ -504,6 +509,7 @@ function 随机机率(raw) {
 function 概率字(pct) {
     return (pct === Math.round(pct) ? String(pct) : pct.toFixed(1)) + '%';
 }
+// ==== 区块：预览：池 / 掉落行 / 概率 ====
 function 掉落行(entry, total, depth, 父类) {
     var raw = entry.raw || {};
     var kind = entry.kind || 'minecraft:item';
@@ -634,6 +640,7 @@ function lootPreviewHtml(model, label) {
     });
     return html;
 }
+// ==== 区块：载入编辑器 ====
 function 装入战利品(model, detail, row) {
     var info = 拆战利品路径(detail.rel || row.rel || '');
     if (状态json.在编) {
@@ -728,6 +735,7 @@ function 准备战利品模型(mode) {
     }
     return lootEdit.model;
 }
+// ==== 区块：编辑器渲染 ====
 function renderLootEdit() {
     var model = lootEdit.model;
     var pools = $('lootPools');
@@ -820,6 +828,7 @@ var 可加附加 = {
             formula: 'minecraft:uniform_bonus_count', parameters: { bonusMultiplier: 1 } };
     }
 };
+// ==== 区块：条件 / 附加 / nbt ====
 function 附加下拉(rowIndex, 子号) {
     var 子属性 = 子号 === undefined || 子号 === null ? '' : ' data-child="' + 子号 + '"';
     var 选项 = Object.keys(可加附加).map(function (id) {
@@ -1126,6 +1135,7 @@ function 条目名字(entry) {
     }
     return displayName(entry.kind === 'minecraft:tag' ? '#' + 名 : 名);
 }
+// ==== 区块：编辑器里的条目行 ====
 function 战利品行(entry, poolIndex, rowIndex, 总权重) {
     var isItem = entry.kind === 'minecraft:item' || entry.kind === 'minecraft:tag';
     var isTable = entry.kind === 'minecraft:loot_table';
@@ -1218,6 +1228,7 @@ function 战利品位置() {
     var name = ($('name').value || 'loot_table').trim() || 'loot_table';
     return 'data/' + lootEdit.ns + '/loot_tables/' + (folder ? folder + '/' : '') + name + '.json';
 }
+// ==== 区块：存盘（json / payload） ====
 function 战利品json() {
     if (!lootEdit.model) {
         return {};

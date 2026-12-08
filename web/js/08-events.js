@@ -1,5 +1,8 @@
 'use strict';
+// 本文件按「// ==== 区块：名字 ====」分段：先 grep "区块：" 拿到目录，再只读那一段。
+// 1700 多行的 bindEvents，别通读。
 function bindEvents() {
+    // ==== 区块：编辑页基础（模式 / 名称 / 配方纸 / 中心格 / 数量） ====
     $('mode').addEventListener('change', function () {
         changeMode(this.value);
     });
@@ -47,6 +50,7 @@ function bindEvents() {
         state.data.center.count = Math.max(1, Math.min(64, parseInt(this.value, 10) || 1));
         updateJson();
     });
+    // ==== 区块：编辑区点选 + 滚轮 ====
     $('viewEdit').addEventListener('click', function (event) {
         var 命中 = 点击命中(event.target);
         if (!命中) {
@@ -127,6 +131,7 @@ function bindEvents() {
         进度.显json = this.checked;
         renderAdv(core.build(state.data).json);
     });
+    // ==== 区块：候选小窗 ====
     $('candList').addEventListener('pointerdown', function (event) {
         var 叉 = event.target.closest('[data-del]');
         if (!叉) {
@@ -253,6 +258,7 @@ function bindEvents() {
         list.hidden = !list.hidden;
         this.textContent = list.hidden ? '▸ 怎么用？' : '▾ 怎么用？';
     });
+    // ==== 区块：右键菜单 / 库菜单 / 反查窗口 ====
     document.addEventListener('contextmenu', function (event) {
         event.preventDefault();
         var 泛用格 = event.target.closest('#genericBody [data-gslot]');
@@ -408,6 +414,7 @@ function bindEvents() {
         }
         event.preventDefault();
     });
+    // ==== 区块：物品库（搜索 / 筛选 / 点选 / 拖出） ====
     $('search').addEventListener('input', function () {
         state.filter.text = this.value;
         renderPicker();
@@ -485,6 +492,7 @@ function bindEvents() {
             $('banner').textContent = '连放：开着呢，点一件物品当刷子（中键点物品也行）';
         }
     });
+    // ==== 区块：页签 + 工作区（加文件 / 移除 / 重新扫描） ====
     $('tabEdit').addEventListener('click', goEditTab);
     $('tabBrowse').addEventListener('click', function () {
         关候选();
@@ -601,6 +609,7 @@ function bindEvents() {
             $('banner').textContent = '读不了：' + 错误.message;
         });
     }
+    // ==== 区块：版本选择 ====
     $('verList').addEventListener('click', function (event) {
         var 钮 = event.target.closest('button[data-version]');
         if (钮) {
@@ -637,6 +646,7 @@ function bindEvents() {
         拖入路径(路);
     }
     window.__落下文件 = 处理落下;
+    // ==== 区块：拖文件进窗口（jar / 文件夹 / 安装包） ====
     window.addEventListener('dragover', function (event) {
         var 类型 = event.dataTransfer && event.dataTransfer.types;
         if (类型 && Array.prototype.indexOf.call(类型, 'Files') >= 0) {
@@ -669,6 +679,7 @@ function bindEvents() {
         }
         处理落下(路们);
     });
+    // ==== 区块：烹饪 / 修理台参数 ====
     $('cookXp').addEventListener('input', function () {
         state.data.cooking.experience = Number(this.value) || 0;
         updateJson();
@@ -728,6 +739,7 @@ function bindEvents() {
                 });
             });
     });
+    // ==== 区块：配方库（搜索 / 筛选 / 点一条） ====
     $('rsearch').addEventListener('input', function () {
         state.browse.query = this.value;
         renderRecipeList();
@@ -755,6 +767,7 @@ function bindEvents() {
             openRecipe(row.getAttribute('data-src'), row.getAttribute('data-id'));
         }
     });
+    // ==== 区块：右边 json 栏（编写 / 确认 / 另存 / 复制） ====
     $('jsonEdit').addEventListener('click', function () {
         切json编辑(true);
     });
@@ -767,6 +780,7 @@ function bindEvents() {
         copyText(状态json.在编 ? $('jsonEditBox').value : $('jsonOut').textContent);
         $('banner').textContent = 'json 已复制';
     });
+    // ==== 区块：泛用可视化（模组配方：开关 / 右键 / 拖放 / 点击） ====
     $('genericStart').addEventListener('click', function () {
         if (!state.raw) {
             return;
@@ -997,6 +1011,7 @@ function bindEvents() {
         copyText(cmd);
         $('banner').textContent = '已复制 ' + cmd;
     });
+    // ==== 区块：战利品库 + 预览工具条 ====
     $('lsearch').addEventListener('input', function () {
         loot.query = this.value;
         renderLootList();
@@ -1061,6 +1076,7 @@ function bindEvents() {
         $('banner').textContent = '选中：' + displayName(件们[0]) +
             '（Ctrl+C 复制，右键更多）';
     }
+    // ==== 区块：预览点选 ====
     $('recipePreview').addEventListener('click', 预览点选);
     $('lootPreview').addEventListener('click', 预览点选);
     $('copyLoot').addEventListener('click', function () {
@@ -1102,6 +1118,7 @@ function bindEvents() {
     $('lootFolder').addEventListener('input', function () {
         $('lootWhere').textContent = '存到 ' + 战利品位置();
     });
+    // ==== 区块：战利品编辑器（池 / 条目 / 拖放 / 输入） ====
     $('lootPools').addEventListener('click', function (event) {
         if (!isLootMode() || !lootEdit.model) {
             return;
@@ -1462,6 +1479,7 @@ function bindEvents() {
         }
         updateJson();
     });
+    // ==== 区块：其它（JSON 开关等收尾） ====
     $('jsonShow').addEventListener('click', function () {
         var 开着 = !$('jsonCol').classList.contains('collapsed');
         if (!开着) {
