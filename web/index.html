@@ -110,6 +110,7 @@
                         <span class="oe-name" id="outputExtraName"></span>
                         <label class="dim">数量 <input type="number" id="outCount" min="1" max="64" value="1"></label>
                         <label class="dim">nbt <input id="outNbt" size="28" placeholder="可留空" value=""></label>
+                        <span id="outFormula" hidden></span>
                     </div>
                 </div>
             </div>
@@ -246,6 +247,48 @@
                     <span id="brushHint" class="hint"></span>
                 </div>
             </div>
+            <!-- ==== 区块：快捷栏（调色盘，就在「模式」下面、物品列表上面） ==== -->
+            <div class="quick-bar" id="quickBar">
+                <button id="qbFold" class="qb-fold" title="展开快捷栏" aria-expanded="true">▾</button>
+                <span class="qb-title">快捷栏</span>
+                <div class="qb-slots" id="qbSlots"></div>
+                <button id="qbRowAdd" class="qb-rows" title="加一行">＋行</button>
+            </div>
+            <!-- 右键快捷栏某格弹出的小菜单 -->
+            <div id="qbMenu" class="item-menu" hidden>
+                <div class="menu-head" id="qbMenuHead">快捷栏</div>
+                <div class="menu-row" data-qbdo="clear" title="只清掉这一格">
+                    <span class="menu-label">清掉这一格</span><span class="menu-kbd">单格</span>
+                </div>
+                <div class="menu-row" data-qbdo="rowdel" title="删掉这一格所在的整行，后面的行往上补">
+                    <span class="menu-label">删这一行</span><span class="menu-kbd">整行</span>
+                </div>
+                <div class="menu-row" data-qbdo="copy" title="把这一格的物品复制下来，去编辑页 Ctrl+V 贴进格子">
+                    <span class="menu-label">复制这一格</span><span class="menu-kbd">Ctrl+C</span>
+                </div>
+                <div class="menu-row" data-qbdo="paste" title="把刚复制的物品放进这一格">
+                    <span class="menu-label">粘贴进来</span><span class="menu-kbd">Ctrl+V</span>
+                </div>
+                <div class="menu-row" data-qbdo="brush" title="把这一格的物品拿去连放（也能点格子当刷子用）">
+                    <span class="menu-label">拿来连放</span><span class="menu-kbd">刷子</span>
+                </div>
+                <div class="menu-head">查它被谁用</div>
+                <div class="menu-row" data-qbsniff="result" title="哪些配方把它当产物">
+                    <span class="menu-label">当结果</span><span class="menu-kbd">它做产物</span>
+                </div>
+                <div class="menu-row" data-qbsniff="ingredient" title="哪些配方拿它当材料">
+                    <span class="menu-label">当材料</span><span class="menu-kbd">它做材料</span>
+                </div>
+                <div class="menu-row" data-qbsniff="loot" title="哪几张战利品表会掉它">
+                    <span class="menu-label">战利品</span><span class="menu-kbd">会掉它</span>
+                </div>
+                <div class="menu-row" data-qbsniff="repair_result" title="哪些修理台配方把这一件当要修的东西">
+                    <span class="menu-label">修理结果</span><span class="menu-kbd">修的是它</span>
+                </div>
+                <div class="menu-row" data-qbsniff="repair_material" title="哪些修理台配方拿它当修别的东西的材料">
+                    <span class="menu-label">修理材料</span><span class="menu-kbd">拿它修</span>
+                </div>
+            </div>
             <div id="itemList" class="item-list"></div>
         </div>
     </div>
@@ -359,6 +402,7 @@
 <script src="/js/09-loot.js"></script>
 <script src="/js/10-menu.js"></script>
 <script src="/js/11-boot.js"></script>
+<script src="/js/12-quickbar.js"></script>
 <!-- ==== 区块：右键菜单（物品 / 库 / 泛用） ==== -->
 <div id="itemMenu" class="item-menu" hidden>
     <div class="menu-head" id="menuHead"></div>
@@ -453,6 +497,18 @@
     </div>
     <div class="menu-sep" id="sniffMenuSep" hidden></div>
     <div id="sniffMenuExtra"></div>
+</div>
+<div id="nbtMenu" class="item-menu nbt-menu" hidden>
+    <div class="menu-head" id="nbtMenuHead">nbt</div>
+    <div class="menu-row" data-nbtdo="clear" title="把这个框里的 nbt 一次清干净（set_nbt / forge:nbt 一起没）">
+        <span class="menu-label">清空 nbt</span><span class="menu-kbd">一键清</span>
+    </div>
+    <div class="menu-row" data-nbtdo="ench" title="选附魔和等级，自动写对键名：附魔书用 StoredEnchantments，其它物品用 Enchantments">
+        <span class="menu-label">附魔…</span><span class="menu-kbd">可视</span>
+    </div>
+    <div class="menu-row" data-nbtdo="map" title="换成地图：空地图 / 已填地图 / 宝藏图，库里带 map 的物品也在里面">
+        <span class="menu-label">地图…</span><span class="menu-kbd">可视</span>
+    </div>
 </div>
 <div id="gMenu" class="item-menu" hidden>
     <div class="menu-head" id="gMenuHead"></div>

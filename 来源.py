@@ -743,30 +743,57 @@ class 资源来源:
         found |= self.原版jar.列条目("data/%s/%s" % (ns, prefix))
         found |= self.模组.列条目("data/%s/%s" % (ns, prefix))
         return found
+    def _工作区字节(self, ns, rel):
+        """工作区里的文件原始字节；没有返回 None。"""
+        path = self._工作区文件(ns, rel)
+        if not path or not os.path.isfile(path):
+            return None
+        try:
+            with open(path, "rb") as handle:
+                return handle.read()
+        except OSError:
+            return None
+    @staticmethod
+    def _解析语言(raw, name):
+        """一份 lang 文件 → dict；读不懂就给空表（不抛）。"""
+        if not isinstance(raw, (bytes, bytearray)):
+            return {}
+        text = raw.decode("utf-8-sig", "replace")
+        if name.endswith(".json"):
+            try:
+                data = json.loads(text)
+            except ValueError:
+                return {}
+            return data if isinstance(data, dict) else {}
+        table = {}
+        for line in text.splitlines():
+            if line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            if key.strip():
+                table[key.strip()] = value.strip()
+        return table
     def lang(self, ns):
-        """该命名空间的中文名表；中文没有才退回英文，读不到返回空表。"""
+        """该命名空间的中文名表；中文没有才退回英文，读不到返回空表。
+
+        四路（原版索引 / 客户端 jar / 模组 jar / 工作区）里的同一份 lang 要**合起来**：
+        工作区经常只覆盖一两个键（比如萃纮只改 block.minecraft.spawn.not_valid），
+        以前"第一个读到的那份就是整张表"，原版 8000 多条名字被那一两键顶掉，
+        物品表就整张空了。现在按优先级叠上去，后读到的覆盖先读到的。
+        """
         if ns in self.语言表:
             return self.语言表[ns]
         table = {}
         for name in ("zh_cn.json", "zh_cn.lang", "en_us.json", "en_us.lang"):
-            raw = self.read(ns, "lang/" + name)
-            if not raw:
-                continue
-            text = raw.decode("utf-8-sig", "replace")
-            if name.endswith(".json"):
-                try:
-                    table = json.loads(text)
-                except ValueError:
-                    table = {}
-            else:
-                table = {}
-                for line in text.splitlines():
-                    if line.startswith("#") or "=" not in line:
-                        continue
-                    key, _, value = line.partition("=")
-                    if key.strip():
-                        table[key.strip()] = value.strip()
-            if table:
+            merged = {}
+            if self.原版索引.可用:
+                merged.update(self._解析语言(
+                    self.原版索引.read("%s/lang/%s" % (ns, name)), name))
+            merged.update(self._解析语言(self.原版jar.read(ns, "lang/" + name), name))
+            merged.update(self._解析语言(self.模组.read(ns, "lang/" + name), name))
+            merged.update(self._解析语言(self._工作区字节(ns, "lang/" + name), name))
+            if merged:
+                table = merged
                 break
         self.语言表[ns] = table
         return table

@@ -549,6 +549,86 @@ input[type="number"] { width: 64px; }
     font-size: 11px;
     padding: 2px 6px;
 }
+.formula-pick {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    font-size: 11px;
+    padding: 2px 6px;
+}
+.formula-pick .nm {
+    max-width: 150px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.formula-pick .caret { color: var(--dim); }
+.nbt-line { display: flex; align-items: center; gap: 6px; width: 100%; }
+.nbt-line .loot-nbt-bar { flex: 1; }
+#enchPop input { width: 52px; font-size: 11px; padding: 1px 4px; }
+/* 长按删除：按住的时候按钮底下涨一条红条，涨满就删 */
+.loot-pool [data-action="del-pool"],
+.loot-row [data-action="del-entry"],
+.loot-kid-line [data-action="del-child"] {
+    position: relative;
+    overflow: hidden;
+}
+[data-action].holding::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: rgba(220, 90, 90, .45);
+    animation: holding-fill .7s linear forwards;
+    pointer-events: none;
+}
+@keyframes holding-fill {
+    from { width: 0; }
+    to { width: 100%; }
+}
+.formula-pop {
+    position: fixed;
+    z-index: 70;
+    width: 300px;
+    max-height: 60vh;
+    overflow: auto;
+    background: #1a2030;
+    border: 1px solid #4a5568;
+    border-radius: 8px;
+    padding: 4px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .5);
+}
+.formula-pop-head {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+    font-size: 11px;
+    color: var(--dim);
+    padding: 4px 6px 6px;
+}
+.formula-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    text-align: left;
+    font-size: 12px;
+    padding: 4px 6px;
+    border-radius: 5px;
+}
+.formula-row img { width: 16px; height: 16px; image-rendering: pixelated; }
+.formula-row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.formula-row.on { border-color: var(--accent); color: #fff; }
+.formula-row .rgate {
+    font-size: 10px;
+    color: var(--warn);
+    border: 1px solid #6b5224;
+    border-radius: 4px;
+    padding: 0 3px;
+}
 .loot-cond {
     display: inline-flex;
     align-items: center;
@@ -1072,6 +1152,167 @@ pre.json { min-height: 120px; flex: 1; }
     color: #9fc6ff;
     border: 1px solid #3d4d6d;
 }
+/* 借不到贴图的标签：整块底 + 大号 #，别留个空位让人以为没画出来 */
+.tagicon-plain {
+    border-radius: 5px;
+    background: #232c42;
+    border: 1px dashed #3d4d6d;
+}
+.tagicon-plain em {
+    position: static;
+    right: auto;
+    bottom: auto;
+    font-size: 13px;
+    background: none;
+    border: 0;
+    color: var(--tag);
+}
+/* ==== 快捷栏（调色盘）：夹在「模式」行和物品列表中间 ==== */
+.quick-bar {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 3px 0 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid #232a38;
+}
+.quick-bar .qb-fold {
+    flex: none;
+    width: 24px;
+    height: 26px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1;
+    color: #9fb6dd;
+    background: #1b2130;
+    border: 1px solid #2a3242;
+    border-radius: 5px;
+    cursor: pointer;
+}
+.quick-bar .qb-fold:hover { color: #fff; border-color: #46587c; }
+.quick-bar .qb-rows {
+    flex: none;
+    height: 24px;
+    padding: 0 7px;
+    font-size: 11px;
+    color: #9fb6dd;
+    background: #1b2130;
+    border: 1px solid #2a3242;
+    border-radius: 5px;
+    cursor: pointer;
+}
+.quick-bar .qb-rows:hover { color: #fff; border-color: #46587c; }
+.quick-bar .qb-rows:disabled { opacity: .35; cursor: default; }
+.quick-bar .qb-rows:disabled:hover { color: #9fb6dd; border-color: #2a3242; }
+.quick-bar .qb-title { flex: none; padding-top: 5px; }
+.quick-bar .qb-title {
+    font-size: 11px;
+    color: var(--dim);
+    letter-spacing: .5px;
+}
+.quick-bar .qb-hint {
+    flex: none;
+    padding-top: 7px;
+    font-size: 11px;
+    color: var(--dim);
+}
+.qb-slots { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0; }
+.qb-row { display: flex; align-items: center; gap: 4px; }
+.qb-grip {
+    width: 14px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: #4a5a78;
+    cursor: grab;
+    user-select: none;
+    flex: 0 0 14px;
+}
+.qb-grip:hover { color: #7f9ac9; }
+.qb-grip:active { cursor: grabbing; }
+/* 拖整行：源行淡下去，指到的那一行亮虚线框，影子跟着鼠标 */
+.qb-row.qb-drag-src { opacity: .35; }
+.qb-row.qb-drop-row {
+    outline: 2px dashed #7aa2e8;
+    outline-offset: 2px;
+    border-radius: 6px;
+    background: rgba(90, 130, 210, .14);
+}
+.drag-ghost.row-ghost {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+    padding: 3px 6px;
+    background: rgba(20, 28, 44, .92);
+    border: 1px dashed #7aa2e8;
+    border-radius: 6px;
+    pointer-events: none;
+}
+.row-ghost-cap { font-size: 11px; color: #9fc0f0; white-space: nowrap; }
+.row-ghost-cells { display: flex; gap: 2px; opacity: .85; }
+.row-ghost-cells img { width: 16px; height: 16px; }
+.qb-rowdel {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    margin-left: 4px;
+    font-size: 13px;
+    line-height: 1;
+    color: #c06a63;
+    background: #1b2130;
+    border: 1px solid #3a2c2c;
+    border-radius: 5px;
+    cursor: pointer;
+    overflow: hidden;
+    position: relative;
+}
+.qb-rowdel:hover { color: #ff8a80; border-color: #6b3a35; }
+.qb-rowdel.holding::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    background: rgba(220, 90, 90, .45);
+    animation: holding-fill .5s linear forwards;
+    pointer-events: none;
+}
+.qb-slot {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #1b2130;
+    border: 1px solid #2a3242;
+    border-radius: 5px;
+    cursor: pointer;
+}
+.qb-slot:hover { border-color: #46587c; background: #222a3c; }
+.qb-slot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.qb-slot img { width: 20px; height: 20px; image-rendering: pixelated; }
+.qb-slot .tagicon { width: 24px; height: 24px; }
+/* 30px 的格子里塞 20px 的图，平时确实看不清：指上去 / 选中时把图放大（快、平滑），
+   并且抬一层，免得被旁边格子压住。transform 不吃布局，格子不会跳。 */
+.qb-slot { position: relative; }
+.qb-slot img,
+.qb-slot .tagicon {
+    transition: transform 90ms ease-out;
+    transform-origin: center;
+    will-change: transform;
+}
+.qb-slot:hover,
+.qb-slot.on { z-index: 3; }
+.qb-slot:hover img,
+.qb-slot:hover .tagicon,
+.qb-slot.on img,
+.qb-slot.on .tagicon { transform: scale(1.8); }
+.qb-slot .qb-empty { color: #33405a; font-size: 14px; }
+.qb-slot.drop-hot { border-color: var(--accent); background: #263349; }
 .loot-item .tagicon { width: 20px; height: 20px; }
 .loot-item .tagicon img { width: 18px; height: 18px; }
 .loot-kid-line .loot-item .tagicon { width: 18px; height: 18px; }
@@ -2001,3 +2242,80 @@ img { -webkit-user-drag: none; }
     border-radius: 5px;
     pointer-events: none;
 }
+
+/* ==== 菜单里的小标题：必须跟可点的行一眼分开 ====
+   以前 .menu-head 跟 .menu-label 一样白、一样大，用户会把「修理台（第 15 格）」「查它被谁用」
+   当成按钮去点。这里统一成「标签脸」：小一号、灰、左边一道竖条、带底色、不吃鼠标。 */
+.item-menu .menu-head,
+.formula-pop-head,
+.sniff-sec,
+.add-menu .add-hint {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 8px 4px;
+    margin: 2px 0 5px;
+    border-left: 2px solid #5b7cae;
+    border-bottom: 1px solid var(--line);
+    background: rgba(120, 150, 200, .085);
+    color: #93a7c6;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .04em;
+    line-height: 1.5;
+    cursor: default;
+    user-select: none;
+    pointer-events: none;
+}
+.item-menu .menu-head:empty { display: none; }
+/* 第一块标题不要顶上多出一条缝 */
+.item-menu .menu-head:first-child,
+.formula-pop-head:first-child { margin-top: 0; }
+/* 行里的快捷键提示再淡一点，别跟标题抢 */
+.item-menu .menu-row .menu-kbd { color: #6f7d95; }
+/* ==== 附魔弹层：一格一条，各自填等级；底部固定「写入」 ==== */
+.ench-rows {
+    max-height: 320px;
+    overflow: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px 2px 4px;
+}
+.ench-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    cursor: pointer;
+}
+.ench-row:hover { background: #2c3343; }
+.ench-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ench-row .ench-check { flex: none; margin: 0; cursor: pointer; }
+.ench-row .ench-lvl {
+    flex: none;
+    width: 46px;
+    padding: 1px 3px;
+    text-align: center;
+}
+.ench-row .ench-lvl:disabled { opacity: .35; }
+.ench-row:has(.ench-check:checked) { background: #26324a; }
+.ench-foot {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 2px;
+    padding: 5px 4px 1px;
+    border-top: 1px solid var(--line);
+    background: var(--panel-2);
+}
+.ench-foot #enchCount { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 标题里万一将来又塞了控件，别被 pointer-events:none 废掉 */
+.formula-pop-head input,
+.formula-pop-head button,
+.formula-pop-head label { pointer-events: auto; }
+/* 地图弹层里点不了的项（配方里做不出真宝藏图） */
+.formula-row.disabled { opacity: .45; cursor: not-allowed; }

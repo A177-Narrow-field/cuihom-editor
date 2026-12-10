@@ -64,7 +64,9 @@ function 标签图标(id) {
         return '<span class="tagicon" title="标签 ' + esc(id) + '"><img src="' +
             esc(url) + '" alt=""><em>#</em></span>';
     }
-    return '<span class="tagmark">#</span>';
+    // 标签里全是标签、或者借用的那件没有贴图：给个带底色的 # 徽章，比空白强
+    return '<span class="tagicon tagicon-plain" title="标签 ' + esc(id) +
+        '（借不到贴图）"><em>#</em></span>';
 }
 function iconMark(id) {
     if (id.charAt(0) === '#') {

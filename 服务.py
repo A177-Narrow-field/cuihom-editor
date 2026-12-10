@@ -18,6 +18,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
@@ -103,6 +104,58 @@ TAG_NAMES = {
     "minecraft:dirt": "泥土",
     "minecraft:terracotta": "陶瓦",
 }
+# 附魔是哪一版加进来的。语言表只告诉你「这个 jar 里有这个名字」，不告诉你先后；
+# 高版本 jar 或几份资源混在一起时，1.21 才有的会混进 1.20.1 的清单。
+# 写进低版本存档的 Enchantments 里就是不认的垃圾 nbt，以以按目标版本过一遍。
+附魔出现版本 = {
+    "minecraft:wind_burst": (1, 20, 5),   # 风爆
+    "minecraft:density": (1, 21, 0),      # 致密
+    "minecraft:breach": (1, 21, 0),       # 破甲
+}
+def _版本号(文本):
+    """'1.20.1' / '1.20.1-Forge_47.4.16' -> (1, 20, 1)；认不出给 None（那就不过滤）。"""
+    m = re.match(r"(\d+)\.(\d+)(?:\.(\d+))?", str(文本 or ""))
+    if not m:
+        return None
+    return tuple(int(part or 0) for part in m.groups())
+# ==== 区块：快捷栏（关掉再开，那几行东西还得在） ====
+# 前端本来存 localStorage，但那是 WebView2 自己的存储：换机器、清缓存、换 exe 目录都可能丢，
+# 玩家看到的就是「重开软件快捷栏空了」。以以再落一份到 %APPDATA%\工匠编辑器\快捷栏.json。
+快捷栏文件名 = "快捷栏.json"
+def 快捷栏路径():
+    return os.path.join(配置.app_dir(), 快捷栏文件名)
+def 读快捷栏():
+    """读不出、坏掉都返回 None（不要因为一份界面状态把启动搞崩）。"""
+    try:
+        with open(快捷栏路径(), encoding="utf-8") as fp:
+            data = json.load(fp)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    槽 = [item if isinstance(item, str) else "" for item in (data.get("槽") or [])][:400]
+    return {
+        "槽": 槽,
+        "行数": max(1, min(8, int(data.get("行数") or 1))),
+        "折叠": bool(data.get("折叠")),
+    }
+def 写快捷栏(body):
+    """只收「格子里的物品 id」和行数/折叠，别的一概忽略；先写 .tmp 再换名，写一半断电不会坏。"""
+    槽 = []
+    for item in (body.get("槽") or [])[:400]:
+        槽.append(item[:200] if isinstance(item, str) else "")
+    payload = {
+        "槽": 槽,
+        "行数": max(1, min(8, int(body.get("行数") or 1))),
+        "折叠": bool(body.get("折叠")),
+    }
+    path = 快捷栏路径()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fp:
+        json.dump(payload, fp, ensure_ascii=False, indent=1)
+    os.replace(tmp, path)
+    return payload
 def split_id(text, default_ns="minecraft"):
     """把 minecraft:block/stone 拆成 (命名空间, 路径)。"""
     if ":" in text:
@@ -157,6 +210,38 @@ class Assets:
             path = path[len("entities/"):]
         table = self.lang(ns)
         return table.get("entity.%s.%s" % (ns, path)) or None
+    def enchantments(self):
+        """可选的附魔：[{id, name}]，从语言表里认（enchantment.<ns>.<id> 这种键）。
+
+        原版附魔在代码里写死、data 里没有清单，唯一能枚举的地方就是语言表。
+        level 系列（enchantment.level.1）是等级说法，不是附魔，跳过。
+        语言表只反映「这个 jar 里有这个名字」，不反映版本先后：装了高版本 jar 或者
+        几份资源混在一起时，1.21 才有的风爆/致密/破甲会混进 1.20.1 的清单，
+        写进低版本存档就是不认的 nbt。以以最后按 附魔出现版本 过一遍。
+        """
+        out = []
+        seen = set()
+        目标版本 = _版本号(getattr(getattr(self.来源, "原版jar", None), "版本", ""))
+        命名空间们 = set(self.namespaces() or [])
+        命名空间们.add("minecraft")
+        for ns in sorted(命名空间们):
+            table = self.lang(ns)
+            for key, value in table.items():
+                if not key.startswith("enchantment."):
+                    continue
+                parts = key.split(".")
+                if len(parts) != 3 or parts[2].isdigit():
+                    continue
+                ident = "%s:%s" % (ns, parts[2])
+                if ident in seen:
+                    continue
+                起始 = 附魔出现版本.get(ident)
+                if 起始 and 目标版本 and 目标版本 < 起始:
+                    continue
+                seen.add(ident)
+                out.append({"id": ident, "name": value})
+        out.sort(key=lambda row: (0 if row["id"].startswith("minecraft:") else 1, row["name"]))
+        return out
     def texture_of(self, ns, ref, scope):
         """把模型里的一条贴图引用变成 (ns, textures/xxx.png)，可能返回 None。"""
         if not ref:
@@ -255,9 +340,14 @@ class Assets:
                         ids.add(name[:-5])
             for item_id in sorted(ids):
                 name = self.item_name(ns, item_id)
+                icon = self.icon(ns, item_id)
+                # 只给了客户端 jar（没给 .minecraft）时读不到 lang，名字全是空的。
+                # 这时候退一步用 id 顶着，否则整张物品表会被这一句筛空，
+                # 配方库 / 战利品库连图标都找不到东西对。
+                if not name and not self.lang(ns):
+                    name = item_id
                 if not name:
                     continue
-                icon = self.icon(ns, item_id)
                 out.append({
                     "id": "%s:%s" % (ns, item_id),
                     "ns": ns,
@@ -844,7 +934,7 @@ class Editor:
                 space = hits[0] if hits else None
             if space is None:
                 raise 工作区模块.工作区错误(
-                    400, "还没有选择工作区" if not self.工作区们 else "找不到这条配方所在的工作区")
+                    400, "还没有选择工作区" if not self.工作区们 else "找不到这条配方以在的工作区")
             detail = space.读(rel)
             detail["src"] = "project"
             detail["root"] = space.root
@@ -948,7 +1038,7 @@ class Editor:
     def 数据换过(self, 种类们=None):
         """工作区 / 原版换了：反查索引整份作废，过一会儿在后台重建。
 
-        加模组、切版本这类操作会连着改好几次，所以不立刻建——1.5 秒内还有改动就
+        加模组、切版本这类操作会连着改好几次，以以不立刻建——1.5 秒内还有改动就
         重新计时，等稳定下来建一次。这样玩家一点反查就是现成的（不用等好几秒），
         也不会为一次加 17 个模组建 17 遍索引。
         """
@@ -1229,6 +1319,10 @@ class Editor:
             if self._items is None or refresh:
                 self._items = self.资源.items()
             return self._items
+    def enchantments(self):
+        """附魔清单（给界面的附魔下拉用）；跟着语言表走，换客户端 jar 就重算。"""
+        with self.锁:
+            return self.资源.enchantments()
     def 命名空间标签(self):
         """非原版命名空间 -> 模组显示名（工作区优先，其次游戏目录 mods 里的 jar）。"""
         with self.锁:
@@ -1296,15 +1390,37 @@ class Editor:
             found.sort(key=lambda entry: entry["id"])
             self._tags = found
             return found
-    @staticmethod
-    def _tag_first(data):
-        """标签里第一个具体物品的 id：列表里拿它当图标，比一个 # 好看懂。"""
+    def _tag_first(self, data, 深度=0, 见过=None):
+        """标签里第一个具体物品的 id：列表里拿它当图标，比一个 # 好看懂。
+
+        标签里套标签很常见（#minecraft:logs 里第一条就是 #minecraft:logs_that_burn），
+        以前只往下看一层，这种就拿到空串、列表里一片没图标。现在顺着嵌套往下找，
+        最多 4 层，见过的标签记下来防打结。
+        """
+        见过 = 见过 if 见过 is not None else set()
         values = data.get("values") if isinstance(data, dict) else None
         for value in values or []:
             if isinstance(value, dict):
                 value = value.get("id")
-            if isinstance(value, str) and value and not value.startswith("#"):
+            if not isinstance(value, str) or not value:
+                continue
+            if not value.startswith("#"):
                 return value
+            if 深度 >= 4:
+                continue
+            内层 = value[1:]
+            if 内层 in 见过:
+                continue
+            见过.add(内层)
+            ns, _, rel = 内层.partition(":")
+            if not rel:
+                ns, rel = "minecraft", ns
+            for 前缀 in ("tags/items/", "tags/item/"):
+                内数据 = self._读标签(ns, 前缀 + rel + ".json")
+                if 内数据:
+                    找到 = self._tag_first(内数据, 深度 + 1, 见过)
+                    if 找到:
+                        return 找到
         return ""
     def _读标签(self, ns, rel):
         raw = self.来源.读数据(ns, rel)
@@ -1517,7 +1633,7 @@ class Handler(BaseHTTPRequestHandler):
     def send_error(self, status, message):
         self.send_json({"error": message}, status)
     def _有凭据(self):
-        """跨站请求带不上这个 cookie（SameSite=Strict），所以能挡住别处网页乱发保存。"""
+        """跨站请求带不上这个 cookie（SameSite=Strict），以以能挡住别处网页乱发保存。"""
         cookie = self.headers.get("Cookie") or ""
         for part in cookie.split(";"):
             name, _, value = part.strip().partition("=")
@@ -1565,6 +1681,8 @@ class Handler(BaseHTTPRequestHandler):
             if route == "/style.css":
                 return self.send_file(os.path.join(WEB, "style.css"),
                                       "text/css; charset=utf-8")
+            if route == "/api/quickbar":
+                return self.send_json({"quickbar": 读快捷栏()})
             if route == "/api/state":
                 return self.send_json(EDITOR.状态())
             if route == "/api/recipes":
@@ -1618,6 +1736,12 @@ class Handler(BaseHTTPRequestHandler):
                     "namespaces": EDITOR.命名空间们(),
                     "warnings": EDITOR.warnings(),
                 })
+            if route == "/api/enchantments":
+                return self.send_json({
+            "enchantments": EDITOR.enchantments(),
+            # 列表是按这个版本过滤过的（语言表会混进高版本附魔）
+            "version": (EDITOR.来源.原版jar.版本 if EDITOR.来源 is not None else ""),
+        })
             if route == "/api/tex":
                 ns = (query.get("ns") or ["minecraft"])[0]
                 path = (query.get("path") or [""])[0]
@@ -1644,6 +1768,8 @@ class Handler(BaseHTTPRequestHandler):
             if "application/json" not in ctype:
                 return self.send_json({"error": "只收 JSON"}, 415)
             body = self._读体()
+            if route == "/api/quickbar":
+                return self.send_json({"ok": True, "quickbar": 写快捷栏(body)})
             if route == "/api/config":
                 return self._存设置(body)
             if route == "/api/update/download":

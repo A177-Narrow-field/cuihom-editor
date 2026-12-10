@@ -52,6 +52,10 @@ function bindEvents() {
     });
     // ==== 区块：编辑区点选 + 滚轮 ====
     $('viewEdit').addEventListener('click', function (event) {
+        // 右边那几块自己的点击，不算「点了编辑区空白」，否则一点快捷栏就把连放关了
+        if (event.target.closest('.quick-bar, #pickTools, #itemList, #search')) {
+            return;
+        }
         var 命中 = 点击命中(event.target);
         if (!命中) {
             // 点编辑区的空白 = 收手：连放开着就先关掉，免得手一滑又刷一片
@@ -120,6 +124,56 @@ function bindEvents() {
         } else if (event.target.id === 'outNbt') {
             out.nbt = event.target.value;
             updateJson();
+        }
+    });
+    // 产物是配方纸时，里面也有一个「这张纸对应哪条配方」的按钮（跟战利品那条同一套弹层）
+    $('outputExtra').addEventListener('click', function (event) {
+        var 钮 = event.target.closest('[data-field="outFormulaPick"]');
+        if (!钮 || isLootMode()) {
+            return;
+        }
+        var 号 = parseInt(钮.getAttribute('data-index'), 10);
+        var out = state.data.outputs[号];
+        if (!out) {
+            return;
+        }
+        开配方弹层(钮, LootCore.读配方卡(out.nbt || ''), function (值) {
+            var 选中 = null;
+            配方纸选项们().forEach(function (选项) {
+                if (选项.value === 值) {
+                    选中 = 选项;
+                }
+            });
+            out.nbt = 选中 ? LootCore.配方卡标签(选中.value, 选中.产物) : '';
+            renderOutputExtra();
+            updateJson();
+            $('banner').textContent = 选中 ? '这张配方纸对应：' + 选中.屏
+                : '这张卡没绑配方，工匠台里认不出';
+        });
+    });
+    // 产物是附魔书：同一个附魔弹层，写完塞进 outputs[i].nbt
+    $('outputExtra').addEventListener('click', function (event) {
+        var 钮 = event.target.closest('[data-field="enchOpenOut"]');
+        if (!钮 || isLootMode()) {
+            return;
+        }
+        var 号 = parseInt(钮.getAttribute('data-index'), 10);
+        var out = state.data.outputs[号];
+        if (!out) {
+            return;
+        }
+        开附魔弹层(钮, function (表) {
+            out.nbt = 附魔标签(out.id, 表);
+            renderOutputExtra();
+            updateJson();
+            $('banner').textContent = '产品 nbt：' + 表.map(function (e) {
+                return (e.名 || displayName(e.id)) + ' ' + e.lvl;
+            }).join('、');
+        });
+    });
+    $('outputExtra').addEventListener('change', function (event) {
+        if (event.target.id === 'outNbt') {
+            renderOutputExtra();
         }
     });
     $('advSave').addEventListener('click', function (event) {
@@ -345,6 +399,54 @@ function bindEvents() {
             renderAll();
         }
     });
+    // 附魔弹层：点外面、Esc、窗口变了都关
+    document.addEventListener('pointerdown', function (event) {
+        var 层 = document.getElementById('enchPop');
+        if (!层 || 层.hidden || !event.target || !event.target.closest) {
+            return;
+        }
+        if (event.target.closest('#enchPop') ||
+            event.target.closest('[data-field="enchOpen"]') ||
+            event.target.closest('[data-field="enchOpenOut"]')) {
+            return;
+        }
+        关附魔弹层();
+    }, true);
+    // 配方纸弹层：点外面、按 Esc、窗口变了都关
+    document.addEventListener('pointerdown', function (event) {
+        var 层 = document.getElementById('formulaPop');
+        if (!层 || 层.hidden || !event.target || !event.target.closest) {
+            return;
+        }
+        if (event.target.closest('#formulaPop') ||
+            event.target.closest('[data-field="lootFormulaPick"]') ||
+            event.target.closest('[data-field="outFormulaPick"]')) {
+            return;
+        }
+        关配方弹层();
+    }, true);
+    window.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+            关配方弹层();
+            关附魔弹层();
+            关地图弹层();
+            关nbt菜单();
+            关快槽菜单();
+        }
+    });
+    window.addEventListener('resize', function () {
+        关配方弹层();
+        关附魔弹层();
+        关地图弹层();
+    });
+    window.addEventListener('scroll', function (event) {
+        var 目标 = event.target;
+        if (目标 && (目标.id === 'formulaPop' || 目标.id === 'enchPop' || 目标.id === 'mapPop')) {
+            return;
+        }
+        关配方弹层();
+        关地图弹层();
+    }, true);
     document.addEventListener('mousedown', function (event) {
         if (!event.target.closest('#itemMenu')) {
             关闭菜单();
@@ -354,6 +456,33 @@ function bindEvents() {
         }
         if (!event.target.closest('#gMenu')) {
             关泛用菜单();
+        }
+        if (!event.target.closest('#nbtMenu')) {
+            关nbt菜单();
+        }
+        if (!event.target.closest('#qbMenu')) {
+            关快槽菜单();
+        }
+    }, true);
+    // 光有 mousedown 不够：有些控件把 mousedown 吞掉了，菜单就赖在屏幕上（右键菜单尤其明显）
+    document.addEventListener('pointerdown', function (event) {
+        if (!event.target || !event.target.closest) {
+            return;
+        }
+        if (!event.target.closest('#itemMenu')) {
+            关闭菜单();
+        }
+        if (!event.target.closest('#libMenu')) {
+            关闭预览菜单();
+        }
+        if (!event.target.closest('#gMenu')) {
+            关泛用菜单();
+        }
+        if (!event.target.closest('#nbtMenu')) {
+            关nbt菜单();
+        }
+        if (!event.target.closest('#qbMenu')) {
+            关快槽菜单();
         }
     }, true);
     window.addEventListener('resize', function () {
@@ -498,7 +627,12 @@ function bindEvents() {
         }
         event.preventDefault();
         移搬影(event.clientX, event.clientY);
-        换拖搬亮(高亮落点(document.elementFromPoint(event.clientX, event.clientY)));
+        var 底下 = document.elementFromPoint(event.clientX, event.clientY);
+        if (拖搬.整行) {
+            亮落行(底下);        // 拖整行：亮的是要换过去的那一行
+        } else {
+            换拖搬亮(高亮落点(底下));
+        }
     }, true);
     document.addEventListener('pointerup', function (event) {
         if (!拖搬) {
@@ -603,6 +737,194 @@ function bindEvents() {
     document.addEventListener('dragstart', function (event) {
         event.preventDefault();
     }, true);
+    // 快捷栏：点一下拿着用；Shift 点 = 放进选中格；中键 = 直接连放；
+    // 右键按住 0.5 秒 = 清掉那格；每行右端的 × 按住 0.5 秒（或 Shift 点）= 删整行
+    $('qbSlots').addEventListener('click', function (event) {
+        var 叉 = event.target.closest('.qb-rowdel[data-qbrow]');
+        if (叉) {
+            event.stopPropagation();
+            if (event.shiftKey) {
+                删快捷栏行(parseInt(叉.getAttribute('data-qbrow'), 10));
+            } else {
+                $('banner').textContent = '按住 0.5 秒，或者按住 Shift 点，才删得掉这一行';
+            }
+            return;
+        }
+        var 槽 = event.target.closest('.qb-slot[data-qb]');
+        if (!槽) {
+            return;
+        }
+        event.stopPropagation();   // 别让编辑区把「点了空白」当成收手，把连放关了
+        点快槽(parseInt(槽.getAttribute('data-qb'), 10), event);
+    });
+    $('qbSlots').addEventListener('contextmenu', function (event) {
+        var 槽 = event.target.closest('.qb-slot[data-qb]');
+        if (!槽) {
+            if (event.target.closest('.qb-rowdel')) {
+                event.preventDefault();
+            }
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        var 号 = parseInt(槽.getAttribute('data-qb'), 10);
+        // Shift + 右键 = 直接删这一格；光右键 = 弹个小菜单（清这格 / 删这行）
+        if (event.shiftKey) {
+            清快槽(号);
+            return;
+        }
+        开快槽菜单(号, event);
+    });
+    // 菜单里的点击不能冒到外面：#viewEdit 的「点空白就收手」会把刚开的连放关掉
+    $('qbMenu').addEventListener('pointerdown', function (event) {
+        event.stopPropagation();
+    });
+    $('qbMenu').addEventListener('click', function (event) {
+        event.stopPropagation();
+        var 查 = event.target.closest('[data-qbsniff]');
+        if (查) {
+            var 号查 = 快槽菜单.号;
+            var 模 = 查.getAttribute('data-qbsniff');
+            var 点 = 快槽菜单.点;
+            var 物 = 号查 ? 快捷栏.槽[号查 - 1] : '';
+            关快槽菜单();
+            if (物) {
+                打开嗅探(core.拆物品(物).id, 模, { x: 点.x, y: 点.y });
+            }
+            return;
+        }
+        var 行 = event.target.closest('[data-qbdo]');
+        if (!行) {
+            return;
+        }
+        var 动作 = 行.getAttribute('data-qbdo');
+        var 号 = 快槽菜单.号;
+        if (!号) {
+            return;
+        }
+        var 每 = 每行格数();
+        var 行号 = Math.floor((号 - 1) / 每) + 1;
+        var 现在 = 快捷栏.槽[号 - 1];
+        关快槽菜单();
+        if (动作 === 'clear') {
+            清快槽(号);
+        } else if (动作 === 'rowdel') {
+            删快捷栏行(行号);
+        } else if (动作 === 'copy') {
+            if (!现在) {
+                $('banner').textContent = '这一格是空的，没东西可复制';
+            } else {
+                state.剪贴 = { id: core.拆物品(现在).id, 名: displayName(现在), 数量: 1 };
+                $('banner').textContent = '复制了：' + displayName(现在) + '，去编辑页 Ctrl+V 贴进格子';
+            }
+        } else if (动作 === 'paste') {
+            if (!state.剪贴 || !state.剪贴.id) {
+                $('banner').textContent = '还没复制东西：先在库里右键「复制物品」或 Ctrl+C';
+            } else {
+                快槽存(号, state.剪贴.id);
+                $('banner').textContent = '第 ' + 号 + ' 格换成：' + displayName(state.剪贴.id);
+            }
+        } else if (动作 === 'brush') {
+            if (!现在) {
+                $('banner').textContent = '这一格是空的：先放个物品再拿去连放';
+            } else {
+                state.brushMode = true;
+                state.brush = 现在;
+                state.选品 = null;
+                renderTools();
+                渲染快捷栏();
+                $('banner').textContent = '连放刷子：' + displayName(现在) + '，点格子 / 点快捷栏空格都能涂';
+            }
+        }
+    });
+    var 快槽按住 = { 钮: null, 定时: 0 };
+    function 松快槽按住() {
+        if (快槽按住.定时) {
+            clearTimeout(快槽按住.定时);
+            快槽按住.定时 = 0;
+        }
+        if (快槽按住.钮) {
+            快槽按住.钮.classList.remove('holding');
+        }
+        快槽按住.钮 = null;
+    }
+    $('qbSlots').addEventListener('pointerdown', function (event) {
+        if (event.button !== 2) {
+            return;
+        }
+        var 槽 = event.target.closest('.qb-slot[data-qb]');
+        if (!槽) {
+            return;
+        }
+        event.preventDefault();
+        快槽按住.钮 = 槽;
+        槽.classList.add('holding');
+        var 号 = parseInt(槽.getAttribute('data-qb'), 10);
+        快槽按住.定时 = setTimeout(function () {
+            快槽按住.定时 = 0;
+            松快槽按住();
+            清快槽(号);
+        }, 500);
+    });
+    window.addEventListener('pointerup', 松快槽按住);
+    window.addEventListener('pointercancel', 松快槽按住);
+    $('qbSlots').addEventListener('auxclick', function (event) {
+        if (event.button !== 1) {
+            return;
+        }
+        var 槽 = event.target.closest('.qb-slot[data-qb]');
+        if (!槽) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        中键快槽(parseInt(槽.getAttribute('data-qb'), 10));
+    });
+    $('qbSlots').addEventListener('mousedown', function (event) {
+        if (event.button === 1) {
+            event.preventDefault();     // 别让中键触发自动滚动
+        }
+        event.stopPropagation();
+    });
+    // 每行右边那个 ×：按住 0.5 秒删整行，Shift 点也删（单击只提示）
+    var 行删按住 = { 钮: null, 定时: 0 };
+    function 松行删按住() {
+        if (行删按住.定时) {
+            clearTimeout(行删按住.定时);
+            行删按住.定时 = 0;
+        }
+        if (行删按住.钮) {
+            行删按住.钮.classList.remove('holding');
+        }
+        行删按住.钮 = null;
+    }
+    $('qbSlots').addEventListener('pointerdown', function (event) {
+        var 叉 = event.target.closest('.qb-rowdel[data-qbrow]');
+        if (!叉) {
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        行删按住.钮 = 叉;
+        叉.classList.add('holding');
+        var 行 = parseInt(叉.getAttribute('data-qbrow'), 10);
+        行删按住.定时 = setTimeout(function () {
+            行删按住.定时 = 0;
+            松行删按住();
+            删快捷栏行(行);
+        }, 500);
+    });
+    window.addEventListener('pointerup', 松行删按住);
+    window.addEventListener('pointercancel', 松行删按住);
+    // 折叠三角 + 加行按钮
+    $('qbFold').addEventListener('click', function (event) {
+        event.stopPropagation();
+        折快捷栏();
+    });
+    $('qbRowAdd').addEventListener('click', function (event) {
+        event.stopPropagation();
+        改快捷栏行数(1);
+    });
     $('candClose').addEventListener('click', function () {
         关候选();
     });
@@ -1227,6 +1549,43 @@ function bindEvents() {
         $('lootWhere').textContent = '存到 ' + 战利品位置();
     });
     // ==== 区块：战利品编辑器（池 / 条目 / 拖放 / 输入） ====
+    // 长按删除：删池 / 行 × / 子条目 ×，按住 0.7 秒就删（Shift 点还是立即删）。
+    // 长按成功时补一个带 Shift 的 click，复用下面那条删除分支，别的逻辑不用抄一遍。
+    var 长按删除 = { 钮: null, 定时: 0, 完成了: false };
+    function 取消长按删除() {
+        if (长按删除.定时) {
+            clearTimeout(长按删除.定时);
+            长按删除.定时 = 0;
+        }
+        if (长按删除.钮) {
+            长按删除.钮.classList.remove('holding');
+        }
+        长按删除.钮 = null;
+    }
+    $('lootPools').addEventListener('pointerdown', function (event) {
+        if (!isLootMode() || !lootEdit.model || event.button !== 0 || event.shiftKey) {
+            return;
+        }
+        var 钮 = event.target.closest('[data-action]');
+        if (!钮) {
+            return;
+        }
+        var 动作 = 钮.getAttribute('data-action');
+        if (动作 !== 'del-pool' && 动作 !== 'del-entry' && 动作 !== 'del-child') {
+            return;
+        }
+        长按删除.钮 = 钮;
+        长按删除.完成了 = false;
+        钮.classList.add('holding');
+        长按删除.定时 = setTimeout(function () {
+            长按删除.定时 = 0;
+            长按删除.完成了 = true;
+            取消长按删除();
+            钮.dispatchEvent(new MouseEvent('click', { bubbles: true, shiftKey: true }));
+        }, 700);
+    });
+    window.addEventListener('pointerup', 取消长按删除);
+    window.addEventListener('pointercancel', 取消长按删除);
     $('lootPools').addEventListener('click', function (event) {
         if (!isLootMode() || !lootEdit.model) {
             return;
@@ -1328,6 +1687,18 @@ function bindEvents() {
         }
         var kind = action.getAttribute('data-action');
         var rowIndex = parseInt(action.getAttribute('data-entry'), 10);
+        // 删东西不再是一点就没：要么按住 0.7 秒（上面 pointerdown 那套），要么 Shift 点
+        if (kind === 'del-pool' || kind === 'del-entry' || kind === 'del-child') {
+            // 长按补发的那一下带 Shift，要放过去；随后松手带来的真 click 才吞掉
+            if (长按删除.完成了 && !event.shiftKey) {
+                长按删除.完成了 = false;
+                return;
+            }
+            if (!event.shiftKey) {
+                $('banner').textContent = '按住 0.7 秒，或者按住 Shift 点，才删得掉';
+                return;
+            }
+        }
         if (kind === 'add-entry') {
             pool.entries.push({
                 kind: 'minecraft:item', name: '', weight: 1,
@@ -1453,6 +1824,96 @@ function bindEvents() {
             { 'minecraft:item': '物品', 'minecraft:tag': '标签', 'minecraft:loot_table': '引用表',
               'minecraft:alternatives': '其中一种', 'minecraft:group': '全都给',
               'minecraft:sequence': '按顺序给', 'minecraft:empty': '空' }[新类型] || 新类型) + '」了';
+    });
+    $('lootPools').addEventListener('click', function (event) {
+        var 钮 = event.target.closest('[data-field="lootFormulaPick"]');
+        if (!钮 || !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        var entry = 附加宿主(event);
+        if (!entry) {
+            return;
+        }
+        开配方弹层(钮, LootCore.读配方卡(读nbt(entry)), function (值) {
+            var 选中 = null;
+            配方纸选项们().forEach(function (选项) {
+                if (选项.value === 值) {
+                    选中 = 选项;
+                }
+            });
+            写nbt(entry, 选中 ? LootCore.配方卡标签(选中.value, 选中.产物) : '');
+            renderLootEdit();
+            updateJson();
+            $('banner').textContent = 选中 ? '这张配方纸对应：' + 选中.屏
+                : '这张卡没绑配方，工匠台里认不出';
+        });
+    });
+    // ==== 区块：nbt 框右键菜单（清空 / 附魔…），三个 nbt 框共用一套 ====
+    document.addEventListener('contextmenu', function (event) {
+        var 框 = event.target.closest('.loot-nbt, #outNbt, .cand-nbt');
+        if (!框) {
+            return;
+        }
+        event.preventDefault();
+        开nbt菜单(框, event);
+    });
+    $('nbtMenu').addEventListener('click', function (event) {
+        var 行 = event.target.closest('[data-nbtdo]');
+        if (!行) {
+            return;
+        }
+        var 动作 = 行.getAttribute('data-nbtdo');
+        if (动作 === 'clear') {
+            nbt清空();
+        } else if (动作 === 'ench') {
+            nbt开附魔();
+        } else if (动作 === 'map') {
+            nbt开地图();
+        }
+    });
+    // 地图弹层：点一条就换；点外面 / Esc / 窗口变化都关掉
+    document.addEventListener('click', function (event) {
+        var 行 = event.target.closest('#mapPop [data-地图]');
+        if (!行) {
+            return;
+        }
+        用地图项(行.getAttribute('data-地图'));
+    });
+    document.addEventListener('pointerdown', function (event) {
+        if (!地图弹层.层 || 地图弹层.层.hidden) {
+            return;
+        }
+        if (event.target.closest('#mapPop') || event.target.closest('#nbtMenu')) {
+            return;
+        }
+        关地图弹层();
+    }, true);
+    // 附魔书：点「附魔」开弹层，选完把 StoredEnchantments 写进 nbt
+    $('lootPools').addEventListener('click', function (event) {
+        var 钮 = event.target.closest('[data-field="enchOpen"]');
+        if (!钮 || !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        var entry = 附加宿主(event);
+        if (!entry) {
+            return;
+        }
+        开附魔弹层(钮, function (表) {
+            写nbt(entry, 附魔标签(entry.name, 表));
+            renderLootEdit();
+            updateJson();
+            $('banner').textContent = '战利品 nbt：' + 表.map(function (e) {
+                return (e.名 || displayName(e.id)) + ' ' + e.lvl;
+            }).join('、');
+        });
+    });
+    // 手改完 nbt（输入框 blur）后重画一次，让上面的配方按钮跟着变
+    $('lootPools').addEventListener('change', function (event) {
+        if (event.target.getAttribute('data-field') !== 'lootNbt' ||
+            !isLootMode() || !lootEdit.model) {
+            return;
+        }
+        renderLootEdit();
     });
     $('lootPools').addEventListener('input', function (event) {
         var field = event.target.getAttribute('data-field');

@@ -34,6 +34,25 @@
     function 是组(kind) {
         return !!组类[kind || ''];
     }
+    // 配方纸：卡本身是空壳，认哪条配方全靠 NBT 里的 Formula；Result 只是产物快照，
+    // 用来在提示里显示这张卡是干什么的。两个 id 都只有配方 json 里才有，
+    // 所以拼字符串这一步放这里，界面和自测共用一份。
+    var 配方纸 = 'cuihom:formula';
+    function 是配方纸(entry) {
+        return !!entry && entry.kind === 'minecraft:item' && entry.name === 配方纸;
+    }
+    function 配方卡标签(formulaId, resultItem) {
+        var id = String(formulaId || '');
+        if (!id) {
+            return '';
+        }
+        var 尾 = resultItem ? ',Result:{id:"' + String(resultItem) + '",Count:1b}' : '';
+        return '{Formula:"' + id + '"' + 尾 + '}';
+    }
+    function 读配方卡(tag) {
+        var 匹配 = /Formula\s*:\s*"([^"]+)"/.exec(String(tag || ''));
+        return 匹配 ? 匹配[1] : '';
+    }
     function 读数量(entry) {
         var functions = Array.isArray(entry.functions) ? entry.functions : [];
         for (var i = 0; i < functions.length; i++) {
@@ -197,6 +216,10 @@
         新建: 新建,
         读区间: 读区间,
         解析条目: 解析条目,
-        是组: 是组
+        是组: 是组,
+        配方纸物品: 配方纸,
+        是配方纸: 是配方纸,
+        配方卡标签: 配方卡标签,
+        读配方卡: 读配方卡
     };
 })(window);

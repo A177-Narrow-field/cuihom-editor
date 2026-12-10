@@ -209,6 +209,22 @@ function renderOutputExtra() {
     $('outputExtraName').textContent = '产物 ' + (sel.index + 1) + ' · ' + displayName(out.id);
     $('outCount').value = out.count || 1;
     $('outNbt').value = out.nbt || '';
+    // 产物本身是配方纸 / 附魔书时，给它一个能点着选的按钮（跟战利品那条同一套弹层、同一个长相）
+    var 配方框 = $('outFormula');
+    if (配方框) {
+        配方框.hidden = false;
+        if (out.id === LootCore.配方纸物品) {
+            配方框.innerHTML = 配方纸按钮(LootCore.读配方卡(out.nbt || ''),
+                'data-field="outFormulaPick" data-index="' + sel.index + '"');
+        } else if (out.id === 'minecraft:enchanted_book') {
+            配方框.innerHTML = '<button class="formula-pick" data-field="enchOpenOut" data-index="' +
+                sel.index + '" title="不用手写 nbt，点开选附魔和等级">' +
+                '<span class="nm">附魔</span><span class="caret">▾</span></button>';
+        } else {
+            配方框.hidden = true;
+            配方框.innerHTML = '';
+        }
+    }
 }
 function 标记选中项() {
     var 项 = state.选中项;
@@ -345,12 +361,10 @@ function renderCand() {
             '这窗开着时点右边物品 = 再加一种';
         $('candList').innerHTML = 子们.map(function (子, i) {
             var id = 子.类型 === '标签' ? '#' + 子.id : 子.id;
-            var 图 = iconUrl(lookup(id));
             var 中 = 泛用.选中 === sel.index && 泛用.子选 === i;
             return '<div class="cand-row' + (中 ? ' sel' : '') + '" data-alt="' + i +
                 '" title="' + esc(id) + '">' +
-                (id.charAt(0) === '#' ? '<span class="tagmark">#</span>' : '') +
-                (图 ? '<img src="' + esc(图) + '" alt="">' : '') +
+                iconMark(id) +
                 '<span class="nm">' + esc(displayName(id)) + '</span>' +
                 '<button class="cand-del" data-del="' + i + '" title="只删这一种">×</button></div>';
         }).join('') || '<div class="cand-empty">这一组空了</div>';
@@ -367,11 +381,9 @@ function renderCand() {
     $('candList').innerHTML = items.map(function (key, i) {
         var 选中 = 项 && 项.kind === sel.kind && 项.index === sel.index && 项.alt === i;
         var 件 = core.拆物品(key);
-        var 图 = iconUrl(lookup(key));
         return '<div class="cand-row' + (选中 ? ' sel' : '') + '" data-alt="' + i +
             '" title="' + esc(件.id) + '">' +
-            (件.id.charAt(0) === '#' ? '<span class="tagmark">#</span>' : '') +
-            (图 ? '<img src="' + esc(图) + '" alt="">' : '') +
+            iconMark(件.id) +
             '<span class="nm">' + esc(displayName(key)) + '</span>' +
             (件.id.charAt(0) === '#' ? '' :
                 '<input class="cand-nbt" data-nbt="' + i + '" placeholder="nbt" spellcheck="false"' +

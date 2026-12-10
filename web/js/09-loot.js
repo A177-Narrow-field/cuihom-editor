@@ -1,6 +1,8 @@
 'use strict';
 // 本文件按「// ==== 区块：名字 ====」分段：先 grep "区块：" 再只读那一段。
 var LOOT_TYPES = {
+    // 通用排最前：它是"不靠方块/箱子触发的表"的默认去处，最常新建的就是它
+    'loot:generic': { label: '战利品 · 通用', type: 'minecraft:generic', folder: '' },
     'loot:archaeology': { label: '战利品 · 考古',
         type: 'minecraft:archaeology', folder: 'archaeology' },
     'loot:block': { label: '战利品 · 方块', type: 'minecraft:block', folder: 'blocks' },
@@ -11,8 +13,7 @@ var LOOT_TYPES = {
     'loot:barter': { label: '战利品 · 交易', type: 'minecraft:barter',
         folder: 'gameplay' },
     'loot:gift': { label: '战利品 · 馈赠', type: 'minecraft:gift',
-        folder: 'gameplay' },
-    'loot:generic': { label: '战利品 · 通用', type: 'minecraft:generic', folder: '' }
+        folder: 'gameplay' }
 };
 // ==== 区块：类型判断 + 载入库 ====
 function isLootMode(mode) {
@@ -766,7 +767,7 @@ function renderLootEdit() {
             '<label>额外 <input type="number" step="1" data-field="bonusMin" value="' +
             pool.bonus.min + '"></label>' +
             '<span class="spacer" style="flex:1"></span>' +
-            '<button data-action="del-pool" class="danger">删池</button></div>' +
+            '<button data-action="del-pool" class="danger" title="按住 0.7 秒，或按住 Shift 点，才删得掉">删池</button></div>' +
             池条件条(pool, index) +
             (rows || '<div class="hint">这个池子还没有掉落</div>') +
             '<button data-action="add-entry" style="margin-top:6px">加掉落</button>' +
@@ -969,16 +970,569 @@ function 写nbt(entry, 文本) {
         delete entry.raw.functions;
     }
 }
+// ==== 区块：附魔（附魔书这类物品的 nbt 太难手写，给个下拉） ====
+var 附魔缓存 = null;
+function 取附魔们() {
+    if (附魔缓存) {
+        return Promise.resolve(附魔缓存);
+    }
+    return getJson('/api/enchantments').then(function (data) {
+        附魔缓存 = (data && data.enchantments) || [];
+        附魔版本 = (data && data.version) || '';
+        return 附魔缓存;
+    }).catch(function () {
+        附魔缓存 = [];
+        return 附魔缓存;
+    });
+}
+var 附魔版本 = '';
+var 附魔弹层 = { 层: null, 回调: null, 等级: 1 };
+function 附魔弹层元素() {
+    if (附魔弹层.层) {
+        return 附魔弹层.层;
+    }
+    var 层 = document.createElement('div');
+    层.id = 'enchPop';
+    层.className = 'formula-pop';
+    层.hidden = true;
+    document.body.appendChild(层);
+    层.addEventListener('click', function (event) {
+        var 行 = event.target.closest('.ench-row[data-附魔]');
+        if (!行 || event.target.closest('input[type="number"]')) {
+            return;
+        }
+        var 勾 = 行.querySelector('.ench-check');
+        var 级 = 行.querySelector('.ench-lvl');
+        if (event.target !== 勾) {
+            勾.checked = !勾.checked;   // 点一行就能勾上，不用非点小方块
+        }
+        if (级) {
+            级.disabled = !勾.checked;
+        }
+        刷附魔计数(层);
+    });
+    层.addEventListener('input', function (event) {
+        if (event.target.closest('.ench-lvl')) {
+            刷附魔计数(层);
+        }
+    });
+    层.addEventListener('change', function (event) {
+        if (event.target.closest('.ench-check')) {
+            var 行 = event.target.closest('.ench-row');
+            var 级 = 行.querySelector('.ench-lvl');
+            if (级) {
+                级.disabled = !event.target.checked;
+            }
+            刷附魔计数(层);
+        }
+    });
+    层.addEventListener('click', function (event) {
+        if (!event.target.closest('#enchWrite')) {
+            return;
+        }
+        var 挑 = 挑附魔(层);
+        if (!挑.length) {
+            $('banner').textContent = '一条都没勾：先点附魔那一行勾上，再填等级';
+            return;
+        }
+        var 回调 = 附魔弹层.回调;
+        关附魔弹层();
+        if (回调) {
+            回调(挑);
+        }
+    });
+    附魔弹层.层 = 层;
+    return 层;
+}
+// 把勾上的行收成 [{id, lvl}]
+function 挑附魔(层) {
+    var 出 = [];
+    Array.prototype.forEach.call(层.querySelectorAll('.ench-row[data-附魔]'), function (行) {
+        var 勾 = 行.querySelector('.ench-check');
+        if (!勾 || !勾.checked) {
+            return;
+        }
+        var 级框 = 行.querySelector('.ench-lvl');
+        var 级 = Math.max(1, Math.min(255, parseInt(级框 && 级框.value, 10) || 1));
+        出.push({ id: 行.getAttribute('data-附魔'), lvl: 级, 名: 行.getAttribute('data-名') || '' });
+    });
+    return 出;
+}
+function 刷附魔计数(层) {
+    var 件 = 层.querySelector('#enchCount');
+    if (!件) {
+        return;
+    }
+    var 挑 = 挑附魔(层);
+    件.textContent = 挑.length
+        ? '选了 ' + 挑.length + ' 条：' + 挑.map(function (e) {
+            return (e.名 || displayName(e.id)) + ' ' + e.lvl;
+        }).join('、')
+        : '一条都没勾：点一行勾上，右边填等级（每条可以不一样）';
+}
+function 关附魔弹层() {
+    附魔弹层.回调 = null;
+    if (附魔弹层.层) {
+        附魔弹层.层.hidden = true;
+    }
+}
+function 开附魔弹层(锚, 回调) {
+    var 层 = 附魔弹层元素();
+    // 等级输入放到每一行里（一件东西挂好几条附魔、每条等级还不一样）。
+    // 以前等级框挤在标题里：标题 pointer-events:none（当标签用），输入框就点不动，
+    // 而且一滚列表就被顶出视口 —— 别再把控件塞进 .formula-pop-head。
+    层.innerHTML = '<div class="formula-pop-head">附魔' + '<span class="hint" id="enchVer"></span>' + '<span class="hint">勾一行 → 填等级 → 写入</span></div>' +
+        '<div id="enchRows" class="ench-rows">正在读附魔…</div>' +
+        '<div class="ench-foot"><span id="enchCount" class="hint">一条都没勾</span>' +
+        '<button id="enchWrite" class="mini">写入</button></div>';
+    层.hidden = false;
+    附魔弹层.回调 = 回调;
+    摆弹层(层, 锚);
+    取附魔们().then(function (表) {
+        var 行们 = document.getElementById('enchRows');
+        if (!行们) {
+            return;
+        }
+        行们.innerHTML = 表.length ? 表.map(function (附魔) {
+            return '<div class="ench-row" data-附魔="' + esc(附魔.id) + '" data-名="' + esc(附魔.name) + '">' +
+                '<input type="checkbox" class="ench-check">' +
+                '<span class="nm">' + esc(附魔.name) + '</span>' +
+                '<input type="number" class="ench-lvl" min="1" max="255" step="1" value="1" disabled>' +
+                '</div>';
+        }).join('') : '<div class="more">没读到附魔表（/api/enchantments）</div>';
+        var 版 = document.getElementById('enchVer');
+        if (版) {
+            版.textContent = 附魔版本 ? 附魔版本 + ' 版' : '';
+        }
+        刷附魔计数(层);
+        // 内容是异步填进来的：高度这会儿才定下来，重新摆一次，免得整条顶出窗口
+        摆弹层(层, 锚);
+    });
+}
+// 附魔书的 nbt 用 StoredEnchantments；剑、弓这类普通物品用 Enchantments。
+function 附魔标签(物品id, 表) {
+    var 键 = 物品id === 'minecraft:enchanted_book' ? 'StoredEnchantments' : 'Enchantments';
+    var 条们 = (表 || []).filter(function (e) {
+        return e && e.id;
+    }).map(function (e) {
+        var 级 = Math.max(1, Math.min(255, parseInt(e.lvl, 10) || 1));
+        return '{id:"' + e.id + '",lvl:' + 级 + '}';
+    });
+    if (!条们.length) {
+        return '';
+    }
+    return '{' + 键 + ':[' + 条们.join(',') + ']}';
+}
+// 右键 nbt 框：清空 / 附魔…（以后加「地图」这类点着写的，也挂这儿）
+var nbt菜单 = { 框: null };
+// 三个地方都有 nbt 框：战利品行、产物、候选行。读写各走各的，上层只认这三个方法。
+function nbt宿主(框) {
+    if (!框) {
+        return null;
+    }
+    if (框.classList.contains('loot-nbt')) {
+        var entry = 附加宿主({ target: 框 });
+        if (!entry) {
+            return null;
+        }
+        return {
+            读: function () { return 读nbt(entry); },
+            写: function (文本) { 写nbt(entry, 文本); },
+            物品: function () { return entry.name || ''; },
+            换物品: function (id) {
+                entry.kind = 'minecraft:item';
+                entry.name = id;
+                if (entry.raw && typeof entry.raw === 'object') {
+                    delete entry.raw.name;
+                    delete entry.raw.value;
+                }
+                写nbt(entry, '');
+            },
+            // 原版宝藏图就是「minecraft:map + exploration_map 函数」，1.20.1 里没有 destination 字段
+            加宝藏图: function () {
+                entry.kind = 'minecraft:item';
+                entry.name = 'minecraft:map';
+                entry.raw = entry.raw && typeof entry.raw === 'object' ? entry.raw : {};
+                delete entry.raw.name;
+                delete entry.raw.value;
+                var 函数们 = Array.isArray(entry.raw.functions) ? entry.raw.functions : [];
+                var 剩下 = 函数们.filter(function (fn) {
+                    return !(fn && fn.function === 'minecraft:exploration_map');
+                });
+                剩下.push({ function: 'minecraft:exploration_map', decoration: 'red_x',
+                    zoom: 1, skip_existing_chunks: false });
+                entry.raw.functions = 剩下;
+            }
+        };
+    }
+    if (框.id === 'outNbt') {
+        var sel = state.data && state.data.sel;
+        var out = sel ? state.data.outputs[sel.index] : null;
+        return {
+            读: function () { return 框.value; },
+            写: function (文本) {
+                框.value = 文本;
+                框.dispatchEvent(new Event('input', { bubbles: true }));
+            },
+            物品: function () { return (out && out.id) || ''; },
+            换物品: function (id) {
+                if (out) {
+                    out.id = id;
+                    out.nbt = '';
+                }
+            }
+        };
+    }
+    if (框.classList.contains('cand-nbt')) {
+        var 行号 = parseInt(框.getAttribute('data-nbt'), 10);
+        var 目标 = 候选目标();
+        var 格 = 目标 ? cellAt(目标.kind, 目标.index) : null;
+        var 件 = 格 && 格.items ? 格.items[行号] : null;
+        return {
+            读: function () { return 框.value; },
+            写: function (文本) {
+                框.value = 文本;
+                框.dispatchEvent(new Event('input', { bubbles: true }));
+            },
+            物品: function () { return 件 ? core.拆物品(件).id : ''; },
+            换物品: function (id) {
+                if (格 && 格.items) {
+                    格.items[行号] = core.拼物品(id, '');
+                }
+            }
+        };
+    }
+    return null;
+}
+function nbt写后刷新(框) {
+    if (框.classList.contains('loot-nbt')) {
+        renderLootEdit();
+    } else if (框.classList.contains('cand-nbt')) {
+        renderCand();
+    }
+    updateJson();
+}
+function 关nbt菜单() {
+    $('nbtMenu').hidden = true;
+    nbt菜单.框 = null;
+}
+function 开nbt菜单(框, 事件) {
+    var 宿主 = nbt宿主(框);
+    if (!宿主) {
+        return;
+    }
+    关闭菜单();
+    关闭预览菜单();
+    关闭嗅探菜单();
+    nbt菜单.框 = 框;
+    $('nbtMenuHead').textContent = 宿主.物品() ? displayName(宿主.物品()) : 'nbt';
+    $('nbtMenu').hidden = false;
+    摆菜单($('nbtMenu'), 事件.clientX, 事件.clientY);
+}
+function nbt清空() {
+    var 框 = nbt菜单.框;
+    var 宿主 = nbt宿主(框);
+    关nbt菜单();
+    if (!宿主) {
+        return;
+    }
+    宿主.写('');
+    nbt写后刷新(框);
+    $('banner').textContent = 'nbt 清空了';
+}
+function nbt开附魔() {
+    var 框 = nbt菜单.框;
+    var 宿主 = nbt宿主(框);
+    关nbt菜单();
+    if (!宿主) {
+        return;
+    }
+    var 物品 = 宿主.物品();
+    开附魔弹层(框, function (表) {
+        宿主.写(附魔标签(物品, 表));
+        nbt写后刷新(框);
+        $('banner').textContent = (物品 === 'minecraft:enchanted_book' ? '附魔书' : '这件物品') +
+            '写进 ' + 表.length + ' 条附魔：' + 表.map(function (e) {
+                return (e.名 || displayName(e.id)) + ' ' + e.lvl;
+            }).join('、') + '（原来的 nbt 被这份替掉了）';
+    });
+}
+// 地图：物品库里带 map 的都列出来（原版 + 模组自己加的地图物品）；
+// 「宝藏图」只能往战利品表里挂，配方做不出真宝藏图，所以那样就不摆这一项。
+function 地图选项们() {
+    var 出 = [];
+    var 见过 = {};
+    (state.items || []).forEach(function (件) {
+        var id = String(件 && 件.id ? 件.id : 件 || '');
+        if (!id || 见过[id]) {
+            return;
+        }
+        var 径 = id.split(':').pop();
+        var 名 = displayName(id);
+        if (!/(^map$|_map$|^map_|filled_map)/.test(径) && 名.indexOf('地图') < 0) {
+            return;
+        }
+        见过[id] = 1;
+        出.push({ id: id, 名: 名 });
+    });
+    出.sort(function (a, b) {
+        return String(a.名).localeCompare(String(b.名), 'zh-Hans-CN');
+    });
+    return 出.slice(0, 8);
+}
+// 地图弹层：跟附魔同一个长相（图标 + 名字 + 副标），点一条就换
+var 地图弹层 = { 层: null, 宿主: null, 框: null };
+function 地图弹层元素() {
+    if (地图弹层.层) {
+        return 地图弹层.层;
+    }
+    var 层 = document.createElement('div');
+    层.id = 'mapPop';
+    层.className = 'formula-pop';
+    层.hidden = true;
+    document.body.appendChild(层);
+    地图弹层.层 = 层;
+    return 层;
+}
+function 关地图弹层() {
+    if (地图弹层.层) {
+        地图弹层.层.hidden = true;
+    }
+    地图弹层.宿主 = null;
+    地图弹层.框 = null;
+}
+function 地图行(值, 名, 副, 图标) {
+    return '<button class="formula-row" data-地图="' + esc(值) + '" title="' + esc(副 || 名) + '">' +
+        (图标 || '<span class="tagmark">·</span>') +
+        '<span class="nm">' + esc(名) + '</span>' +
+        (副 ? '<span class="hint">' + esc(副) + '</span>' : '') + '</button>';
+}
+function 开地图弹层(锚, 宿主, 框) {
+    var 层 = 地图弹层元素();
+    var 项们 = 地图选项们();
+    var html = '<div class="formula-pop-head">地图<span class="hint">滚轮滚，点外面关</span></div>';
+    html += 地图行('__empty', '空地图', 'minecraft:map', iconMark('minecraft:map'));
+    html += 地图行('__filled', '已填地图', '{map:0} 指到已有地图', iconMark('minecraft:filled_map'));
+    // 宝藏图 = map + exploration_map 战利品函数。只有战利品表能挂函数，
+    // 配方做出来的「宝藏图」是张空白地图，所以别的地方不摆这一项，但要说一声。
+    if (宿主 && 宿主.加宝藏图) {
+        html += 地图行('__treasure', '宝藏图', '战利品表', iconMark('minecraft:map'));
+    } else {
+        html += '<button class="formula-row disabled" data-地图="__treasure_no" ' +
+            'title="宝藏图靠 exploration_map 战利品函数生成，配方里做不出真的；把这张纸挂到战利品表上才行">' +
+            iconMark('minecraft:map') +
+            '<span class="nm">宝藏图</span><span class="hint">只有战利品表能挂</span></button>';
+    }
+    if (项们.length) {
+        html += '<div class="formula-pop-head">库里的地图物品<span class="hint">' +
+            项们.length + ' 个</span></div>';
+        html += 项们.map(function (项) {
+            return 地图行('id:' + 项.id, 项.名, 项.id, iconMark(项.id));
+        }).join('');
+    }
+    层.innerHTML = html;
+    层.hidden = false;
+    地图弹层.宿主 = 宿主;
+    地图弹层.框 = 框;
+    摆弹层(层, 锚);
+}
+function 用地图项(值) {
+    var 宿主 = 地图弹层.宿主;
+    var 框 = 地图弹层.框;
+    关地图弹层();
+    if (!宿主 || !框) {
+        return;
+    }
+    if (值 === '__treasure_no') {
+        banner.textContent = '宝藏图靠 exploration_map 这个「战利品函数」生成：' +
+            '把它挂到战利品表里（或直接用宝藏图原版战利品表），配方里做出来只是张空白地图';
+        return;
+    }
+    if (值 === '__treasure') {
+        if (!宿主.加宝藏图) {
+            return;
+        }
+        宿主.加宝藏图();
+        nbt写后刷新(框);
+        $('banner').textContent = '换成宝藏图：minecraft:map + exploration_map（战利品表里才认）';
+        return;
+    }
+    var id = 值 === '__empty' ? 'minecraft:map'
+        : 值 === '__filled' ? 'minecraft:filled_map'
+        : 值.indexOf('id:') === 0 ? 值.slice(3) : '';
+    if (!id || !宿主.换物品) {
+        return;
+    }
+    宿主.换物品(id);
+    if (id === 'minecraft:filled_map') {
+        // 已填地图必须带 map 编号，不然游戏里是张没内容的纸；先给 0，要别的自己改数字
+        宿主.写('{map:0}');
+    }
+    nbt写后刷新(框);
+    $('banner').textContent = '换成：' + displayName(id) +
+        (id === 'minecraft:filled_map' ? '（nbt 里先写了 {map:0}，改成你那张图的编号）' : '');
+}
+function nbt开地图() {
+    var 框 = nbt菜单.框;
+    var 宿主 = nbt宿主(框);
+    关nbt菜单();
+    if (!宿主) {
+        return;
+    }
+    开地图弹层(框, 宿主, 框);
+}function 要附魔(entry) {
+    return !!entry && entry.name === 'minecraft:enchanted_book';
+}
+function 附魔按钮(entry, rowIndex, 子号) {
+    return '<button class="formula-pick" data-field="enchOpen" data-entry="' + rowIndex + '"' +
+        子属性(子号) + ' title="不用手写 nbt，点开选附魔和等级">附魔 <span class="caret">▾</span></button>';
+}
 function nbt条(entry, rowIndex, 子号) {
-    return '<label class="loot-nbt-bar">nbt ' +
+    var 行 = '<label class="loot-nbt-bar">nbt ' +
         '<input class="loot-nbt" data-field="lootNbt" data-entry="' + rowIndex + '"' +
         子属性(子号) + ' spellcheck="false" placeholder="可留空；填了就是 set_nbt，比如 {display:{Name:\'…\'}}" value="' +
         esc(读nbt(entry)) + '"></label>';
+    // 需要点着写的小工具都排在 nbt 框右边，一样高，不另占一行
+    var 钮们 = [];
+    if (LootCore.是配方纸(entry)) {
+        钮们.push(配方纸按钮(LootCore.读配方卡(读nbt(entry)),
+            'data-field="lootFormulaPick" data-entry="' + rowIndex + '"' + 子属性(子号)));
+    }
+    if (要附魔(entry)) {
+        钮们.push(附魔按钮(entry, rowIndex, 子号));
+    }
+    return 钮们.length ? '<div class="nbt-line">' + 行 + 钮们.join('') + '</div>' : 行;
+}
+// ==== 区块：配方纸 ====
+// 配方纸要写 Formula，id 只有配方 json 里才有，让人手敲等于逼他背 id；所以这一条
+// 不给 nbt 输入框，改成一个「产物名」下拉，选中就把 Formula 和 Result 快照写好。
+// 要卡的配方写配方 json 里的 formula，不要卡的写配方 id（和 WorkbenchRecipes.byFormula 一致）。
+function 配方纸选项们() {
+    var 出 = [];
+    (state.recipes || []).forEach(function (recipe) {
+        var 键 = recipe.type === 'cuihom:workbench'
+            ? String(recipe.formula || recipe.id || '') : '';
+        if (!键) {
+            return;
+        }
+        for (var i = 0; i < 出.length; i++) {
+            if (出[i].value === 键) {
+                return;
+            }
+        }
+        var 名 = recipe.result_item ? displayName(recipe.result_item) : '';
+        出.push({ value: 键, 名: 名 || 键, 产物: String(recipe.result_item || ''),
+            要卡: !!recipe.formula });
+    });
+    出.sort(function (a, b) {
+        return a.名.localeCompare(b.名, 'zh-Hans-CN');
+    });
+    // 同一个产物可能有好几条配方（要纸的、不要纸的），名字撞了就补上配方 id 的短名，
+    // 别让人对着两个「青铜锭」猜哪个是哪个
+    var 次数 = {};
+    出.forEach(function (选项) {
+        次数[选项.名] = (次数[选项.名] || 0) + 1;
+    });
+    出.forEach(function (选项) {
+        选项.屏 = 次数[选项.名] > 1
+            ? 选项.名 + ' · ' + 选项.value.replace(/^.*[:/]/, '')
+            : 选项.名;
+    });
+    return 出;
+}
+// 当前值对应配方库里的哪一条；找不到就 null（卡上的 id 可能已经不在库里了）。
+// 按钮和弹层都按它的「屏」显示，别再各自拼字符串。
+function 配方卡选项(值) {
+    var 命中 = null;
+    配方纸选项们().forEach(function (选项) {
+        if (选项.value === 值) {
+            命中 = 选项;
+        }
+    });
+    return 命中;
+}
+var 配方弹层 = { 层: null, 回调: null };
+// 把弹层摆在按钮下面；下面放不下就翻到上面，再放不下就贴着窗口边（最多 60vh，剩下自己滚）
+function 摆弹层(层, 锚) {
+    var 留 = 8;
+    var 框 = 锚.getBoundingClientRect();
+    var 宽 = 层.offsetWidth || 300;
+    var 高 = 层.offsetHeight || 240;
+    var x = Math.min(框.left, window.innerWidth - 宽 - 留);
+    var y = 框.bottom + 4;
+    if (y + 高 > window.innerHeight - 留) {
+        y = 框.top - 高 - 4;
+    }
+    y = Math.max(留, Math.min(y, window.innerHeight - 高 - 留));
+    层.style.left = Math.max(留, Math.round(x)) + 'px';
+    层.style.top = Math.round(y) + 'px';
+}
+function 配方弹层元素() {
+    if (配方弹层.层) {
+        return 配方弹层.层;
+    }
+    var 层 = document.createElement('div');
+    层.id = 'formulaPop';
+    层.className = 'formula-pop';
+    层.hidden = true;
+    document.body.appendChild(层);
+    层.addEventListener('click', function (event) {
+        var 行 = event.target.closest('[data-公式]');
+        if (!行) {
+            return;
+        }
+        var 值 = 行.getAttribute('data-公式');
+        var 回调 = 配方弹层.回调;
+        关配方弹层();
+        if (回调) {
+            回调(值);
+        }
+    });
+    配方弹层.层 = 层;
+    return 层;
+}
+function 关配方弹层() {
+    配方弹层.回调 = null;
+    if (配方弹层.层) {
+        配方弹层.层.hidden = true;
+    }
+}
+function 开配方弹层(锚, 当前, 回调) {
+    var 层 = 配方弹层元素();
+    var 选项们 = 配方纸选项们();
+    var html = '<div class="formula-pop-head">这张纸对应哪条配方' +
+        '<span class="hint">滚轮滚，点外面关</span></div>';
+    if (!选项们.length) {
+        html += '<div class="more">没读到配方库（/api/recipes），刷新一下再试</div>';
+    } else {
+        html += '<button class="formula-row' + (!当前 ? ' on' : '') + '" data-公式="">' +
+            '<span class="tagmark">·</span><span class="nm">（不绑：空白配方纸）</span></button>' +
+            选项们.map(function (选项) {
+                return '<button class="formula-row' + (选项.value === 当前 ? ' on' : '') +
+                    '" data-公式="' + esc(选项.value) + '">' + iconMark(选项.产物) +
+                    '<span class="nm">' + esc(选项.屏) + '</span>' +
+                    (选项.要卡 ? '<span class="rgate" title="这条合成要配方纸">纸</span>' : '') +
+                    '</button>';
+            }).join('');
+    }
+    层.innerHTML = html;
+    层.hidden = false;
+    配方弹层.回调 = 回调;
+    摆弹层(层, 锚);
+}
+// 按钮本身不存值，值永远写在条目的 set_nbt 里；点开弹层才改。
+// 长得跟「附魔」那个一样：一行小按钮，不加图标，别单独占一行。
+function 配方纸按钮(值, 额外属性) {
+    var 选中 = 配方卡选项(值);
+    var 名 = 选中 ? '配方纸·' + 选中.屏 : '配方纸';
+    return '<button class="formula-pick" ' + (额外属性 || '') +
+        ' title="点开选这张纸对应哪条配方（当前：' + (选中 ? 选中.屏 : '没选') + '）">' +
+        '<span class="nm">' + esc(名) + '</span><span class="caret">▾</span></button>';
 }
 function 掉落细项(entry, rowIndex, 子号, 展开) {
     var 有nbt = !!读nbt(entry);
     var nbt块 = 展开 ? nbt条(entry, rowIndex, 子号)
-        : (有nbt ? '<span class="loot-more" title="这一条带 nbt；点它展开就能改">nbt</span>' : '');
+        : (有nbt ? '<span class="loot-more" title="这一条带 nbt（配方纸的配方也在这里改）；点它展开">nbt</span>' : '');
     return '<div class="loot-extra">' + 条件条(entry, rowIndex, 子号) +
         附加条(entry, rowIndex, 子号) + nbt块 + '</div>';
 }
@@ -1115,7 +1669,7 @@ function 子条目行(子, 父号, 子号, 池号) {
         '<input type="number" step="1" min="1" data-field="kidCountMax" data-entry="' + 父号 +
         '" data-child="' + 子号 + '" value="' + 子.countMax + '"></label>' +
         '<button data-action="del-child" data-entry="' + 父号 + '" data-child="' + 子号 +
-        '" title="删掉这一条（按住 Shift 点这一行也行）">×</button></div>';
+        '" title="按住 0.7 秒，或按住 Shift 点，才删得掉">×</button></div>';
     if (选中) {
         行 += '<div class="loot-kid-fn">' + 掉落细项(子, 父号, 子号, true) + '</div>';
     }
@@ -1211,7 +1765,7 @@ function 战利品行(entry, poolIndex, rowIndex, 总权重) {
               概率文本(entry, 总权重) + '">权重 <input type="number" step="1" min="1" ' +
               'data-field="weight" value="' + entry.weight + '"></label>') +
         数量框 + 标记 +
-        '<button data-action="del-entry" data-entry="' + rowIndex + '" title="删掉这条">×</button>' +
+        '<button data-action="del-entry" data-entry="' + rowIndex + '" title="按住 0.7 秒，或按住 Shift 点，才删得掉">×</button>' +
         (可改 ? (sel ? 掉落细项(entry, rowIndex, null, true) : '')
             : (sel ? '<div class="loot-extra">' + 条件条(entry, rowIndex) + '</div>' : '')) +
         子html + '</div>';

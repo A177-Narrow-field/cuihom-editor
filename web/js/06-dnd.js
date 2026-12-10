@@ -192,6 +192,17 @@ function 拖搬起(event) {
         var id = 列表行.getAttribute('data-id');
         return id ? { 物品: id } : null;
     }
+    // 快捷栏那格：拖出来就能往格子里放
+    var 把手 = 目标.closest('.qb-grip[data-qbgrip]');
+    if (把手) {
+        return { 整行: parseInt(把手.getAttribute('data-qbgrip'), 10) };
+    }
+    var 快槽 = 目标.closest('.qb-slot[data-item]');
+    if (快槽) {
+        var 槽物 = 快槽.getAttribute('data-item');
+        // 记着自己是从哪格拖出来的：拖到别的格子就换位，拖到编辑区就是普通物品
+        return 槽物 ? { 物品: 槽物, 快槽: parseInt(快槽.getAttribute('data-qb'), 10) } : null;
+    }
     if (state.刷按住 || (state.brushMode && state.brush)) {
         return null;      // 连放时按下是刷，不是拖（只开开关没选刷子照样能拖）
     }
@@ -221,28 +232,85 @@ function 拖搬起(event) {
     }
     return cellFilled(命中.kind, 命中.index) ? { 源: 命中 } : null;
 }
+// 拖整行时的那块影子：写着「第 N 行」，再带上前几个格子的图，手里拎的是哪行一眼就看出来
+var 拖搬行 = { 源: 0, 亮: null };
+function 行鬼影(行号) {
+    var 行 = document.querySelector('.qb-row[data-qbrowi="' + 行号 + '"]');
+    if (!行) {
+        return;
+    }
+    var 图们 = Array.prototype.slice.call(行.querySelectorAll('.qb-slot'))
+        .map(function (n) { return n.innerHTML; })
+        .filter(function (s) { return s && s.indexOf('qb-empty') < 0; })
+        .slice(0, 8).join('');
+    拖搬影 = document.createElement('div');
+    拖搬影.className = 'drag-ghost row-ghost';
+    拖搬影.innerHTML = '<span class="row-ghost-cap">第 ' + 行号 + ' 行 ⠿</span>' +
+        '<span class="row-ghost-cells">' + (图们 || '<span class="qb-empty">·</span>') + '</span>';
+    document.body.appendChild(拖搬影);
+    行.classList.add('qb-drag-src');
+    拖搬行.源 = 行号;
+}
+// 指到哪一行就亮哪一行：虚线框 + 底下一行字，松手就换过去
+function 亮落行(节点) {
+    var 行 = 节点 && 节点.closest ? 节点.closest('.qb-row[data-qbrowi]') : null;
+    if (行 && 行.classList.contains('qb-drag-src')) {
+        行 = null;
+    }
+    if (拖搬行.亮 === 行) {
+        return;
+    }
+    if (拖搬行.亮) {
+        拖搬行.亮.classList.remove('qb-drop-row');
+    }
+    拖搬行.亮 = 行;
+    if (行) {
+        行.classList.add('qb-drop-row');
+    }
+}
+function 关行亮() {
+    if (拖搬行.亮) {
+        拖搬行.亮.classList.remove('qb-drop-row');
+    }
+    拖搬行.亮 = null;
+    if (拖搬行.源) {
+        var 源行 = document.querySelector('.qb-row[data-qbrowi="' + 拖搬行.源 + '"]');
+        if (源行) {
+            源行.classList.remove('qb-drag-src');
+        }
+    }
+    拖搬行.源 = 0;
+}
 function 开搬影(记) {
+    if (记.整行) {
+        行鬼影(记.整行);
+        return;
+    }
     var id = 拖搬物品(记);
     if (!id) {
         return;
     }
-    var 图 = iconUrl(lookup(core.拆物品(id).id));
+    var 图 = iconMark(core.拆物品(id).id);
     拖搬影 = document.createElement('div');
     拖搬影.className = 'drag-ghost';
-    拖搬影.innerHTML = 图 ? '<img src="' + esc(图) + '" alt="">' : '';
+    拖搬影.innerHTML = 图;
     document.body.appendChild(拖搬影);
 }
 function 移搬影(x, y) {
-    if (拖搬影) {
-        拖搬影.style.left = x + 'px';
-        拖搬影.style.top = y + 'px';
+    if (!拖搬影) {
+        return;
     }
+    // 块头影子挪到光标右上方：压在手底下就看不见要落到哪一行了
+    var 整行影 = 拖搬影.classList.contains('row-ghost');
+    拖搬影.style.left = (x + (整行影 ? 16 : 0)) + 'px';
+    拖搬影.style.top = (y + (整行影 ? -34 : 0)) + 'px';
 }
 function 关搬影() {
     if (拖搬影 && 拖搬影.parentNode) {
         拖搬影.parentNode.removeChild(拖搬影);
     }
     拖搬影 = null;
+    关行亮();
 }
 function 换拖搬亮(节点) {
     if (拖搬到 === 节点) {
@@ -335,6 +403,36 @@ function 结束搬(event, 取消) {
     }
     拖搬吞点击 = true;
     var 落 = event ? document.elementFromPoint(event.clientX, event.clientY) : null;
+    // 落在快捷栏某格上：把那件物品存进这一格，别的什么都不动
+    if (记.整行) {
+        var 落行整 = 落 && 落.closest ? 落.closest('.qb-row[data-qbrowi]') : null;
+        if (落行整) {
+            换快捷栏行(记.整行, parseInt(落行整.getAttribute('data-qbrowi'), 10));
+        } else {
+            $('banner').textContent = '松手的地方没有行：要换行就拖到另一行上';
+        }
+        return;
+    }
+    var 快槽 = 落 && 落.closest ? 落.closest('.qb-slot[data-qb]') : null;
+    if (快槽) {
+        var 槽号 = parseInt(快槽.getAttribute('data-qb'), 10);
+        if (记.快槽 && 槽号) {
+            换快槽(记.快槽, 槽号);      // 快捷栏内部拖动：换位/挪位
+            return;
+        }
+        var 存它 = 记.物品 || 拖搬物品(记);
+        if (槽号 && 存它 && 快槽接物品(槽号, 存它)) {
+            return;
+        }
+    }
+    // 拖到某一行上（没对准格子）：放进这一行第一个空位
+    var 落行 = 落 && 落.closest ? 落.closest('.qb-row') : null;
+    if (落行 && 记.物品) {
+        var 行序 = Array.prototype.indexOf.call(落行.parentNode.children, 落行) + 1;
+        if (进行里放(行序, 记.物品)) {
+            return;
+        }
+    }
     var 命中 = 落 ? 拖动落点(落) : null;
     if (记.物品) {
         // 从右边列表拖进来的：泛用格、槽、掉落条目都行，落到别处就算了
@@ -345,7 +443,7 @@ function 结束搬(event, 取消) {
         }
         return;
     }
-    var 源 = 记.源;
+    var 源 = 记.源 || {};   // 拖着行/格子的情况上面已经 return 了，这里只可能是没源的记录，兜一下别炸
     if (源.pool !== undefined) {
         if (命中 && 命中.pool !== undefined) {
             if (!搬掉落(源, 命中)) {
@@ -396,6 +494,15 @@ function 换物品(entry, 物) {
     } else {
         entry.raw.name = entry.name;
         delete entry.raw.value;
+    }
+    // 换了物品，上一条的 nbt 就不该跟着过来：配方纸的 Formula、改过的名字都是给旧物品写的
+    if (Array.isArray(entry.raw.functions)) {
+        entry.raw.functions = entry.raw.functions.filter(function (fn) {
+            return !(fn && fn.function === 'minecraft:set_nbt');
+        });
+        if (!entry.raw.functions.length) {
+            delete entry.raw.functions;
+        }
     }
 }
 function 搬运节点(位, pools) {

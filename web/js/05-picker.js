@@ -1,6 +1,9 @@
 'use strict';
 function renderAll() {
     var looty = isLootMode();
+    if (typeof 渲染快捷栏 === 'function') {
+        渲染快捷栏();
+    }
     $('viewEdit').classList.toggle('raw-mode', !!state.raw);
     $('lootPanel').hidden = !looty;
     var stage = document.querySelector('#viewEdit .stage');
@@ -73,6 +76,9 @@ function filteredItems() {
 }
 var LIMIT = 400;
 function renderPicker() {
+    if (typeof 渲染快捷栏 === 'function') {
+        渲染快捷栏();      // 连放换刷子时，快捷栏那格的高亮要跟着动
+    }
     var list = filteredItems();
     var html = list.slice(0, LIMIT).map(function (item) {
         var isTag = item.id.charAt(0) === '#';
@@ -249,11 +255,21 @@ function 快速放入(id) {
     if (!sel) {
         sel = Shift放哪();
     }
+    // 格子满了、又没有「加一格」的台子（原版切石机 / 熔炉 / 3×3 摆满 / 修理台 4 份材料）：
+    // 不让人先去清一格，直接换掉当前选中的那一格。选中那格本来就是空的，上面已经返回它了。
+    var 换掉 = false;
+    if (!sel) {
+        var 现 = state.data.sel;
+        if (现 && 现.kind !== 'out' && cellFilled(现.kind, 现.index)) {
+            sel = { kind: 现.kind, index: 现.index };
+            换掉 = true;
+        }
+    }
     if (!sel) {
         $('banner').textContent = (core.layoutOf(state.data.mode) === 'repair' &&
             state.data.shapeless.length >= 材料上限())
-            ? '修理台最多 4 份材料：先清掉一份再放'
-            : '左边没有空位了：先点一个格子再 Shift 点物品';
+            ? '修理台最多 4 份材料：先点一份材料，Shift 点物品会换掉它'
+            : '左边格子都满了：先点一格选中它，Shift 点物品会换掉它';
         return false;
     }
     焦点.区 = '格子';
@@ -261,7 +277,7 @@ function 快速放入(id) {
     assign(id, false);
     renderAll();
     renderTools();
-    $('banner').textContent = '已放入 ' + 候选在哪(sel) + '：' + displayName(id);
+    $('banner').textContent = (换掉 ? '已换掉 ' : '已放入 ') + 候选在哪(sel) + '：' + displayName(id);
     return true;
 }
 var 方向键表 = {

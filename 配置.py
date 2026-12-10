@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""编辑器配置：工作区目录与游戏目录，存在 %APPDATA%\\工匠编辑器\\config.json。
+"""编辑器配置：工作区目录与游戏目录，存在 程序目录\\用户数据\\config.json。
 
 为什么要单独一个文件：这个编辑器以后是发给玩家用的，不能假设自己住在仓库里，
 "要编辑哪个文件夹""游戏装在哪"必须是可配置、可记住的东西。
@@ -8,6 +8,8 @@
 """
 import json
 import os
+import shutil
+import sys
 APP_NAME = "工匠编辑器"
 OLD_APP_NAMES = ("Cuihom工匠编辑器", "Cuihom配方编辑器")
 CONFIG_NAME = "config.json"
@@ -26,15 +28,77 @@ def _migrate_old_dir(base):
             return
         except OSError:
             return
-def app_dir():
-    """配置目录：Windows 用 %APPDATA%，其它平台退回用户目录下的隐藏目录。"""
+数据夹名 = "用户数据"
+_缓存数据目录 = None
+def 程序目录():
+    """exe 所在目录（玩家解压/安装的地方）；源码跑的时候是仓库目录。"""
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+def _能写(folder):
+    try:
+        os.makedirs(folder, exist_ok=True)
+        probe = os.path.join(folder, ".能写测试")
+        with open(probe, "w", encoding="utf-8") as handle:
+            handle.write("1")
+        os.remove(probe)
+        return True
+    except OSError:
+        return False
+def _老目录():
+    """旧版本存的地方（%APPDATA%\工匠编辑器）。搬走以后整个删掉，不留残留。"""
     appdata = os.environ.get("APPDATA", "").strip()
     if appdata:
-        _migrate_old_dir(appdata)
         return os.path.join(appdata, APP_NAME)
-    home = os.path.expanduser("~")
-    _migrate_old_dir(home)
-    return os.path.join(home, ".cuihom-recipe-editor")
+    return os.path.join(os.path.expanduser("~"), ".cuihom-recipe-editor")
+def _搬家(旧, 新):
+    """老用户升上来：把 %APPDATA% 那份搬进「用户数据」，搬完把老目录删掉。
+
+    「卸载 = 整个文件夹删掉、什么都不剩」是这软件的要求，所以不能把数据留在
+    %APPDATA% 里；搬成功（config.json 已经在新的地方）就整个 rmtree。
+    """
+    if os.path.normcase(os.path.abspath(旧)) == os.path.normcase(os.path.abspath(新)):
+        return
+    if not os.path.isdir(旧):
+        return
+    搬了 = 0
+    for name in (CONFIG_NAME, "快捷栏.json", "更新.json", "启动日志.txt"):
+        src = os.path.join(旧, name)
+        dst = os.path.join(新, name)
+        if not os.path.isfile(src) or os.path.exists(dst):
+            continue
+        try:
+            shutil.copy2(src, dst)
+            搬了 += 1
+        except OSError:
+            pass
+    if os.path.isfile(os.path.join(新, CONFIG_NAME)):
+        try:
+            shutil.rmtree(旧, ignore_errors=True)
+        except OSError:
+            pass
+def app_dir():
+    """数据目录：就是「程序目录\用户数据」。
+
+    要求：卸载/删文件夹时数据一起没，不留残留 —— 所以绝不主动往 %APPDATA% 写。
+    只有程序目录写不进去（放在 Program Files、只读盘）时才退回 %APPDATA%，
+    否则连配置都存不下；这种情况会在启动日志里写一句。
+    """
+    global _缓存数据目录
+    if _缓存数据目录:
+        return _缓存数据目录
+    便携 = os.path.join(程序目录(), 数据夹名)
+    if _能写(便携):
+        _搬家(_老目录(), 便携)
+        _缓存数据目录 = 便携
+        return _缓存数据目录
+    旧 = _老目录()
+    os.makedirs(旧, exist_ok=True)
+    _缓存数据目录 = 旧
+    return _缓存数据目录
+def 是便携目录():
+    return os.path.normcase(os.path.dirname(config_path())) == os.path.normcase(
+        os.path.join(程序目录(), 数据夹名))
 def config_path():
     return os.path.join(app_dir(), CONFIG_NAME)
 def default_game_dir():

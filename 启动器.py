@@ -32,7 +32,20 @@ def _标题():
     except BaseException:
         return 窗口标题
 def _日志路径():
-    """只用标准库算日志路径：连配置模块都没导进来的时候也能记下案发现场。"""
+    """只用标准库算日志路径：连配置模块都没导进来的时候也能记下案发现场。
+
+    跟 配置.app_dir() 保持一致：优先「程序目录\用户数据」，写不进去才退回 %APPDATA%。
+    """
+    if getattr(sys, "frozen", False):
+        根 = os.path.dirname(os.path.abspath(sys.executable))
+    else:
+        根 = os.path.dirname(os.path.abspath(__file__))
+    便携 = os.path.join(根, "用户数据")
+    try:
+        os.makedirs(便携, exist_ok=True)
+        return os.path.join(便携, "启动日志.txt")
+    except OSError:
+        pass
     base = os.environ.get("APPDATA") or os.path.expanduser("~")
     新 = os.path.join(base, "工匠编辑器")
     for 旧名 in ("Cuihom工匠编辑器", "Cuihom配方编辑器"):
@@ -215,7 +228,19 @@ def _卸载助手模式(argv):
     if len(argv) > 2 and argv[1] == 更新.卸载助手参数:
         return 0 if 更新.执行卸载助手(argv[2], argv[3] if len(argv) > 3 else 6) else 1
     return None
+def _先准备好CLR():
+    """打包成 exe 以后，pywebview 自己 import clr 偶尔会解析不到 Python.Runtime.Loader
+    （报 Failed to resolve Python.Runtime.Loader.Initialize）。这里先把 netfx 运行时点名加载好，
+    import clr 就只是拿现成的，不会再挑错那份 dll。源码跑的时候它照样是空的，没有副作用。
+    """
+    try:
+        import pythonnet
+        if not getattr(pythonnet, "_runtime", None):
+            pythonnet.load("netfx")
+    except BaseException:
+        pass
 def main():
+    _先准备好CLR()
     try:
         return _跑()
     except SystemExit:
