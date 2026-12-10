@@ -1296,21 +1296,39 @@ pre.json { min-height: 120px; flex: 1; }
 .qb-slot.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
 .qb-slot img { width: 20px; height: 20px; image-rendering: pixelated; }
 .qb-slot .tagicon { width: 24px; height: 24px; }
-/* 30px 的格子里塞 20px 的图，平时确实看不清：指上去 / 选中时把图放大（快、平滑），
-   并且抬一层，免得被旁边格子压住。transform 不吃布局，格子不会跳。 */
+/* 30px 的格子里塞 20px 的图，平时确实看不清：鼠标指上去时把图放大（快、平滑），
+   并且抬一层，免得被旁边格子压住。transform 不吃布局，格子不会跳。
+   注意：只有悬停放大，选中（.on）只是描边，不放大——选中是「等会儿要放东西」的标记，
+   放大反而碍事。 */
 .qb-slot { position: relative; }
-.qb-slot img,
-.qb-slot .tagicon {
+
+/* ---- 物品图标通用悬停放大 ----
+   快捷栏、左边工作栏的格子、物品栏/配方列表里的小图标，都走这一套，别再各自写一遍。
+   新的「带物品贴图的容器」把类名加进下面这个列表就行（容器里 img 或 .tagicon 会被放大）。
+   用 :where() 是为了让优先级保持 0，各容器自己的尺寸/位置规则照样盖得住。 */
+:where(.qb-slot, .slot, .item, .recipe-row, .loot-item, .loot-kid, .cand-row,
+       .pick-chip, .formula-row, .shapeless-row, .gstrip, .strip, .mini,
+       .row-icons, .target-grid) :is(img, .tagicon) {
     transition: transform 90ms ease-out;
     transform-origin: center;
     will-change: transform;
 }
-.qb-slot:hover,
+:where(.qb-slot, .slot, .item, .recipe-row, .loot-item, .loot-kid, .cand-row,
+       .pick-chip, .formula-row, .shapeless-row, .gstrip, .strip, .mini,
+       .row-icons, .target-grid):hover :is(img, .tagicon) {
+    transform: scale(var(--icon-zoom, 1.8));
+}
+/* 已经很大的格子（56px 中心格、预览格、目标格）放大 1.8 会怼到隔壁，用 1.35 */
+:where(.slot.big, .preview-grid .slot, .target-grid .slot) { --icon-zoom: 1.35; }
+:where(.qb-slot, .slot, .item, .recipe-row, .loot-item, .loot-kid, .cand-row,
+       .pick-chip, .formula-row, .shapeless-row, .gstrip, .strip, .mini,
+       .row-icons, .target-grid) {
+    position: relative;
+}
+:where(.qb-slot, .slot, .item, .recipe-row, .loot-item, .loot-kid, .cand-row,
+       .pick-chip, .formula-row, .shapeless-row, .gstrip, .strip, .mini,
+       .row-icons, .target-grid):hover,
 .qb-slot.on { z-index: 3; }
-.qb-slot:hover img,
-.qb-slot:hover .tagicon,
-.qb-slot.on img,
-.qb-slot.on .tagicon { transform: scale(1.8); }
 .qb-slot .qb-empty { color: #33405a; font-size: 14px; }
 .qb-slot.drop-hot { border-color: var(--accent); background: #263349; }
 .loot-item .tagicon { width: 20px; height: 20px; }
